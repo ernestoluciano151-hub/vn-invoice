@@ -1,18 +1,18 @@
+import Image from "next/image";
 import { cn } from "@/lib/cn";
 
+/** Ícone oficial (design-reference/brand). O logótipo horizontal não se usa: tem o selo «CERTIFIED AT». */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <div
+    <Image
+      src="/brand/vn-invoice-icon.png"
+      alt=""
       aria-hidden
-      className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 p-[1.5px] shadow-md shadow-blue-500/25",
-        className,
-      )}
-    >
-      <div className="flex size-full items-center justify-center rounded-[14px] bg-white/92">
-        <span className="font-display text-[11px] font-extrabold tracking-tight text-primary">VN</span>
-      </div>
-    </div>
+      width={36}
+      height={36}
+      priority
+      className={cn("size-9 shrink-0 drop-shadow-md", className)}
+    />
   );
 }
 

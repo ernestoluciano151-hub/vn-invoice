@@ -1,5 +1,7 @@
 # VN INVOICE — Autenticação
 
+> **Actualização 01/11/2026:** Supabase Auth substituído por **Better Auth** — ver [`consolidacao/01-arquitectura-geral.md`](consolidacao/01-arquitectura-geral.md) §6. Os fluxos (registo, login, recuperação, convites) mantêm-se como requisitos.
+
 > Fase P0 · proposta · Versão 0.1
 
 ## 1. Modelo

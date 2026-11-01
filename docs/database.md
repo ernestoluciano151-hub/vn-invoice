@@ -1,5 +1,7 @@
 # VN INVOICE — Modelo de dados
 
+> **Actualização 01/11/2026:** Tabelas de identidade passam a ser geradas pelo Better Auth; planos e contratos seguem [`consolidacao/04-planos-e-subscricoes.md`](consolidacao/04-planos-e-subscricoes.md) §8. Esquema final revisto antes de cada migração.
+
 > Documento da Fase P0. Proposta para aprovação antes de escrever `schema.prisma`.
 > PostgreSQL 15+ · Prisma · Versão 0.1
 

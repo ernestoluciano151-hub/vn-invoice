@@ -1,5 +1,7 @@
 # VN INVOICE — Preparação para integração EMIS / Multicaixa
 
+> **Actualização 01/11/2026:** as subscrições passam a ser pagas por referência Multicaixa através da **EasyPay** (D-06), sem integração directa com a EMIS. Ver [`consolidacao/05-servicos-externos.md`](consolidacao/05-servicos-externos.md) §9. Este documento fica como histórico.
+
 > Fase P0 · Versão 0.1
 > **Estado: NÃO INTEGRADO. NÃO CERTIFICADO.**
 

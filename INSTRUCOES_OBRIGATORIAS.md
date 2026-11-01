@@ -1,13 +1,31 @@
 # VN INVOICE — Instruções obrigatórias
 
 > Documento central de desenvolvimento. **Vinculativo** para qualquer pessoa ou sessão de IA que altere este repositório.
-> Criado em 29/10/2026. Actualizar sempre que uma regra, fonte ou requisito mudar (ver §13).
+> Criado em 29/10/2026; actualizado a 01/11/2026 (consolidação da arquitectura, `docs/consolidacao/`). Actualizar sempre que uma regra, fonte ou requisito mudar (ver §13).
+> **Aplica-se a pessoas, a sessões de IA e a todos os agentes secundários.**
+
+---
+
+## 0. As dez regras
+
+1. **Nenhum agente executa código sem primeiro ler as instruções aplicáveis** (`CLAUDE.md`, este documento e a documentação do módulo).
+2. **Nenhuma alteração pode contrariar a legislação angolana aplicável.**
+3. **Nenhuma regra fiscal é inventada ou presumida.**
+4. **Nenhuma integração externa é simulada como se estivesse funcional** (AGT, EasyPay, Multicaixa/EMIS, Resend, Brevo, Listmonk, Chatwoot, ou outra).
+5. **Nenhuma migração destrutiva é executada sem autorização** explícita do responsável do projecto.
+6. **Nenhuma funcionalidade é considerada concluída sem testes** executados e a passar.
+7. **Toda a alteração é documentada.**
+8. **Todos os módulos respeitam a separação de responsabilidades** (`docs/consolidacao/01` §3–4 e matriz `docs/consolidacao/02`).
+9. **Toda a informação fiscal tem origem, fundamento legal, versão e período de vigência.**
+10. **Quando existir dúvida jurídica ou contabilística, a implementação fica pendente de validação** (registo em `docs/consolidacao/06` e em `docs/compliance/REGISTO_DE_CONFORMIDADE.md`).
+
+**Princípio fundamental: a teoria vem primeiro, depois a prática.** Uma instrução ou prompt não é, por si, autorização para escrever código.
 
 ---
 
 ## 1. O que é o VN INVOICE
 
-**VN INVOICE — Versão de Negócios Invoice**: SaaS multi-empresa de facturação por subscrição para o mercado angolano. Moeda principal: Kwanza (AOA/Kz). Período experimental de 30 dias, subscrição por referência Multicaixa e futura integração oficial com a EMIS. Infraestrutura alvo: Contabo VPS (Ubuntu Server LTS) + Docker Compose + PostgreSQL.
+**VN INVOICE — Versão de Negócios Invoice**: SaaS multi-empresa de facturação por subscrição para o mercado angolano. Moeda principal: Kwanza (AOA/Kz). Período experimental de 30 dias, subscrição nos níveis START, ESSENCIAL, PRO, MAX e ENTERPRISE (preços por aprovar), pagamento por referência e futura integração oficial com a EMIS. Infraestrutura alvo: Contabo VPS (Ubuntu Server LTS) + Docker Compose + PostgreSQL. Tecnologias aprovadas e responsabilidades: `docs/consolidacao/02-matriz-tecnologias.md`.
 
 **Princípios, por ordem de prioridade:**
 
@@ -27,16 +45,24 @@ LER → INVESTIGAR → ANALISAR → DOCUMENTAR → VALIDAR → PLANEAR → IMPLE
 
 ## 2. Início de cada sessão (obrigatório)
 
-Antes de qualquer alteração:
+Antes de qualquer alteração (e antes de **cada** tarefa):
 
 1. Ler `CLAUDE.md`.
 2. Ler este documento.
-3. Ler a documentação do(s) módulo(s) a alterar (`docs/`, `docs/agt/`).
-4. Consultar a documentação oficial relevante (§4) se a tarefa tiver impacto fiscal.
-5. Verificar o estado do repositório (`git status`, estrutura, testes existentes).
-6. Apresentar a análise da tarefa (§5) **antes** de executar alterações relevantes.
+3. Ler a documentação do(s) módulo(s) a alterar (`docs/consolidacao/`, `docs/`, `docs/agt/`, `docs/fiscal-engine/`).
+4. Consultar as fontes oficiais aplicáveis (§4): legislação e AGT se houver impacto fiscal; documentação oficial da tecnologia se a tarefa a usar.
+5. Verificar o estado do repositório (`git status`, estrutura, testes existentes) e o que já está implementado, para não duplicar.
+6. Apresentar a análise e o plano (§5) **antes** de executar alterações relevantes.
+7. Só depois avançar para a implementação **autorizada**.
 
 Se este documento estiver em falta: parar a implementação e recriá-lo primeiro.
+
+### 2.1 Agentes secundários e workflows
+
+- As mesmas regras aplicam-se a qualquer agente lançado pela sessão principal.
+- O pedido ao agente inclui: âmbito exacto, ficheiros que pode tocar, as restrições deste documento que se aplicam e a indicação de não simular integrações nem inventar regras fiscais.
+- Agentes de pesquisa ou revisão não alteram ficheiros.
+- O resultado de um agente é verificado pela sessão principal antes de ser tratado como facto ou entrar no repositório.
 
 ---
 
@@ -48,6 +74,13 @@ Se este documento estiver em falta: parar a implementação e recriá-lo primeir
 - **Taxas fiscais são configuração**, não código. Regras não confirmadas ficam desactivadas (`src/modules/invoicing/config/tax-rates.ts`).
 - **Proforma não é documento fiscal** até confirmação em contrário (não consta da lista de tipos da API AGT).
 - Qualquer dúvida que possa alterar a validade fiscal de um documento, a obrigação de um contribuinte, a assinatura, a numeração, um prazo legal ou a conformidade **não se resolve por suposição**: regista-se como pendência (§10).
+- **Enquanto não houver respostas do contabilista e do jurista** (`docs/consolidacao/06`):
+  - nenhuma regra fiscal discutida é tratada como aprovada;
+  - não se activam automaticamente isenções, reduções ou benefícios fiscais pendentes;
+  - isenção de IVA ≠ isenção de Imposto Industrial ≠ isenção de IRT ≠ isenção de Imposto do Selo — cada imposto tem regra, base legal e estado próprios;
+  - não se aplicam benefícios automáticos por região, actividade ou tipo de entidade;
+  - ser associação, cooperativa, fundação ou PME não torna uma empresa isenta.
+- **Subscrições e pagamentos**: preços, limites e condições vivem no catálogo versionado (`docs/consolidacao/04`), nunca no código; não há pagamentos nem confirmações manuais: as subscrições pagam-se por referência Multicaixa da EasyPay e só se activam depois de o servidor reconsultar a cobrança na API (`docs/consolidacao/05` §9); fora de produção usa-se só o ambiente de teste da EasyPay.
 
 ---
 
@@ -81,6 +114,19 @@ Fóruns, respostas de IA e exemplos da Internet **não** fundamentam obrigaçõe
 | Portal do Parceiro (homologação) | https://portaldoparceiro.hml.minfin.gov.ao/ | — | Registo do software e da chave pública do produtor. Não consultado (requer conta). |
 | Portal do Parceiro (produção) | https://portaldoparceiro.minfin.gov.ao/ | — | Idem. |
 | Legislação de facturação electrónica, SAF-T (AO), IVA | **Por identificar** | — | Ver pendências P-LEG-* no registo de conformidade. |
+
+**Documentação oficial das tecnologias aprovadas** (consultada a 01/11/2026; reconsultar antes de implementar cada uma):
+
+| Tecnologia | URL | Pontos verificados |
+|---|---|---|
+| Better Auth | https://www.better-auth.com/docs | Next.js 16 (`proxy.ts`, `toNextJsHandler`, `nextCookies`); adaptador Prisma 7; plugins `organization`, `admin`, `captcha` (Turnstile), rate limit |
+| Cloudflare Turnstile | https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ | `siteverify` obrigatório no servidor; token de uso único, 300 s |
+| Resend | https://resend.com/docs/dashboard/domains/regions | Região de envio por domínio; dados de conta nos EUA |
+| Chatwoot | https://developers.chatwoot.com/self-hosted/deployment/requirements | Mínimo 4 GB RAM, Redis ≥ 7, Postgres |
+| Sentry | https://develop.sentry.dev/self-hosted/ · https://docs.sentry.io/platforms/javascript/guides/nextjs/ | Self-hosted exige 16 GB RAM; limpeza de dados sensíveis |
+| Umami | https://docs.umami.is/docs/install | Node ≥ 20.19, PostgreSQL ≥ 12.14 |
+| Listmonk | https://listmonk.app/docs/ | PostgreSQL ≥ 12; envio por SMTP configurado |
+| Brevo | https://help.brevo.com/hc/en-us/articles/360001005510 | Localização dos dados (UE) |
 
 ### 4.3 Regras de versão
 - Cada requisito implementado indica a fonte e a versão/data no `docs/compliance/REGISTO_DE_CONFORMIDADE.md`.
@@ -195,7 +241,7 @@ Uma funcionalidade só está **concluída** quando:
 
 ## 13. Estado actual dos requisitos (resumo)
 
-O detalhe vive em `docs/compliance/REGISTO_DE_CONFORMIDADE.md`. Resumo a 29/10/2026:
+O detalhe vive em `docs/compliance/REGISTO_DE_CONFORMIDADE.md` e, de forma consolidada, em `docs/consolidacao/06-pendencias-fiscais-juridicas.md` (01/11/2026: nenhuma resposta do contabilista ou do jurista recebida). Resumo a 29/10/2026:
 
 | Situação | Exemplos |
 |---|---|

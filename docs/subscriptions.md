@@ -1,5 +1,7 @@
 # VN INVOICE — Subscrições e período experimental
 
+> **Actualização 01/11/2026:** Nomes, durações, preços e quotas substituídos por [`consolidacao/04-planos-e-subscricoes.md`](consolidacao/04-planos-e-subscricoes.md). Mantém-se a máquina de estados; o Vercel Cron passa a tarefa agendada no Contabo.
+
 > Fase P0 · proposta · Versão 0.1
 
 ## 1. Planos

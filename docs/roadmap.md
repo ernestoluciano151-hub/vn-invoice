@@ -1,5 +1,7 @@
 # VN INVOICE — Roadmap
 
+> **Actualização 01/11/2026:** Substituído por [`consolidacao/07-plano-implementacao.md`](consolidacao/07-plano-implementacao.md) (Fases 0–9).
+
 > Fase P0 · proposta · Versão 0.1
 > Estimativas em semanas de trabalho focado. Uma fase só fecha com os seus testes verdes.
 

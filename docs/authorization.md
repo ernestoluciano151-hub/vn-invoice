@@ -1,5 +1,7 @@
 # VN INVOICE — Autorização (RBAC)
 
+> **Actualização 01/11/2026:** A matriz de papéis da empresa (§3) mantém-se. Papéis da equipa da plataforma: [`consolidacao/03-backoffice.md`](consolidacao/03-backoffice.md) §2.
+
 > Fase P0 · proposta · Versão 0.1
 
 ## 1. Princípios

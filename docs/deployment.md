@@ -1,5 +1,7 @@
 # VN INVOICE — Deploy e operação
 
+> **Actualização 01/11/2026:** Infraestrutura e serviços: [`infra/servidor-contabo.md`](infra/servidor-contabo.md) e [`consolidacao/01-arquitectura-geral.md`](consolidacao/01-arquitectura-geral.md) §7.
+
 > Fase P0 · proposta · Versão 0.1
 >
 > **Desactualizado quanto à infraestrutura:** Vercel/Supabase foram substituídos por Contabo VPS + Docker Compose (29/10/2026). Estado real do servidor: [`docs/infra/servidor-contabo.md`](infra/servidor-contabo.md).

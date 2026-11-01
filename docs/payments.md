@@ -1,5 +1,7 @@
 # VN INVOICE — Pagamentos
 
+> **Actualização 01/11/2026 (D-06 decidida):** não há pagamentos nem confirmações manuais. O fornecedor é a **EasyPay** (Banco BCS, plataforma AppyPay), com referências Multicaixa; a activação só acontece depois de reconsultar a cobrança na API. Desenho em [`consolidacao/05-servicos-externos.md`](consolidacao/05-servicos-externos.md) §9. O `MulticaixaProvider`/`EmisProvider` e a conciliação manual descritos abaixo ficam como histórico.
+
 > Fase P0 · proposta · Versão 0.1
 > **Nenhuma API, endpoint, credencial ou regra de integração da EMIS/Multicaixa foi assumida neste documento.**
 

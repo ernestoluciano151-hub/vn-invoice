@@ -1,5 +1,7 @@
 # VN INVOICE — Arquitectura
 
+> **Actualização 01/11/2026:** Stack, deploy e autenticação substituídos por [`consolidacao/01-arquitectura-geral.md`](consolidacao/01-arquitectura-geral.md). Mantém-se como histórico do modelo multi-tenant e das camadas.
+
 > Documento da Fase P0. Nada aqui foi implementado ainda.
 > Versão 0.1 — 04/09/2026
 

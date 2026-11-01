@@ -20,6 +20,7 @@ export function CustomerSection({
   onSelect,
   onSaveCustomer,
   error,
+  locked,
 }: {
   customer: Customer | null;
   customers: Customer[];
@@ -27,6 +28,8 @@ export function CustomerSection({
   /** Grava na lista de clientes; false se o armazenamento falhar. */
   onSaveCustomer: (c: Customer) => boolean;
   error?: string;
+  /** Nota de crédito/débito: o cliente é o do documento de origem. */
+  locked?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -93,16 +96,18 @@ export function CustomerSection({
         titleId="customer-title"
         icon={<User className="size-5" />}
         title="Cliente"
-        description="A quem se destina o documento"
+        description={locked ? "O mesmo do documento de origem" : "A quem se destina o documento"}
         action={
-          <GlassButton onClick={() => openForm("new")}>
-            <UserPlus aria-hidden className="size-4 text-primary" />
-            Novo cliente
-          </GlassButton>
+          locked ? undefined : (
+            <GlassButton onClick={() => openForm("new")}>
+              <UserPlus aria-hidden className="size-4 text-primary" />
+              Novo cliente
+            </GlassButton>
+          )
         }
       />
 
-      <div className="relative">
+      <div className={cn("relative", locked && "hidden")}>
         <label htmlFor={`${listId}-search`} className="sr-only">
           Pesquisar cliente por nome ou NIF
         </label>
@@ -208,7 +213,7 @@ export function CustomerSection({
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1 self-end sm:flex-col sm:items-end sm:self-start">
+          <div className={cn("flex shrink-0 items-center gap-1 self-end sm:flex-col sm:items-end sm:self-start", locked && "hidden")}>
             <GlassButton size="sm" variant="ghost" onClick={() => openForm(customers.find((c) => c.id === customer.id) ?? customer)}>
               <Pencil aria-hidden className="size-3.5" />
               Alterar dados

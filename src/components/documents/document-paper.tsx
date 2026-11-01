@@ -103,8 +103,12 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-right">
           <dt className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Data</dt>
           <dd className="tabular font-bold">{formatDateIso(draft.issueDate)}</dd>
-          <dt className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{type.hasValidity ? "Válido até" : "Vencimento"}</dt>
-          <dd className="tabular font-bold">{formatDateIso(draft.dueDate)}</dd>
+          {data.type !== "credit_note" && (
+            <>
+              <dt className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{type.hasValidity ? "Válido até" : "Vencimento"}</dt>
+              <dd className="tabular font-bold">{formatDateIso(draft.dueDate)}</dd>
+            </>
+          )}
           {!compact && method && (
             <>
               <dt className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Pagamento</dt>
@@ -113,6 +117,26 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
           )}
         </dl>
       </div>
+
+      {(draft.origin || draft.period) && (
+        <div className="relative rounded-xl border border-slate-100 px-3 py-2 text-slate-600">
+          {draft.origin && (
+            <p>
+              {data.type === "credit_note" && draft.origin.mention && (
+                <span className="font-bold uppercase text-slate-800">{draft.origin.mention} · </span>
+              )}
+              Referente à <span className="tabular font-bold text-slate-800">{draft.origin.number}</span> de {formatDateIso(draft.origin.issueDate)}
+              {draft.origin.reason.trim() && <span>. Motivo: {draft.origin.reason.trim()}</span>}
+            </p>
+          )}
+          {draft.period && (
+            <p>
+              Período: <span className="tabular font-bold text-slate-800">{formatDateIso(draft.period.start)}</span> a{" "}
+              <span className="tabular font-bold text-slate-800">{formatDateIso(draft.period.end)}</span>
+            </p>
+          )}
+        </div>
+      )}
 
       {compact ? (
         <div className="relative flex flex-col gap-1">
@@ -163,7 +187,10 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
               return (
                 <tr key={l.key} className="border-b border-slate-100 align-top text-slate-700">
                   <td className="py-1.5 pr-2 text-slate-500">{l.code || "·"}</td>
-                  <td className="py-1.5 pr-2">{l.description || "(sem descrição)"}</td>
+                  <td className="py-1.5 pr-2">
+                    {l.description || "(sem descrição)"}
+                    {l.operationDate && <span className="block text-[10px] text-slate-400">Operação: {formatDateIso(l.operationDate)}</span>}
+                  </td>
                   <td className="tabular py-1.5 pr-2 text-right">{qty ? `${formatQuantity(qty)}${l.unit ? ` ${l.unit}` : ""}` : "·"}</td>
                   <td className="tabular whitespace-nowrap py-1.5 pr-2 text-right">{price ? formatMoney(price) : "·"}</td>
                   <td className="tabular py-1.5 pr-2 text-right">{parseDecimalInput(l.discountPercent || "0") ?? "0"}%</td>

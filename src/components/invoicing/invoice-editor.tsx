@@ -15,12 +15,14 @@ import type { CompanySettings } from "@/modules/company/types";
 import { vatRegimeWarning } from "@/modules/company/domain/company-form";
 import { createInitialDraft, draftReducer, lineTaxRateId, type InvoiceDraft } from "@/modules/invoicing/domain/draft";
 import { calculateDocument } from "@/modules/invoicing/domain/calculate";
-import { countErrors, toLineInput, validateDraft } from "@/modules/invoicing/domain/validate";
-import { formatMoney } from "@/modules/invoicing/domain/money";
+import { countErrors, mergeErrors, toLineInput, validateDraft } from "@/modules/invoicing/domain/validate";
+import { formatMoney, formatQuantity } from "@/modules/invoicing/domain/money";
 import { documentTaxRates } from "@/modules/invoicing/config/document-tax-rates";
-import { getDocumentType, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
+import { getDocumentType, isSelectableInEditor, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
 import { issueBlockers, issueDocument, newDocument, seriesFor, updateDraft } from "@/modules/documents/domain/lifecycle";
 import { companyIssueErrors, companySnapshot } from "@/modules/documents/domain/snapshot";
+import { creditLines, remainingToCredit, validateAdjustment } from "@/modules/documents/domain/adjustments";
+import { afterIssue, availableAdvances, validateAdvances } from "@/modules/documents/domain/related";
 import type { StoredDocument } from "@/modules/documents/stored";
 import type { AgtEnvironment } from "@/modules/agt/config/environments";
 import { useCustomerBook } from "@/components/customers/use-customer-book";
@@ -34,11 +36,22 @@ import { LinesSection } from "./lines-section";
 import { NotesSection } from "./notes-section";
 import { FinancialSummary } from "./financial-summary";
 import { DocumentPreviewCard, DocumentPreviewModal } from "./document-preview";
+import { AdvancesSection, OriginSection, PeriodSection } from "./related-sections";
+import { ReceiptEditor } from "@/components/payments/receipt-editor";
 
 const newKey = () => localId("line");
 
+const ISSUE_LABEL: Partial<Record<DocumentTypeCode, string>> = {
+  proforma: "Emitir pró-forma",
+  invoice_receipt: "Emitir factura-recibo",
+  credit_note: "Emitir nota de crédito",
+  debit_note: "Emitir nota de débito",
+  advance_invoice: "Emitir adiantamento",
+  global_invoice: "Emitir factura global",
+};
+
 function issueLabel(type: DocumentTypeCode): string {
-  return type === "proforma" ? "Emitir pró-forma" : type === "invoice_receipt" ? "Emitir factura-recibo" : "Emitir factura";
+  return ISSUE_LABEL[type] ?? "Emitir factura";
 }
 
 /** Rascunho novo com as preferências da empresa. */
@@ -84,6 +97,7 @@ export function InvoiceEditor({
         />
       );
     }
+    if (doc.type === "receipt") return <ReceiptEditor today={today} documentId={doc.id} />;
     if (doc.status !== "draft") {
       return (
         <ErrorState
@@ -96,7 +110,7 @@ export function InvoiceEditor({
     return <EditorBody key={doc.id} today={today} agtEnvironment={agtEnvironment} stored={doc} initialDraft={doc.draft} />;
   }
 
-  const type = getDocumentType(initialType).available ? initialType : "invoice";
+  const type = isSelectableInEditor(getDocumentType(initialType)) ? initialType : "invoice";
   return <EditorBody today={today} agtEnvironment={agtEnvironment} stored={null} initialDraft={freshDraft(today, company, type)} />;
 }
 
@@ -124,12 +138,32 @@ function EditorBody({
   const { customers, upsert: saveCustomer } = useCustomerBook();
   const { items } = useItemCatalog();
   const { company } = useCompanySettings();
-  const { documents, upsert } = useDocuments();
+  const { documents, upsert, saveAll } = useDocuments();
 
   const type = getDocumentType(draft.documentType);
   const rates = useMemo(() => documentTaxRates(draft.issueDate, today), [draft.issueDate, today]);
   const totals = useMemo(() => calculateDocument(draft.lines.map(toLineInput), rates), [draft.lines, rates]);
-  const errors = useMemo(() => validateDraft(draft, rates), [draft, rates]);
+  const errors = useMemo(
+    () => mergeErrors(mergeErrors(validateDraft(draft, rates), validateAdjustment(draft, documents, docId)), validateAdvances(draft, documents, docId)),
+    [draft, rates, documents, docId],
+  );
+  const originDoc = draft.origin ? documents.find((d) => d.id === draft.origin!.documentId) : undefined;
+  const isCredit = draft.documentType === "credit_note";
+  // Quanto falta creditar em cada linha da nota (sem contar esta nota).
+  const lineHints = useMemo(() => {
+    if (!isCredit || !originDoc) return undefined;
+    const left = remainingToCredit(originDoc, documents, docId ?? undefined);
+    return Object.fromEntries(
+      draft.lines.flatMap((l) => {
+        const r = l.originLineKey ? left.get(l.originLineKey) : undefined;
+        return r ? [[l.key, `Facturado ${formatQuantity(r.originalQuantity)} · falta creditar ${formatMoney(r.base)} sem IVA`]] : [];
+      }),
+    );
+  }, [isCredit, originDoc, documents, docId, draft.lines]);
+  const advances = useMemo(
+    () => (draft.documentType === "invoice" ? availableAdvances(draft, documents, docId) : []),
+    [draft, documents, docId],
+  );
   const errorCount = countErrors(errors);
   const shownErrors = showErrors ? errors : { lineErrors: {} };
   const snapshot = useMemo(() => companySnapshot(company), [company]);
@@ -205,10 +239,11 @@ function EditorBody({
       setIssuing(false);
       return;
     }
+    const now = new Date().toISOString();
     const r = issueDocument(saved, {
       all: documents,
       today,
-      now: new Date().toISOString(),
+      now,
       companyErrors: companyIssueErrors(company),
       company: snapshot,
       totals,
@@ -218,7 +253,8 @@ function EditorBody({
       setDialog({ kind: "blocked", reasons: r.reasons });
       return;
     }
-    if (!upsert(r.value)) {
+    // Grava o documento e o que muda nos relacionados (origem da nota, adiantamentos).
+    if (!saveAll(afterIssue(r.value, documents, now))) {
       setIssuing(false);
       toast({ tone: "error", title: "Não foi possível emitir", description: "O armazenamento do navegador não está disponível." });
       return;
@@ -239,14 +275,29 @@ function EditorBody({
       <DocumentScopeBar
         title={docId ? "Rascunho" : "Novo documento"}
         documentType={draft.documentType}
-        onDocumentType={(documentType) => dispatch({ type: "set", patch: { documentType } })}
+        onDocumentType={(documentType) => dispatch({ type: "setDocumentType", documentType })}
         series={seriesFor(draft.documentType, draft.issueDate)}
         agtEnvironment={agtEnvironment}
         error={shownErrors.documentType}
+        lockedReason={draft.origin ? `Esta ${type.shortLabel.toLowerCase()} está ligada à ${draft.origin.number}, por isso o tipo não muda.` : undefined}
       />
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-5 xl:col-span-7">
+          {draft.origin && (
+            <OriginSection
+              draft={draft}
+              onOrigin={(patch) => dispatch({ type: "set", patch: { origin: { ...draft.origin!, ...patch } } })}
+              onMention={(mention) => {
+                dispatch({ type: "set", patch: { origin: { ...draft.origin!, mention } } });
+                // A anulação credita tudo o que falta: as linhas voltam às da origem.
+                if (mention === "anulação" && originDoc) {
+                  dispatch({ type: "replace", draft: { ...draft, origin: { ...draft.origin!, mention }, lines: creditLines(originDoc, documents, docId ?? undefined, newKey) } });
+                }
+              }}
+              errors={{ origin: errors.origin, reason: shownErrors.reason }}
+            />
+          )}
           <CustomerSection
             customer={draft.customer}
             customers={customers}
@@ -261,7 +312,22 @@ function EditorBody({
               return ok;
             }}
             error={shownErrors.customer}
+            locked={Boolean(draft.origin)}
           />
+          {draft.period && (
+            <PeriodSection period={draft.period} onPeriod={(period) => dispatch({ type: "set", patch: { period } })} error={shownErrors.period} />
+          )}
+          {(advances.length > 0 || (draft.advanceIds?.length ?? 0) > 0) && (
+            <AdvancesSection
+              available={advances}
+              selected={draft.advanceIds ?? []}
+              onToggle={(id, on) => {
+                const current = draft.advanceIds ?? [];
+                dispatch({ type: "set", patch: { advanceIds: on ? [...current, id] : current.filter((x) => x !== id) } });
+              }}
+              error={shownErrors.advances}
+            />
+          )}
           <TermsSection
             draft={draft}
             onIssueDate={(issueDate) => dispatch({ type: "setIssueDate", issueDate })}
@@ -283,6 +349,9 @@ function EditorBody({
             onRemove={(key) => dispatch({ type: "removeLine", key })}
             onImport={(picked) => dispatch({ type: "addCatalogItems", items: picked.map((item) => ({ key: newKey(), item })) })}
             listError={shownErrors.lines}
+            locked={isCredit}
+            lineHints={lineHints}
+            operationDates={draft.documentType === "global_invoice"}
           />
           <NotesSection notes={draft.notes} onNotes={(notes) => dispatch({ type: "set", patch: { notes } })} />
         </div>
@@ -296,6 +365,7 @@ function EditorBody({
             issuing={issuing}
             errorCount={showErrors ? errorCount : 0}
             issueLabel={issueLabel(draft.documentType)}
+            totalLabel={isCredit ? "Total a creditar" : undefined}
           />
           <DocumentPreviewCard data={paper} onOpen={() => setPreviewOpen(true)} />
         </div>

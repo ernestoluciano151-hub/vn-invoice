@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/layout/module-placeholder";
+import { connection } from "next/server";
+import { DashboardOverview } from "@/components/dashboard/dashboard-overview";
+import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function Page() {
-  return (
-    <ModulePlaceholder
-      title="Dashboard"
-      description="Visão geral da actividade da empresa"
-      phase="Fase 5"
-      details="Indicadores de facturação, vencimentos e recebimentos, calculados a partir de documentos reais."
-    />
-  );
+export default async function Page() {
+  // A data de hoje (fuso de Luanda) é calculada a cada pedido.
+  await connection();
+  return <DashboardOverview today={todayInLuanda()} />;
 }

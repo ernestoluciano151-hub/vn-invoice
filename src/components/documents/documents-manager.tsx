@@ -17,6 +17,7 @@ import { getDocumentType, type DocumentTypeCode } from "@/modules/invoicing/conf
 import { formatDateIso } from "@/modules/invoicing/config/commercial-terms";
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import { displayStatus, type DisplayStatus } from "@/modules/documents/domain/lifecycle";
+import { settlementView, type SettlementView } from "@/modules/documents/domain/settlement";
 import type { StoredDocument } from "@/modules/documents/stored";
 import { useDocuments } from "./use-documents";
 import { documentTotals, formatDateTime } from "./document-view";
@@ -30,12 +31,17 @@ const DOCUMENT_FAQ: FaqItem[] = [
   {
     question: "E se me enganar numa factura emitida?",
     answer:
-      "Uma factura emitida não se altera nem se apaga. Anula-se ou corrige-se com uma nota de crédito ligada a ela, com o motivo. Assim o SAF-T fica sem números em falta.",
+      "Uma factura emitida não se altera nem se apaga. Na página dela, carregue em Criar nota de crédito: escolhe anulação ou rectificação, escreve o motivo e só pode creditar o que a factura tinha. Se a factura já tiver recibo, anule primeiro o recibo. Assim o SAF-T fica sem números em falta.",
   },
   {
     question: "Porque ainda não consigo emitir facturas?",
     answer:
       "A emissão de facturas abre quando o VN INVOICE estiver validado pela AGT e as séries estiverem comunicadas. Uma factura feita antes disso considera-se não emitida. Até lá pode preparar e guardar rascunhos, e emitir pró-formas, que não têm valor fiscal.",
+  },
+  {
+    question: "Como registo um pagamento?",
+    answer:
+      "Na página da factura emitida, carregue em Registar pagamento. O recibo pode pagar várias facturas do mesmo cliente e só uma parte de cada uma. A factura passa a paga, paga em parte ou por pagar, e o pagamento fica no histórico dela.",
   },
   {
     question: "Como passo uma pró-forma a factura?",
@@ -66,9 +72,14 @@ const TYPE_FILTERS: { key: "all" | DocumentTypeCode; label: string }[] = [
   { key: "invoice", label: "Facturas" },
   { key: "invoice_receipt", label: "Facturas-recibo" },
   { key: "proforma", label: "Pró-formas" },
+  { key: "credit_note", label: "Notas de crédito" },
+  { key: "debit_note", label: "Notas de débito" },
+  { key: "receipt", label: "Recibos" },
+  { key: "advance_invoice", label: "Adiantamentos" },
+  { key: "global_invoice", label: "Facturas globais" },
 ];
 
-type Row = { doc: StoredDocument; status: DisplayStatus; total: string };
+type Row = { doc: StoredDocument; status: DisplayStatus; payment: SettlementView | null; total: string };
 
 export function DocumentsManager({ today }: { today: string }) {
   const hydrated = useHydrated();
@@ -85,7 +96,7 @@ export function DocumentsManager({ today }: { today: string }) {
   const rows = useMemo<Row[]>(
     () =>
       documents
-        .map((doc) => ({ doc, status: displayStatus(doc, today), total: documentTotals(doc, today).total }))
+        .map((doc) => ({ doc, status: displayStatus(doc, today), payment: settlementView(doc, documents, today), total: documentTotals(doc, today).total }))
         .sort((a, b) => b.doc.updatedAt.localeCompare(a.doc.updatedAt)),
     [documents, today],
   );
@@ -115,7 +126,7 @@ export function DocumentsManager({ today }: { today: string }) {
   const header = (
     <PageHeader
       title="Documentos"
-      description="Facturas, pró-formas e rascunhos, num só sítio."
+      description="Facturas, pró-formas, notas, recibos e rascunhos, num só sítio."
       help={<FaqButton items={DOCUMENT_FAQ} />}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -232,7 +243,7 @@ export function DocumentsManager({ today }: { today: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/60">
-                {visible.map(({ doc, status, total }) => {
+                {visible.map(({ doc, status, payment, total }) => {
                   const href = `/app/invoices/${doc.id}`;
                   return (
                     <tr key={doc.id} onClick={() => router.push(href)} className="cursor-pointer hover:bg-white/50">
@@ -252,7 +263,10 @@ export function DocumentsManager({ today }: { today: string }) {
                       <td className="tabular px-3 py-3 text-ink-muted">{formatDateIso(doc.draft.dueDate)}</td>
                       <td className="tabular px-3 py-3 text-right font-bold text-ink">{formatMoney(total)}</td>
                       <td className="px-3 py-3">
-                        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                        <span className="flex flex-wrap gap-1">
+                          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                          {payment && <StatusBadge tone={payment.tone}>{payment.label}</StatusBadge>}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -268,7 +282,7 @@ export function DocumentsManager({ today }: { today: string }) {
             onClick={() => setStatusFilter("cancelled")}
             className="focus-ring w-fit rounded text-[11px] font-semibold text-ink-subtle hover:text-ink"
           >
-            {hiddenCancelled === 1 ? "Ver a pró-forma anulada" : `Ver as ${hiddenCancelled} pró-formas anuladas`}
+            {hiddenCancelled === 1 ? "Ver o documento anulado" : `Ver os ${hiddenCancelled} documentos anulados`}
           </button>
         )}
       </GlassCard>

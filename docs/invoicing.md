@@ -29,14 +29,40 @@
 
 | Tipo | Emitir | Corrigir ou anular depois de emitido |
 | --- | --- | --- |
-| Factura, factura-recibo | **Bloqueado** até o programa estar validado pela AGT e as séries comunicadas (DP 71/25: factura de programa não validado ou de série não comunicada considera-se não emitida). Até lá só rascunho. | Nunca se apaga nem se edita. Anula-se ou rectifica-se só por **nota de crédito** ligada a ela, com motivo (fluxo a implementar com a emissão). |
+| Factura, factura-recibo, factura global, factura de adiantamento | **Bloqueado** até o programa estar validado pela AGT e as séries comunicadas (DP 71/25: factura de programa não validado ou de série não comunicada considera-se não emitida). Até lá só rascunho. | Nunca se apaga nem se edita. Anula-se ou rectifica-se só por **nota de crédito** ligada a ela, com motivo. |
+| Nota de crédito, nota de débito | Bloqueado (fiscal). Só nasce a partir de um documento emitido. | Nunca se apaga nem se edita depois de emitida. |
+| Recibo | Bloqueado (fiscal). Nasce do registo de um pagamento. | Anula-se com motivo; os documentos pagos voltam a ficar em aberto (regra observada no FactPlus; base legal por confirmar, P-LEG-02). |
 | Pró-forma (série `PP`, não fiscal) | Permitido. Verifica dados da empresa, data não futura e ordem cronológica da série. | Anula-se com motivo; fica «Anulada», sem NC. |
+
+### Nota de crédito e nota de débito
+
+Criam-se na página do documento emitido («Criar nota de crédito», «Criar nota de débito»), como rascunho ligado (`adjusts` / `adjusted_by`). O tipo, o cliente e o documento de origem ficam fixos.
+
+- **Motivo obrigatório** (mínimo 5 caracteres). Vai no papel e no histórico da origem. Corresponde ao `referenceInfo {reference, reason}` da AGT, obrigatório na NC.
+- **Menção** na nota de crédito: «anulação» ou «rectificação» (DP 71/25). Decisão interna [ARQ]: a anulação credita tudo o que falta creditar; a rectificação credita uma parte.
+- **Linhas da nota de crédito**: só as da origem, com a mesma taxa e motivo de isenção. Não passa a quantidade facturada nem o **valor** (sem imposto) que ainda falta creditar em cada linha. O limite é o valor, porque uma rectificação de preço credita parte do valor sem devolver unidades.
+- **Ordem segura**: um documento com recibo emitido não aceita nota de crédito; anula-se primeiro o recibo. Regra observada no FactPlus, base legal por confirmar. A página explica porquê antes do clique.
+- **Nota de débito**: linhas livres (o que se debita a mais), com origem e motivo. É um documento a receber, com saldo próprio.
+- Na emissão (quando abrir), a origem regista «Nota de crédito emitida» com número, menção, valor e motivo.
+
+### Recibo
+
+Registar pagamento (página da factura ou Pagamentos) abre o formulário do recibo: cliente, data, meio de pagamento (lista do FactPlus; códigos SAF-T por confirmar, P-LEG-04) e, para cada documento em aberto do cliente, o valor pago. Pode pagar vários documentos e só parte de cada um. Nunca mais do que está em aberto, nem com data futura ou anterior ao documento.
+
+- **Saldo** de cada documento: total − notas de crédito emitidas − recibos emitidos. Estados: Por pagar, Paga em parte, Paga, Creditada, Vencida (por pagar e com o vencimento passado). A factura-recibo nasce paga.
+- O recibo **não recalcula impostos**: mostra o total e o IVA de cada documento pago. Retenções, IVA cativo e Selo (P-LEG-05, P-LEG-08) ainda não são tratados.
+- Na emissão (quando abrir), cada documento pago regista no histórico «Pagamento registado» com o recibo, o valor e o que fica em aberto. A anulação do recibo regista «Recibo anulado».
+
+### Factura global e adiantamento
+
+- **Factura global**: período obrigatório (início ≤ fim ≤ data de emissão) e data da operação em cada linha, dentro do período (AGT: `operationDate` obrigatório em FG). Por omissão, do primeiro dia do mês à data de emissão.
+- **Adiantamento**: a factura final pode ficar ligada a facturas de adiantamento emitidas do mesmo cliente (`uses_advance` / `advance_used_by`), cada uma a uma só factura final. **Não** se desconta o valor no total: a forma de regularizar está por confirmar (P-LEG-09).
 
 ### Pró-forma
 
 Rascunho → Emitida → Aceite ou Recusada (marcada pelo utilizador) → «Converter em factura» cria um **rascunho** de factura ligado (`converted_from` / `converted_to`) e marca a pró-forma como aceite. Se esse rascunho for apagado, a ligação sai da pró-forma e fica registado porquê. Uma pró-forma pendente com a validade ultrapassada mostra «Expirada». «Duplicar» cria um rascunho novo com a data de hoje (qualquer estado).
 
-Implementação: `src/modules/documents/domain/lifecycle.ts` (puro, testado em `tests/documents/lifecycle.test.ts`); armazenamento neste navegador (`vn-invoice:documents:v1` e `vn-invoice:documents-deleted:v1`) até à Fase 3, com o mesmo formato (`StoredDocument`).
+Implementação: `src/modules/documents/domain/` (`lifecycle.ts`, `settlement.ts`, `adjustments.ts`, `receipts.ts`, `related.ts`; puros, testados em `tests/documents/`); armazenamento neste navegador (`vn-invoice:documents:v1` e `vn-invoice:documents-deleted:v1`) até à Fase 3, com o mesmo formato (`StoredDocument`).
 
 ## 3. Numeração
 
@@ -77,7 +103,9 @@ Regras adicionais: sem buracos por falha (o número só avança se a transacçã
 | Proforma (`proforma`) | ✔ (série própria) | — | sem valor fiscal; convertível em factura, ficando ligada à original |
 | Nota de crédito (`credit_note`) | ✔ | − | exige documento de origem; valor não pode exceder o por creditar |
 | Nota de débito (`debit_note`) | ✔ | + | exige documento de origem |
-| Recibo (`receipt`) | ✔ | — | comprova recebimento de um ou mais documentos |
+| Recibo (`receipt`) | ✔ | − | comprova recebimento de um ou mais documentos, no todo ou em parte |
+| Factura global (`global_invoice`) | ✔ | + | período e data da operação por linha |
+| Factura de adiantamento (`advance_invoice`) | ✔ | + | ligável à factura final; dedução por confirmar (P-LEG-09) |
 
 Cada tipo é uma estratégia com as suas validações, sobre uma tabela comum. Não se assume que todos se comportam de igual modo.
 

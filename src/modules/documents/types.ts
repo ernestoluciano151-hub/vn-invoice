@@ -25,7 +25,11 @@ export type DocumentEvent = {
     | "converted"
     | "accepted"
     | "refused"
-    | "cloned";
+    | "cloned"
+    | "credited"
+    | "debited"
+    | "payment_cancelled"
+    | "advance_linked";
   actor: string;
   detail?: string;
 };

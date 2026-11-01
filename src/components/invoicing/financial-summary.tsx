@@ -30,6 +30,7 @@ export function FinancialSummary({
   issuing,
   errorCount,
   issueLabel,
+  totalLabel = "Total a pagar",
 }: {
   totals: DocumentTotals;
   onIssue: () => void;
@@ -39,6 +40,7 @@ export function FinancialSummary({
   errorCount: number;
   /** Ex.: "Emitir pró-forma". */
   issueLabel: string;
+  totalLabel?: string;
 }) {
   const hasDiscount = new Money(totals.discountTotal).gt(0);
   return (
@@ -78,7 +80,7 @@ export function FinancialSummary({
       <div className="relative flex flex-col gap-1 overflow-hidden rounded-control border border-blue-500/25 bg-gradient-to-br from-blue-600/10 via-cyan-500/10 to-transparent p-4">
         <div aria-hidden className="pointer-events-none absolute -bottom-4 -right-4 size-24 rounded-full bg-blue-500/10 blur-xl" />
         <div className="relative flex flex-wrap items-baseline justify-between gap-x-3">
-          <span className="font-display text-xs font-extrabold uppercase tracking-wider text-blue-900">Total a pagar</span>
+          <span className="font-display text-xs font-extrabold uppercase tracking-wider text-blue-900">{totalLabel}</span>
           <output aria-live="polite" className="tabular font-display text-2xl font-extrabold tracking-tight text-blue-900 sm:text-3xl">
             {formatMoney(totals.total)}
           </output>

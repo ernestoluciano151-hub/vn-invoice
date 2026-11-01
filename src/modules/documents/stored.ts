@@ -11,6 +11,7 @@ import type { DocumentTypeCode } from "../invoicing/config/document-types.ts";
 import type { InvoiceDraft } from "../invoicing/domain/draft.ts";
 import type { DocumentTotals } from "../invoicing/domain/calculate.ts";
 import type { BankAccount } from "../company/types.ts";
+import type { PaymentMechanismCode } from "../invoicing/config/payment-mechanisms.ts";
 import type { DocumentEvent } from "./types.ts";
 
 export type StoredDocumentStatus = "draft" | "issued" | "cancelled";
@@ -38,7 +39,28 @@ export type DocumentLink = {
   id: string;
   type: DocumentTypeCode;
   number: string | null;
-  relation: "converted_from" | "converted_to" | "cloned_from";
+  relation:
+    | "converted_from"
+    | "converted_to"
+    | "cloned_from"
+    /** Nota de crédito ou de débito → documento de origem, e o inverso. */
+    | "adjusts"
+    | "adjusted_by"
+    /** Recibo → documento pago, e o inverso. */
+    | "settles"
+    | "settled_by"
+    /** Factura final → factura de adiantamento, e o inverso. */
+    | "uses_advance"
+    | "advance_used_by";
+};
+
+/** Parte de um recibo imputada a um documento em aberto. */
+export type ReceiptAllocation = { documentId: string; number: string; amount: string };
+
+/** Conteúdo próprio do recibo (o recibo não tem linhas de artigo). */
+export type ReceiptPayment = {
+  mechanism: PaymentMechanismCode;
+  allocations: ReceiptAllocation[];
 };
 
 export type StoredDocument = {
@@ -56,6 +78,8 @@ export type StoredDocument = {
   totals: DocumentTotals | null;
   company: CompanySnapshot | null;
   response?: ProformaResponse;
+  /** Só no recibo. */
+  payment?: ReceiptPayment;
   cancellation?: { at: string; reason: string };
   links: DocumentLink[];
   history: DocumentEvent[];

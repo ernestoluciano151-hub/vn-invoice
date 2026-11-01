@@ -112,3 +112,106 @@ Fonte secundária (comportamento do FactPlus, não é regra fiscal). Teste feito
 - **Ciclo:** Rascunho → Finalizada → **Aceite** ou **Recusada** → «Copiar como factura» (a factura fica nos documentos relacionados).
 - **Acções:** Copiar como factura, Recusar, Nova pró-forma, Cancelar, PDF, 2.ª via, Enviar, Clonar, Arquivar.
 - **Cancelar** abre «Razão de cancelamento» (texto **obrigatório**) e avisa que a acção é irreversível e que a data continua a contar para a numeração. O documento não desaparece: fica com estado «Cancelado». Só o rascunho tem «Apagar».
+
+## Fluxo de facturação — passo 4: restantes documentos, relatórios e pagamentos (observado em 01/11/2026)
+
+Fonte secundária: comportamento observado no FactPlus (conta do responsável, só leitura de formulários). Nada daqui é regra fiscal por si; os pontos fiscais seguem para o registo de conformidade antes de serem implementados.
+
+### Um só formulário para todos os tipos
+
+Factura, factura-recibo, nota de débito, factura de adiantamento, factura global e autofacturação usam **o mesmo formulário** (cliente, data, vencimento, V/ Ref., série, moeda, local, observações, retenção %, desconto global %, itens). Só mudam o título e campos ocultos (`type`, `type1`). Consequências observadas:
+
+- **Nota de débito:** não pede o documento de origem.
+- **Factura de adiantamento:** não fica ligada à encomenda nem à factura final.
+- **Factura global:** não tem período nem lista de documentos que agrega.
+- **Autofacturação:** é uma «factura-recibo (autofacturação)» (`_originalType=invoicesauto`); o «cliente» faz de fornecedor.
+
+O motivo de isenção da empresa está fixo num campo oculto (`exemption_reason=Regime Geral`).
+
+### Nota de crédito
+
+Não existe «Nova nota de crédito» solta: cria-se a partir de uma factura emitida (`acertos?Nota_de_credito&invoicetype=Factura&invoice=<id>`). O formulário vem preenchido com o cliente e as linhas da factura (editáveis) e guarda `invoice_id`, `doc_type` e `rejected_document_no`. **Não tem campo de motivo**, só «Observações».
+
+Regras mostradas pelo FactPlus:
+- não se cria NC de uma factura paga sem antes cancelar o recibo;
+- não se cancela uma factura paga sem antes cancelar o pagamento ou recibo.
+
+### Recibo
+
+Nasce de «Pagamento / Recibo» na factura (série `RG`). Mostra documento, número, facturado, pago, pendente, quadro de impostos, total pago e meio de pagamento. Mostra também «Histórico» e «Histórico AGT» (erros). A factura passa a «P» (paga) e ganha o saldo e a ligação ao recibo. Regra: o valor do recibo não pode ultrapassar o total dos documentos relacionados.
+
+### Guias e encomenda
+
+- **Guia de transporte e guia de remessa:** o mesmo formulário (`doctype=Guia` / `GuiaRemessa`), com matrícula, data de entrega, local de carga (morada, cidade, código postal) e local de entrega. As linhas levam preço e IVA.
+- **Nota de encomenda:** data e local de entrega e vencimento, com campo oculto `owner_invoice_id`.
+
+### Relatórios
+
+| Relatório | Filtros | Colunas |
+| --- | --- | --- |
+| Conta corrente de cliente | cliente, período | — |
+| Pagamentos em falta | cliente | cliente, documento, número, vence, estado, em falta, valor |
+| Liquidação de impostos | mês e ano | documento, total, IVA (regime geral) |
+| Facturação por item | item, período | item, quantidade, preço médio, valor, imposto, total |
+| Relatório de facturação | tipo de documento, período | documento, número, cliente, data, sem IVA, retenção |
+| Mapa de impostos | período | taxa, incidência, total do IVA |
+| Por colaborador | utilizador, período | documento, número, cliente, data, sem IVA, retenção |
+| Pagamentos efectuados | cliente | cliente, documento, recibo, factura, vence, em falta, valor |
+
+### Configurações relacionadas
+
+- **Séries:** nome só com letras e números, uma predefinida (ex.: «2026»).
+- **Facturação electrónica:** pede a «chave privada» dada pela AGT, que fica bloqueada depois de gravada e passa a comunicar «em tempo real todos os documentos». Nesta conta está vazia.
+- **Plataforma de pagamentos:** referências Multicaixa (entidade e API key de um prestador).
+- **Exportação:** só contactos e itens (XLS, CSV, XML).
+- **Impostos:** «Isento 0%», «Taxa14 14%», IVA 14% e IPS 1% em «Liquidação de impostos».
+
+### Itens e motivos de isenção
+
+O formulário de item tem código, descrição, unidade (Serviço/Unidade), retenção, preço, Taxa/IVA, motivo de isenção e PVP. Com a empresa no **Regime Geral**, a lista de motivos **não inclui M00 (regime simplificado) nem M04 (regime de exclusão)**. O motivo depende do regime do emitente. É coerente com a validação `vatRegimeWarning` do VN INVOICE, que hoje só avisa.
+
+### O que levar para o VN INVOICE (versão melhorada)
+
+1. **Um formulário por tipo, com os campos que o tipo exige:**
+   - nota de crédito e nota de débito com documento de origem obrigatório e motivo obrigatório (menção «anulação» ou «rectificação», P-LEG-02);
+   - factura global com período;
+   - adiantamento ligado à factura final;
+   - guias sem preço obrigatório.
+2. **Nota de crédito só a partir da factura**, com linhas e quantidades limitadas ao que ainda não foi creditado. Saldo da factura e lista de documentos relacionados.
+3. **Ordem segura:** o recibo cancela-se antes da NC de uma factura paga (regra observada; confirmar base legal).
+4. **Recibo com imputação:**
+   - várias facturas do mesmo cliente;
+   - pagamento parcial;
+   - pendente por factura;
+   - meio de pagamento da lista do FactPlus (12 descrições). Os códigos SAF-T (TB, CC, CD, CH, NU…) não aparecem no formulário e ficam por confirmar com o XSD (P-LEG-04).
+5. **Motivos de isenção filtrados pelo regime do emitente** (bloquear em vez de só avisar). Depende de confirmação P-AGT antes de activar.
+6. **Relatórios:** conta corrente, pagamentos em falta, mapa de impostos, facturação por item e por tipo, pagamentos efectuados. Exportação de documentos, e não só de contactos.
+7. **Chave da AGT nunca no navegador:** no VN INVOICE fica no servidor (`src/modules/agt/`). O FactPlus pede-a numa página web.
+
+### Estado no VN INVOICE (01/11/2026)
+
+Propostas 1 a 4 aplicadas (local, com a emissão fiscal ainda bloqueada): nota de crédito e de débito a partir do documento emitido, com motivo e menção; linhas da nota de crédito limitadas ao que falta creditar; saldo e estado de pagamento na factura; ordem segura recibo → nota de crédito, explicada antes do clique; recibo com vários documentos e pagamento parcial; pagamento e anulação no histórico da factura; factura global com período e data da operação; adiantamento ligado à factura final. As guias continuam fora (não constam da API AGT; obrigações por confirmar). Ver `docs/invoicing.md` §2 e FIS-DOC-02 a 07.
+
+### Percurso real: Bexaltec (01/11/2026, autorizado pelo responsável)
+
+Cliente BEXALTEC - SOLUCÕES INFORMÁTICAS, LDA (NIF 5003057992, confirmado no Portal do Contribuinte: empresa activa, «Sem actividade em IVA»). Item DMC01 «Detector multifuncional de cabo», 140 000 Kz, isento.
+
+| Passo | Documento | O que o FactPlus fez |
+| --- | --- | --- |
+| Pró-forma | **PP 2026/26** (Final → Aceite) | Validade de 15 dias (16/11/2026). Depois de aceite aparece «Copiar como factura». |
+| Factura | **FT 2026/26** (Final → Pago) | Criada em `from/<id-proforma>/invoices` com o campo oculto `ffrom` (ligação à pró-forma). Fica em «Documentos relacionados». |
+| Recibo | **RG 2026/4** | Diálogo «Pagamento / Recibo»: valor (pode ser parcial), data, série, meio de pagamento SAF-T, observações. |
+
+Observações para a versão melhorada:
+- **Motivo de isenção:** o responsável pediu M00, mas a empresa está no Regime Geral e o FactPlus não o deixa escolher. Usou-se **M02** por decisão do responsável. No VN INVOICE o item ficou com M00, como pedido. Falta decidir se o VN INVOICE deve bloquear M00 quando o emitente está no Regime Geral (hoje só avisa).
+- **O FactPlus oferece M94**, que não está na tabela oficial da AGT (ver `docs/fiscal-engine/tax-rules-register.md`, AGT-ISE-M90-M93). O VN INVOICE não o usa.
+- **Pró-forma final** sem a frase «Este documento não serve de factura», e com a observação automática «…contando com a data desta factura».
+- **Recibo:**
+  - mostra «Factura 2026/26» sem o prefixo FT;
+  - mostra um «Vencimento» que não faz sentido num recibo;
+  - não repete o motivo de isenção.
+- **A factura paga continua a mostrar «Cancelar» e «Nota de crédito»**, mas os dois botões são recusados com aviso. No VN INVOICE as acções impossíveis não devem aparecer, ou devem dizer porquê antes do clique.
+- **Histórico da factura:** regista «Criado» e «Finalizado», mas não o pagamento. O recibo só aparece nos documentos relacionados.
+- **Histórico AGT:** vazio, porque esta conta não tem a chave de facturação electrónica.
+- **Exportação:** o SAF-T exporta-se a partir do painel («Exportar SAF-T AO», «SAF-T de Inventário Anual»).
+- **Próximo passo do responsável:** cancelar o recibo RG 2026/4 e depois emitir a nota de crédito da FT 2026/26 (regra do FactPlus para facturas pagas). Observar o motivo, as linhas, o efeito no saldo e a numeração NC.

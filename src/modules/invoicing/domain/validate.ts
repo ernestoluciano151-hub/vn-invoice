@@ -6,7 +6,9 @@ import { findExemptionReason } from "../../fiscal-engine/catalog/agt-exemption-r
 import { getDocumentType } from "../config/document-types.ts";
 import { isValidIsoDate } from "../config/commercial-terms.ts";
 
-export type LineErrors = Partial<Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId" | "exemptionCode", string>>;
+export type LineErrors = Partial<
+  Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId" | "exemptionCode" | "operationDate", string>
+>;
 
 export type DraftErrors = {
   documentType?: string;
@@ -14,8 +16,18 @@ export type DraftErrors = {
   issueDate?: string;
   dueDate?: string;
   lines?: string;
+  /** Nota de crédito/débito: documento de origem. */
+  origin?: string;
+  /** Nota de crédito/débito: motivo. */
+  reason?: string;
+  /** Factura global: período. */
+  period?: string;
+  /** Factura final: adiantamentos ligados. */
+  advances?: string;
   lineErrors: Record<string, LineErrors>;
 };
+
+const TOP_LEVEL = ["documentType", "customer", "issueDate", "dueDate", "lines", "origin", "reason", "period", "advances"] as const;
 
 /** Converte uma linha escrita para valores canónicos; campos inválidos passam a 0 (só para pré-visualizar). */
 export function toLineInput(line: DraftLine): LineInput {
@@ -61,9 +73,9 @@ function validateLine(line: DraftLine, rates: readonly TaxRate[]): LineErrors {
 export function validateDraft(draft: InvoiceDraft, rates: readonly TaxRate[]): DraftErrors {
   const errors: DraftErrors = { lineErrors: {} };
 
-  if (!getDocumentType(draft.documentType).available) {
-    errors.documentType = "Este tipo de documento ainda não está disponível.";
-  }
+  const type = getDocumentType(draft.documentType);
+  if (!type.available) errors.documentType = "Este tipo de documento ainda não está disponível.";
+  else if (type.fromOrigin && !draft.origin) errors.documentType = type.fromOrigin;
   if (!draft.customer || !draft.customer.name.trim()) errors.customer = "Seleccione ou crie um cliente.";
   if (!isValidIsoDate(draft.issueDate)) errors.issueDate = "Data de emissão inválida.";
   if (!isValidIsoDate(draft.dueDate)) errors.dueDate = "Data de vencimento inválida.";
@@ -71,15 +83,50 @@ export function validateDraft(draft: InvoiceDraft, rates: readonly TaxRate[]): D
     errors.dueDate = "O vencimento não pode ser anterior à emissão.";
   }
 
+  const global = draft.documentType === "global_invoice";
+  if (global) errors.period = periodError(draft);
+
   if (draft.lines.length === 0) errors.lines = "Adicione pelo menos uma linha.";
   for (const line of draft.lines) {
     const le = validateLine(line, rates);
+    if (global) {
+      const dateError = operationDateError(line.operationDate, draft);
+      if (dateError) le.operationDate = dateError;
+    }
     if (Object.keys(le).length) errors.lineErrors[line.key] = le;
   }
+  if (!errors.period) delete errors.period;
   return errors;
 }
 
+/** Factura global: o período tem de ser válido e terminar até à data de emissão [ARQ]. */
+function periodError(draft: InvoiceDraft): string | undefined {
+  const p = draft.period;
+  if (!p || !isValidIsoDate(p.start) || !isValidIsoDate(p.end)) return "Indique o período que esta factura agrega.";
+  if (p.start > p.end) return "O início do período não pode ser depois do fim.";
+  if (isValidIsoDate(draft.issueDate) && p.end > draft.issueDate) return "O período não pode terminar depois da data de emissão.";
+  return undefined;
+}
+
+/** AGT: `operationDate` é obrigatório nas linhas da factura global. */
+function operationDateError(date: string | undefined, draft: InvoiceDraft): string | undefined {
+  if (!date || !isValidIsoDate(date)) return "Indique a data da operação.";
+  const p = draft.period;
+  if (p && isValidIsoDate(p.start) && isValidIsoDate(p.end) && (date < p.start || date > p.end)) return "Fora do período da factura.";
+  return undefined;
+}
+
+/** Junta erros de várias verificações (os primeiros ganham em caso de repetição). */
+export function mergeErrors(base: DraftErrors, extra: Partial<DraftErrors>): DraftErrors {
+  const merged: DraftErrors = { ...extra, ...base, lineErrors: { ...base.lineErrors } };
+  for (const [key, le] of Object.entries(extra.lineErrors ?? {})) {
+    merged.lineErrors[key] = { ...le, ...merged.lineErrors[key] };
+  }
+  for (const k of TOP_LEVEL) if (!merged[k]) delete merged[k];
+  return merged;
+}
+
 export function countErrors(errors: DraftErrors): number {
-  const top = (["documentType", "customer", "issueDate", "dueDate", "lines"] as const).filter((k) => errors[k]).length;
+  const top = TOP_LEVEL.filter((k) => errors[k]).length;
   return top + Object.values(errors.lineErrors).reduce((n, le) => n + Object.keys(le).length, 0);
 }

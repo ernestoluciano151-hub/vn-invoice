@@ -3,7 +3,24 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Ban, Check, Copy, FileOutput, History, Link2, Pencil, Printer, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  Check,
+  Copy,
+  FileMinus2,
+  FileOutput,
+  FilePlus2,
+  History,
+  Link2,
+  Pencil,
+  Printer,
+  Scale,
+  Trash2,
+  Wallet,
+  X,
+} from "lucide-react";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { GlassButton, GlassLinkButton } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -26,11 +43,16 @@ import {
   respondToProforma,
   validityDaysLeft,
 } from "@/modules/documents/domain/lifecycle";
+import { adjustmentBlockers, createAdjustment, type AdjustmentKind } from "@/modules/documents/domain/adjustments";
+import { cancelReceipt } from "@/modules/documents/domain/receipts";
+import { ADJUSTABLE_TYPES, SETTLEABLE_TYPES, settlement, settlementView } from "@/modules/documents/domain/settlement";
+import { Money } from "@/modules/invoicing/domain/money";
 import type { DocumentEvent } from "@/modules/documents/types";
 import type { DocumentLink, StoredDocument } from "@/modules/documents/stored";
 import { useCompanySettings } from "@/components/settings/use-company-settings";
 import { useDocuments } from "./use-documents";
 import { DocumentPaper } from "./document-paper";
+import { ReceiptPaper } from "./receipt-paper";
 import { ReasonDialog } from "./reason-dialog";
 import { documentTotals, formatDateTime, paperData } from "./document-view";
 
@@ -47,15 +69,28 @@ const EVENT_LABEL: Record<DocumentEvent["action"], string> = {
   accepted: "Aceite pelo cliente",
   refused: "Recusado pelo cliente",
   cloned: "Duplicado",
+  credited: "Nota de crédito emitida",
+  debited: "Nota de débito emitida",
+  payment_cancelled: "Recibo anulado",
+  advance_linked: "Ligado à factura final",
 };
 
 const LINK_LABEL: Record<DocumentLink["relation"], string> = {
   converted_from: "Criada a partir da pró-forma",
   converted_to: "Convertida na factura",
   cloned_from: "Cópia de",
+  adjusts: "Referente a",
+  adjusted_by: "Corrigida por",
+  settles: "Pagou",
+  settled_by: "Recibo",
+  uses_advance: "Adiantamento",
+  advance_used_by: "Usado na factura",
 };
 
-type Dialog = "delete" | "cancel" | "accept" | "refuse" | "convert" | null;
+/** Ligações que apontam para o documento «pai»: se este rascunho for apagado, o pai deixa de apontar para ele. */
+const PARENT_RELATIONS: DocumentLink["relation"][] = ["converted_from", "adjusts"];
+
+type Dialog = "delete" | "cancel" | "cancelReceipt" | "accept" | "refuse" | "convert" | null;
 
 export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const hydrated = useHydrated();
@@ -86,8 +121,18 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const canRespond = isProforma && doc.status === "issued" && !convertedTo;
   const canConvert = canRespond && doc.response !== "refused";
   const canCancel = doc.status === "issued" && type.nonFiscal;
+  const isReceipt = doc.type === "receipt";
+  const canCancelReceipt = isReceipt && doc.status === "issued";
+  // Notas e recibos ficam presos à origem: duplicar não faz sentido.
+  const canDuplicate = !isReceipt && !doc.draft.origin;
   const daysLeft = validityDaysLeft(doc, today);
   const totals = documentTotals(doc, today);
+  const balance = doc.status === "issued" && (SETTLEABLE_TYPES.includes(doc.type) || ADJUSTABLE_TYPES.includes(doc.type)) ? settlement(doc, documents) : null;
+  const balanceView = settlementView(doc, documents, today);
+  const canPay = balance !== null && SETTLEABLE_TYPES.includes(doc.type) && new Money(balance.open).gt(0);
+  const adjustable = doc.status === "issued" && ADJUSTABLE_TYPES.includes(doc.type);
+  const creditBlockers = adjustable ? adjustmentBlockers(doc, "credit_note", documents) : [];
+  const fiscalActions = adjustable || canPay;
   const now = () => new Date().toISOString();
 
   function storageFailed() {
@@ -119,6 +164,28 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
     router.push(`/app/invoices/${r.value.invoice.id}/edit`);
   }
 
+  function adjust(kind: AdjustmentKind) {
+    const r = createAdjustment(doc!, kind, localId("doc"), now(), today, documents, () => localId("line"));
+    if (!r.ok) return toast({ tone: "error", title: "Não foi possível criar", description: r.reasons[0] });
+    if (!saveAll([r.value.origin, r.value.adjustment])) return storageFailed();
+    router.push(`/app/invoices/${r.value.adjustment.id}/edit`);
+  }
+
+  function voidReceipt(reason: string): boolean {
+    const r = cancelReceipt(doc!, reason, now(), documents);
+    if (!r.ok) {
+      toast({ tone: "error", title: "Não foi possível anular", description: r.reasons[0] });
+      return false;
+    }
+    if (!saveAll([r.value.receipt, ...r.value.settled])) {
+      storageFailed();
+      return false;
+    }
+    setDialog(null);
+    toast({ tone: "success", title: `Recibo ${doc!.number} anulado`, description: "Os documentos pagos voltaram a ficar em aberto." });
+    return true;
+  }
+
   function duplicate() {
     const copy = cloneDocument(doc!, localId("doc"), now(), today);
     if (!upsert(copy)) return storageFailed();
@@ -146,10 +213,10 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
     }
     // Se este rascunho veio de uma pró-forma, ela deixa de apontar para ele.
     const parents = doc!.links
-      .filter((l) => l.relation === "converted_from")
+      .filter((l) => PARENT_RELATIONS.includes(l.relation))
       .map((l) => documents.find((d) => d.id === l.id))
       .filter((d) => d !== undefined)
-      .map((p) => detachLink(p, doc!.id, at, `Rascunho de factura apagado: ${r.value.reason}`));
+      .map((p) => detachLink(p, doc!.id, at, `Rascunho de ${type.shortLabel.toLowerCase()} apagado: ${r.value.reason}`));
     if (!removeDraft(r.value) || !saveAll(parents)) {
       storageFailed();
       return false;
@@ -174,6 +241,7 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+            {balanceView && <StatusBadge tone={balanceView.tone}>{balanceView.label}</StatusBadge>}
             <span>
               {doc.draft.customer?.name ?? "Sem cliente"} · {formatMoney(totals.total)}
             </span>
@@ -193,10 +261,12 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
                 Imprimir
               </GlassButton>
             )}
-            <GlassButton onClick={duplicate}>
-              <Copy aria-hidden className="size-4" />
-              Duplicar
-            </GlassButton>
+            {canDuplicate && (
+              <GlassButton onClick={duplicate}>
+                <Copy aria-hidden className="size-4" />
+                Duplicar
+              </GlassButton>
+            )}
           </div>
         }
       />
@@ -226,7 +296,52 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
             </div>
           )}
 
-          {(canRespond || canConvert || canCancel || isDraft || convertedTo) && (
+          {balance && (
+            <GlassCard aria-labelledby="balance-title" className="flex flex-col gap-3">
+              <SectionHeader titleId="balance-title" icon={<Scale className="size-5" />} title="Saldo" />
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                <dt className="text-ink-subtle">Total</dt>
+                <dd className="tabular text-right font-semibold text-ink">{formatMoney(balance.total)}</dd>
+                <dt className="text-ink-subtle">Creditado</dt>
+                <dd className="tabular text-right font-semibold text-ink">{formatMoney(balance.credited)}</dd>
+                <dt className="text-ink-subtle">Pago</dt>
+                <dd className="tabular text-right font-semibold text-ink">{formatMoney(balance.paid)}</dd>
+                <dt className="border-t border-white/70 pt-1.5 font-bold text-ink">Em aberto</dt>
+                <dd className="tabular border-t border-white/70 pt-1.5 text-right font-display text-sm font-extrabold text-blue-900">{formatMoney(balance.open)}</dd>
+              </dl>
+            </GlassCard>
+          )}
+
+          {fiscalActions && (
+            <GlassCard aria-labelledby="fiscal-actions-title" className="flex flex-col gap-3">
+              <SectionHeader titleId="fiscal-actions-title" icon={<Wallet className="size-5" />} title="Pagamentos e correcções" />
+              {canPay && (
+                <GlassLinkButton href={`/app/invoices/new?tipo=recibo&documento=${doc.id}`} variant="accent">
+                  <Wallet aria-hidden className="size-4" />
+                  Registar pagamento
+                </GlassLinkButton>
+              )}
+              {adjustable && (
+                <>
+                  <GlassButton onClick={() => adjust("credit_note")} disabled={creditBlockers.length > 0} aria-describedby={creditBlockers.length ? "credit-why" : undefined}>
+                    <FileMinus2 aria-hidden className="size-4 text-danger" />
+                    Criar nota de crédito
+                  </GlassButton>
+                  {creditBlockers.length > 0 && (
+                    <p id="credit-why" className="-mt-1 text-[11px] leading-relaxed text-ink-subtle">
+                      {creditBlockers[0]}
+                    </p>
+                  )}
+                  <GlassButton onClick={() => adjust("debit_note")}>
+                    <FilePlus2 aria-hidden className="size-4 text-primary" />
+                    Criar nota de débito
+                  </GlassButton>
+                </>
+              )}
+            </GlassCard>
+          )}
+
+          {(canRespond || canConvert || canCancel || canCancelReceipt || isDraft || convertedTo) && (
             <GlassCard aria-labelledby="actions-title" className="flex flex-col gap-3">
               <SectionHeader titleId="actions-title" icon={<FileOutput className="size-5" />} title="O que fazer a seguir" />
               {canRespond && doc.response === "pending" && (
@@ -257,6 +372,12 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
                 <GlassButton variant="danger" onClick={() => setDialog("cancel")}>
                   <Ban aria-hidden className="size-4" />
                   Anular pró-forma
+                </GlassButton>
+              )}
+              {canCancelReceipt && (
+                <GlassButton variant="danger" onClick={() => setDialog("cancelReceipt")}>
+                  <Ban aria-hidden className="size-4" />
+                  Anular recibo
                 </GlassButton>
               )}
               {isDraft && (
@@ -311,7 +432,11 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
 
         <div className="min-w-0 xl:col-span-8">
           <div className="mx-auto max-w-[760px]">
-            <DocumentPaper data={paperData(doc, company, today)} />
+            {isReceipt ? (
+              <ReceiptPaper receipt={doc} company={paperData(doc, company, today).company} documents={documents} />
+            ) : (
+              <DocumentPaper data={paperData(doc, company, today)} />
+            )}
           </div>
         </div>
       </div>
@@ -349,6 +474,15 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
         description="A pró-forma continua guardada, marcada como anulada e com o motivo. O número não volta a ser usado. Esta acção não se desfaz."
         confirmLabel="Anular"
         placeholder="Ex.: o cliente desistiu da compra"
+      />
+      <ReasonDialog
+        open={dialog === "cancelReceipt"}
+        onClose={() => setDialog(null)}
+        onConfirm={voidReceipt}
+        title={`Anular o recibo ${doc.number}?`}
+        description="O recibo continua guardado, marcado como anulado e com o motivo. Os documentos que ele pagava voltam a ficar em aberto e o histórico deles regista a anulação."
+        confirmLabel="Anular recibo"
+        placeholder="Ex.: valor lançado no cliente errado"
       />
       <ReasonDialog
         open={dialog === "delete"}

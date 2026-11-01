@@ -4,7 +4,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { Hash, Layers, ShieldAlert, FileText } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { AgtStatusBadge } from "./agt-status-badge";
-import { DOCUMENT_TYPES, getDocumentType, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
+import { DOCUMENT_TYPES, getDocumentType, isSelectableInEditor, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
 import type { AgtEnvironment } from "@/modules/agt/config/environments";
 
 /** Rótulo fiel ao ambiente configurado no servidor. */
@@ -22,6 +22,7 @@ export function DocumentScopeBar({
   series,
   agtEnvironment,
   error,
+  lockedReason,
 }: {
   title: string;
   documentType: DocumentTypeCode;
@@ -30,10 +31,17 @@ export function DocumentScopeBar({
   series: string;
   agtEnvironment: AgtEnvironment;
   error?: string;
+  /** O tipo já não muda (ex.: nota ligada a uma factura); o texto diz porquê. */
+  lockedReason?: string;
 }) {
   const nonFiscal = Boolean(getDocumentType(documentType).nonFiscal);
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
-  const available = DOCUMENT_TYPES.filter((t) => t.available);
+  const enabled = (code: DocumentTypeCode) => (lockedReason ? code === documentType : isSelectableInEditor(getDocumentType(code)) || code === documentType);
+  const why = (code: DocumentTypeCode) => {
+    const t = getDocumentType(code);
+    return lockedReason ?? (t.available ? t.fromOrigin : t.unavailableReason);
+  };
+  const available = DOCUMENT_TYPES.filter((t) => enabled(t.code));
 
   // Modelo de teclado de radiogroup: setas movem e seleccionam; um único tab stop.
   function onRadioKey(e: KeyboardEvent<HTMLButtonElement>) {
@@ -72,6 +80,7 @@ export function DocumentScopeBar({
         >
           {DOCUMENT_TYPES.map((t, idx) => {
             const active = t.code === documentType;
+            const on = enabled(t.code);
             return (
               <button
                 key={t.code}
@@ -81,24 +90,25 @@ export function DocumentScopeBar({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                aria-disabled={!t.available || undefined}
-                aria-describedby={t.available ? undefined : `doctype-why-${t.code}`}
+                aria-disabled={!on || undefined}
+                aria-describedby={on ? undefined : `doctype-why-${t.code}`}
+                title={on ? undefined : why(t.code)}
                 tabIndex={active ? 0 : -1}
                 onKeyDown={onRadioKey}
-                onClick={() => t.available && onDocumentType(t.code)}
+                onClick={() => on && !active && onDocumentType(t.code)}
                 className={cn(
                   "focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-2 font-display text-xs transition-all",
                   active
                     ? "bg-slate-900 font-bold text-white shadow-md shadow-slate-900/20"
                     : "font-semibold text-ink-muted hover:bg-white/60 hover:text-ink",
-                  !t.available && "cursor-not-allowed opacity-45 hover:bg-transparent",
+                  !on && "cursor-not-allowed opacity-45 hover:bg-transparent",
                 )}
               >
                 {active && <FileText aria-hidden className="size-3.5" />}
                 {t.shortLabel}
-                {!t.available && (
+                {!on && (
                   <span id={`doctype-why-${t.code}`} className="sr-only">
-                    Indisponível: {t.unavailableReason}
+                    Indisponível: {why(t.code)}
                   </span>
                 )}
               </button>
@@ -125,7 +135,7 @@ export function DocumentScopeBar({
         </div>
       </div>
       <p className="-mt-2 text-[11px] text-ink-faint">
-        A nota de crédito, a nota de débito e o recibo fazem-se a partir de um documento já emitido.
+        {lockedReason ?? "A nota de crédito, a nota de débito e o recibo fazem-se a partir de um documento já emitido."}
       </p>
       {error && (
         <p role="alert" className="text-xs font-semibold text-danger-ink">

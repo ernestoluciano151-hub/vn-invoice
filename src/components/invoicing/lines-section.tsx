@@ -31,6 +31,12 @@ type Props = {
   onRemove: (key: string) => void;
   onImport: (items: CatalogItem[]) => void;
   listError?: string;
+  /** Nota de crédito: só as linhas da origem; muda-se a quantidade e o preço, ou retira-se a linha. */
+  locked?: boolean;
+  /** Texto de ajuda por linha (ex.: quanto falta creditar). */
+  lineHints?: Record<string, string>;
+  /** Factura global: data da operação em cada linha. */
+  operationDates?: boolean;
 };
 
 const NUM = "glass-input tabular w-full rounded-xl px-2 py-1.5 text-right text-sm font-semibold sm:text-xs min-h-9";
@@ -72,6 +78,27 @@ function NumberCell({
   );
 }
 
+/** Factura global: data em que a operação da linha aconteceu (dentro do período). */
+function OperationDate({ id, n, value, error, onChange }: { id: string; n: number; value: string; error?: string; onChange: (v: string) => void }) {
+  return (
+    <div className="mt-1.5 flex flex-col gap-1">
+      <label htmlFor={id} className="px-1 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+        Data da operação
+      </label>
+      <input
+        id={id}
+        type="date"
+        aria-label={`Data da operação da linha ${n}`}
+        aria-invalid={Boolean(error) || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn("glass-input tabular min-h-9 w-full rounded-xl px-2 py-1.5 text-[11px] font-semibold", error && "ring-1 ring-danger")}
+      />
+      {error && <span className="px-1 text-[10.5px] font-semibold leading-tight text-danger-ink">{error}</span>}
+    </div>
+  );
+}
+
 const REASON_GROUPS = [...new Set(AGT_EXEMPTION_REASONS.map((r) => r.group))];
 
 function TaxSelect({
@@ -80,12 +107,14 @@ function TaxSelect({
   rates,
   label,
   error,
+  disabled,
 }: {
   value: string;
   onChange: (v: string) => void;
   rates: readonly TaxRate[];
   label: string;
   error?: string;
+  disabled?: boolean;
 }) {
   const options = selectableTaxRates(rates);
   const current = rates.find((r) => r.id === value);
@@ -95,8 +124,9 @@ function TaxSelect({
         aria-label={label}
         aria-invalid={Boolean(error) || undefined}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium", error && "ring-1 ring-danger")}
+        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium disabled:cursor-default disabled:opacity-80", error && "ring-1 ring-danger")}
       >
         {/* Rascunhos antigos podem ter "sem imposto": mostra-se para o utilizador escolher a taxa certa. */}
         {current && !options.includes(current) && <option value={current.id}>Escolha a taxa</option>}
@@ -111,15 +141,28 @@ function TaxSelect({
   );
 }
 
-function ExemptionSelect({ value, onChange, label, error }: { value: string; onChange: (v: string) => void; label: string; error?: string }) {
+function ExemptionSelect({
+  value,
+  onChange,
+  label,
+  error,
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  error?: string;
+  disabled?: boolean;
+}) {
   return (
     <div className="mt-1.5">
       <select
         aria-label={label}
         aria-invalid={Boolean(error) || undefined}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium", error && "ring-1 ring-danger")}
+        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium disabled:cursor-default disabled:opacity-80", error && "ring-1 ring-danger")}
       >
         <option value="">Motivo de isenção…</option>
         {REASON_GROUPS.map((g) => (
@@ -138,7 +181,7 @@ function ExemptionSelect({ value, onChange, label, error }: { value: string; onC
 }
 
 export function LinesSection(props: Props) {
-  const { lines, results, lineErrors, showErrors, taxRates, onUpdate, onRemove } = props;
+  const { lines, results, lineErrors, showErrors, taxRates, onUpdate, onRemove, locked } = props;
   const [catalogOpen, setCatalogOpen] = useState(false);
   const errs = (key: string): LineErrors => (showErrors ? lineErrors[key] ?? {} : {});
   const needsReason = (line: DraftLine) => Boolean(taxRates.find((r) => r.id === line.taxRateId)?.requiresExemptionReason);
@@ -152,12 +195,14 @@ export function LinesSection(props: Props) {
         tone="cyan"
         icon={<ListOrdered className="size-5" />}
         title="Itens"
-        description="O que vende neste documento"
+        description={locked ? "Linhas do documento de origem. Ajuste a quantidade ou o preço a creditar, ou retire a linha." : "O que vende neste documento"}
         action={
-          <GlassButton onClick={() => setCatalogOpen(true)}>
-            <BookOpen aria-hidden className="size-4 text-primary" />
-            Escolher do catálogo
-          </GlassButton>
+          locked ? undefined : (
+            <GlassButton onClick={() => setCatalogOpen(true)}>
+              <BookOpen aria-hidden className="size-4 text-primary" />
+              Escolher do catálogo
+            </GlassButton>
+          )
         }
       />
 
@@ -194,6 +239,7 @@ export function LinesSection(props: Props) {
                       aria-label={`Descrição da linha ${n}`}
                       aria-invalid={Boolean(e.description) || undefined}
                       value={line.description}
+                      readOnly={locked}
                       onChange={(ev) => onUpdate(line.key, { description: ev.target.value })}
                       placeholder="Descrição do produto ou serviço"
                       maxLength={200}
@@ -206,12 +252,23 @@ export function LinesSection(props: Props) {
                       {line.code ? `${line.code}${line.unit ? ` · ${line.unit}` : ""}` : "Escrito à mão, fora do catálogo"}
                     </span>
                     {e.description && <span className="block px-1 text-[11px] font-semibold text-danger-ink">{e.description}</span>}
+                    {props.lineHints?.[line.key] && <span className="block px-1 text-[11px] text-ink-subtle">{props.lineHints[line.key]}</span>}
                     {needsReason(line) && (
                       <ExemptionSelect
                         label={`Motivo de isenção da linha ${n}`}
                         value={line.exemptionCode ?? ""}
                         error={e.exemptionCode}
+                        disabled={locked}
                         onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
+                      />
+                    )}
+                    {props.operationDates && (
+                      <OperationDate
+                        id={`${line.key}-op-d`}
+                        n={n}
+                        value={line.operationDate ?? ""}
+                        error={e.operationDate}
+                        onChange={(v) => onUpdate(line.key, { operationDate: v })}
                       />
                     )}
                   </td>
@@ -232,7 +289,7 @@ export function LinesSection(props: Props) {
                     />
                   </td>
                   <td className="px-1.5 py-3">
-                    <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} onChange={(v) => setTax(line.key, v)} />
+                    <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} disabled={locked} onChange={(v) => setTax(line.key, v)} />
                   </td>
                   <td className="tabular whitespace-nowrap px-2 py-3 pt-4 text-right font-bold text-ink">{formatMoney(results[i]?.base ?? "0")}</td>
                   <td className="px-2 py-3 text-center">
@@ -275,12 +332,14 @@ export function LinesSection(props: Props) {
                   aria-label={`Descrição da linha ${n}`}
                   aria-invalid={Boolean(e.description) || undefined}
                   value={line.description}
+                  readOnly={locked}
                   onChange={(ev) => onUpdate(line.key, { description: ev.target.value })}
                   placeholder="Descrição do produto ou serviço"
                   maxLength={200}
                   className="glass-input min-h-11 w-full rounded-xl px-3 py-2 text-sm font-semibold"
                 />
                 {e.description && <span className="mt-1 block text-[11px] font-semibold text-danger-ink">{e.description}</span>}
+                {props.lineHints?.[line.key] && <span className="mt-1 block text-[11px] text-ink-subtle">{props.lineHints[line.key]}</span>}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <label className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
@@ -298,7 +357,7 @@ export function LinesSection(props: Props) {
               </div>
               <div className="flex items-start justify-between gap-3">
                 <div className="w-44">
-                  <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} onChange={(v) => setTax(line.key, v)} />
+                  <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} disabled={locked} onChange={(v) => setTax(line.key, v)} />
                 </div>
                 <span className="tabular pt-2 text-sm font-bold text-ink">{formatMoney(results[i]?.base ?? "0")}</span>
               </div>
@@ -307,7 +366,17 @@ export function LinesSection(props: Props) {
                   label={`Motivo de isenção da linha ${n}`}
                   value={line.exemptionCode ?? ""}
                   error={e.exemptionCode}
+                  disabled={locked}
                   onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
+                />
+              )}
+              {props.operationDates && (
+                <OperationDate
+                  id={`${line.key}-op-m`}
+                  n={n}
+                  value={line.operationDate ?? ""}
+                  error={e.operationDate}
+                  onChange={(v) => onUpdate(line.key, { operationDate: v })}
                 />
               )}
             </li>
@@ -321,12 +390,14 @@ export function LinesSection(props: Props) {
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <GlassButton onClick={props.onAdd}>
-          <Plus aria-hidden className="size-4 text-primary" />
-          Adicionar linha
-        </GlassButton>
-      </div>
+      {!locked && (
+        <div className="flex flex-wrap items-center gap-3">
+          <GlassButton onClick={props.onAdd}>
+            <Plus aria-hidden className="size-4 text-primary" />
+            Adicionar linha
+          </GlassButton>
+        </div>
+      )}
 
       <CatalogModal
         open={catalogOpen}

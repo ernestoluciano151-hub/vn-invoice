@@ -25,7 +25,29 @@ export type DraftLine = {
   taxRateId: string;
   /** Motivo de isenção (código oficial AGT) quando a taxa o exige. */
   exemptionCode?: string | null;
+  /** Nota de crédito: linha do documento de origem que esta linha credita. */
+  originLineKey?: string;
+  /** Factura global: data da operação (AGT: `operationDate` obrigatório em FG). */
+  operationDate?: string;
 };
+
+/**
+ * Documento de origem de uma nota de crédito ou de débito.
+ * DP 71/25: a nota de crédito leva a menção «anulação» ou «rectificação» e
+ * identifica o documento; a AGT pede `referenceInfo {reference, reason}` por linha.
+ */
+export type DocumentOrigin = {
+  documentId: string;
+  number: string;
+  type: DocumentTypeCode;
+  issueDate: string;
+  /** Só na nota de crédito. */
+  mention: "anulação" | "rectificação" | null;
+  reason: string;
+};
+
+/** Período que a factura global agrega. */
+export type BillingPeriod = { start: string; end: string };
 
 export type InvoiceDraft = {
   documentType: DocumentTypeCode;
@@ -38,6 +60,12 @@ export type InvoiceDraft = {
   currency: CurrencyCode;
   notes: string;
   lines: DraftLine[];
+  /** Nota de crédito e nota de débito. */
+  origin?: DocumentOrigin;
+  /** Factura global. */
+  period?: BillingPeriod;
+  /** Factura final: facturas de adiantamento que lhe ficam ligadas. */
+  advanceIds?: string[];
 };
 
 /** Regra do item no Fiscal Engine → id da taxa da linha (a regra interna "por configurar" é NO_TAX). */
@@ -73,8 +101,8 @@ export type DraftDefaults = {
 
 export function createInitialDraft(today: string, seriesId: string, firstLineKey: string, defaults: DraftDefaults = {}): InvoiceDraft {
   const paymentTermId = defaults.paymentTermId ?? "net30";
-  return {
-    documentType: defaults.documentType ?? "invoice",
+  const draft: InvoiceDraft = {
+    documentType: "invoice",
     seriesId,
     customer: null,
     issueDate: today,
@@ -85,10 +113,14 @@ export function createInitialDraft(today: string, seriesId: string, firstLineKey
     notes: defaults.notes ?? "",
     lines: [newLine(firstLineKey, undefined, defaults.defaultTaxRateId)],
   };
+  // Pelo redutor, para o tipo trazer o que precisa (ex.: período da factura global).
+  const type = defaults.documentType ?? "invoice";
+  return type === "invoice" ? draft : draftReducer(draft, { type: "setDocumentType", documentType: type });
 }
 
 export type DraftAction =
   | { type: "set"; patch: Partial<Omit<InvoiceDraft, "lines" | "customer">> }
+  | { type: "setDocumentType"; documentType: DocumentTypeCode }
   | { type: "setCustomer"; customer: Customer | null }
   | { type: "setPaymentTerm"; termId: PaymentTermId }
   | { type: "setIssueDate"; issueDate: string }
@@ -97,6 +129,17 @@ export type DraftAction =
   | { type: "removeLine"; key: string }
   | { type: "addCatalogItems"; items: { key: string; item: CatalogItem }[] }
   | { type: "replace"; draft: InvoiceDraft };
+
+function withoutOperationDate(line: DraftLine): DraftLine {
+  const copy = { ...line };
+  delete copy.operationDate;
+  return copy;
+}
+
+/** Linhas novas de uma factura global nascem com a data de emissão como data da operação. */
+function datedFor(state: InvoiceDraft, line: DraftLine): DraftLine {
+  return state.documentType === "global_invoice" ? { ...line, operationDate: state.issueDate } : line;
+}
 
 function dueDateFor(issueDate: string, termId: PaymentTermId, current: string): string {
   const term = PAYMENT_TERMS.find((t) => t.id === termId);
@@ -108,6 +151,23 @@ export function draftReducer(state: InvoiceDraft, action: DraftAction): InvoiceD
   switch (action.type) {
     case "set":
       return { ...state, ...action.patch };
+    case "setDocumentType": {
+      // A factura global precisa de período; por omissão, do início do mês à data de emissão.
+      const period =
+        action.documentType === "global_invoice"
+          ? state.period ?? { start: `${state.issueDate.slice(0, 8)}01`, end: state.issueDate }
+          : undefined;
+      return {
+        ...state,
+        documentType: action.documentType,
+        period,
+        advanceIds: action.documentType === "invoice" ? state.advanceIds : undefined,
+        lines:
+          action.documentType === "global_invoice"
+            ? state.lines.map((l) => ({ ...l, operationDate: l.operationDate ?? state.issueDate }))
+            : state.lines.map(withoutOperationDate),
+      };
+    }
     case "setCustomer":
       return { ...state, customer: action.customer };
     case "setPaymentTerm":
@@ -130,14 +190,14 @@ export function draftReducer(state: InvoiceDraft, action: DraftAction): InvoiceD
         lines: state.lines.map((l) => (l.key === action.key ? { ...l, ...action.patch } : l)),
       };
     case "addLine":
-      return { ...state, lines: [...state.lines, newLine(action.key, undefined, action.taxRateId)] };
+      return { ...state, lines: [...state.lines, datedFor(state, newLine(action.key, undefined, action.taxRateId))] };
     case "removeLine":
       return { ...state, lines: state.lines.filter((l) => l.key !== action.key) };
     case "addCatalogItems": {
       // Substitui a primeira linha se ainda estiver vazia.
       const blank = (l: DraftLine) => !l.description.trim() && !l.unitPrice.trim();
       const kept = state.lines.length === 1 && blank(state.lines[0]) ? [] : state.lines;
-      return { ...state, lines: [...kept, ...action.items.map(({ key, item }) => newLine(key, item))] };
+      return { ...state, lines: [...kept, ...action.items.map(({ key, item }) => datedFor(state, newLine(key, item)))] };
     }
     case "replace":
       return action.draft;

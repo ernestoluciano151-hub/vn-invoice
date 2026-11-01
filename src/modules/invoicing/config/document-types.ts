@@ -39,6 +39,11 @@ export type DocumentTypeConfig = {
   nonFiscal?: boolean;
   /** Pró-forma/encomenda: tem data de validade em vez de vencimento. */
   hasValidity?: boolean;
+  /**
+   * Só nasce a partir de outro documento (nota de crédito e de débito a partir
+   * da factura; recibo a partir do pagamento). Não se escolhe no editor.
+   */
+  fromOrigin?: string;
 };
 
 export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
@@ -60,8 +65,8 @@ export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
     shortLabel: "Nota de crédito",
     group: "adjustments",
     agtCode: "NC",
-    available: false,
-    unavailableReason: "Requer um documento de origem emitido (Fase 5).",
+    available: true,
+    fromOrigin: "Cria-se a partir da factura emitida, na página do documento.",
   },
   {
     code: "debit_note",
@@ -69,17 +74,17 @@ export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
     shortLabel: "Nota de débito",
     group: "adjustments",
     agtCode: "ND",
-    available: false,
-    unavailableReason: "Requer um documento de origem emitido (Fase 5).",
+    available: true,
+    fromOrigin: "Cria-se a partir da factura emitida, na página do documento.",
   },
   {
     code: "receipt",
     label: "Recibo",
     shortLabel: "Recibo",
     group: "adjustments",
-    agtCode: null, // RC/RG — escolha pendente (AGT-DOC-05)
-    available: false,
-    unavailableReason: "Os recibos são emitidos a partir de pagamentos registados (Fase 5).",
+    agtCode: null, // RC/RG: escolha pendente (AGT-DOC-05)
+    available: true,
+    fromOrigin: "Nasce do registo de um pagamento, na página da factura ou em Pagamentos.",
   },
   {
     code: "advance_invoice",
@@ -87,8 +92,7 @@ export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
     shortLabel: "Adiantamento",
     group: "sales",
     agtCode: "FA",
-    available: false,
-    unavailableReason: "Regras de regularização do adiantamento por confirmar.",
+    available: true,
   },
   {
     code: "global_invoice",
@@ -96,8 +100,7 @@ export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
     shortLabel: "Factura global",
     group: "sales",
     agtCode: "FG",
-    available: false,
-    unavailableReason: "Exige data de operação por linha e regras de agregação por confirmar.",
+    available: true,
   },
   {
     code: "self_billing",
@@ -129,6 +132,11 @@ export const DOCUMENT_TYPES: readonly DocumentTypeConfig[] = [
     unavailableReason: "Módulo de encomendas previsto para a Fase 5.",
   },
 ];
+
+/** Tipos que se escolhem livremente no editor. */
+export function isSelectableInEditor(t: DocumentTypeConfig): boolean {
+  return t.available && !t.fromOrigin;
+}
 
 export function getDocumentType(code: DocumentTypeCode): DocumentTypeConfig {
   const t = DOCUMENT_TYPES.find((d) => d.code === code);

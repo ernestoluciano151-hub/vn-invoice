@@ -23,8 +23,21 @@ export type Result<T> = { ok: true; value: T } | { ok: false; reasons: string[] 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = <T>(...reasons: string[]): Result<T> => ({ ok: false, reasons });
 
-/** Prefixos das séries locais. As séries fiscais (FT, FR) só existem depois de comunicadas à AGT. */
-const SERIES_PREFIX: Partial<Record<DocumentTypeCode, string>> = { proforma: "PP", invoice: "FT", invoice_receipt: "FR" };
+/**
+ * Prefixos das séries locais. As séries fiscais só existem depois de comunicadas
+ * à AGT (o código da série é atribuído por ela). RG para o recibo segue o FactPlus;
+ * RC/RG está por decidir (AGT-DOC-05).
+ */
+const SERIES_PREFIX: Partial<Record<DocumentTypeCode, string>> = {
+  proforma: "PP",
+  invoice: "FT",
+  invoice_receipt: "FR",
+  credit_note: "NC",
+  debit_note: "ND",
+  receipt: "RG",
+  advance_invoice: "FA",
+  global_invoice: "FG",
+};
 
 export function seriesFor(type: DocumentTypeCode, issueDate: string): string {
   return `${SERIES_PREFIX[type] ?? type.toUpperCase()} ${issueDate.slice(0, 4)}`;
@@ -188,6 +201,7 @@ export function validateReason(reason: string): string | null {
 export function cancelDocument(doc: StoredDocument, reason: string, now: string): Result<StoredDocument> {
   if (doc.status === "draft") return fail("Um rascunho apaga-se, não se anula.");
   if (doc.status === "cancelled") return fail("Este documento já está anulado.");
+  if (doc.type === "receipt") return fail("Um recibo anula-se na página do recibo, que volta a pôr em aberto os documentos pagos.");
   if (!getDocumentType(doc.type).nonFiscal) return fail("Uma factura emitida só se anula com uma nota de crédito.");
   const invalid = validateReason(reason);
   if (invalid) return fail(invalid);
@@ -226,14 +240,16 @@ export type DisplayStatus = {
 
 export function displayStatus(doc: StoredDocument, today: string): DisplayStatus {
   if (doc.status === "draft") return { key: "draft", label: "Rascunho", tone: "neutral" };
-  if (doc.status === "cancelled") return { key: "cancelled", label: "Anulada", tone: "danger" };
+  // O recibo é o único tipo masculino.
+  const masculine = doc.type === "receipt";
+  if (doc.status === "cancelled") return { key: "cancelled", label: masculine ? "Anulado" : "Anulada", tone: "danger" };
   if (doc.type === "proforma") {
     if (doc.links.some((l) => l.relation === "converted_to")) return { key: "converted", label: "Convertida", tone: "success" };
     if (doc.response === "accepted") return { key: "accepted", label: "Aceite", tone: "success" };
     if (doc.response === "refused") return { key: "refused", label: "Recusada", tone: "warning" };
     if (doc.draft.dueDate < today) return { key: "expired", label: "Expirada", tone: "warning" };
   }
-  return { key: "issued", label: "Emitida", tone: "info" };
+  return { key: "issued", label: masculine ? "Emitido" : "Emitida", tone: "info" };
 }
 
 /** Dias até ao fim da validade de uma pró-forma emitida e pendente (negativo = já passou). */

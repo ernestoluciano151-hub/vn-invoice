@@ -26,7 +26,42 @@ import {
   type ItemFormValues,
 } from "@/modules/products/domain/item-form";
 import type { CatalogItem } from "@/modules/products/types";
+import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
+import { useCompanySettings } from "@/components/settings/use-company-settings";
+import { vatRegimeWarning } from "@/modules/company/domain/company-form";
+import type { CompanySettings } from "@/modules/company/types";
 import { useItemCatalog } from "./use-item-catalog";
+
+const ITEM_FAQ: FaqItem[] = [
+  {
+    question: "Que taxa de IVA devo escolher?",
+    answer:
+      "Escolha 14% se a sua empresa cobra IVA neste produto ou serviço. Se não cobra, escolha Isento e indique o motivo. Em caso de dúvida, confirme com o seu contabilista.",
+  },
+  {
+    question: "Como escolho o motivo de isenção?",
+    answer:
+      "A lista é a tabela oficial da AGT. Escolha o motivo que se aplica à sua empresa, porque é esse texto que aparece impresso na factura. Para o regime simplificado, a tabela tem o motivo M00.",
+  },
+  {
+    question: "O que é o PVP?",
+    answer:
+      "É o preço de uma unidade já com IVA. Calcula-se sozinho a partir do preço e da taxa. Na factura, os valores voltam a ser calculados com as quantidades e os descontos.",
+  },
+  {
+    question: "Tenho de criar o item antes do cliente?",
+    answer: "Não. Comece pelo que lhe der mais jeito. Itens e clientes são independentes e só se juntam quando cria a factura.",
+  },
+  {
+    question: "Posso alterar um item que já usei numa factura?",
+    answer: "Pode. As facturas que já emitiu guardam uma cópia dos dados e não mudam.",
+  },
+  {
+    question: "Onde ficam guardados os meus itens?",
+    answer:
+      "Por enquanto ficam neste navegador. Quando a sua conta passar a guardar os dados no servidor, vai poder vê-los em qualquer dispositivo.",
+  },
+];
 
 const REASON_GROUPS = [...new Set(AGT_EXEMPTION_REASONS.map((r) => r.group))];
 
@@ -36,6 +71,7 @@ function ruleLabel(ruleId: string | undefined) {
 
 export function ProductsManager({ today }: { today: string }) {
   const { items, upsert, remove } = useItemCatalog();
+  const { company } = useCompanySettings();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<CatalogItem | "new" | null>(null);
   const [formVersion, setFormVersion] = useState(0);
@@ -58,7 +94,8 @@ export function ProductsManager({ today }: { today: string }) {
     <>
       <PageHeader
         title="Produtos e serviços"
-        description="Cadastro de itens — a taxa de IVA e o motivo de isenção são declarados aqui e usados nas facturas."
+        description="Guarde aqui o que vende, com o preço e a taxa de IVA de cada item."
+        help={<FaqButton items={ITEM_FAQ} />}
         actions={
           <GlassButton variant="accent" onClick={() => open("new")}>
             <Plus aria-hidden className="size-4" />
@@ -84,7 +121,7 @@ export function ProductsManager({ today }: { today: string }) {
             />
           </div>
           <span className="text-[11px] text-ink-subtle">
-            {items.length} {items.length === 1 ? "item" : "itens"} · guardados neste navegador até à base de dados (Fase 3)
+            {items.length} {items.length === 1 ? "item" : "itens"}
           </span>
         </div>
 
@@ -92,7 +129,7 @@ export function ProductsManager({ today }: { today: string }) {
           <EmptyState
             icon={<Package className="size-5" />}
             title={items.length ? "Nenhum item corresponde à pesquisa" : "Ainda não há itens"}
-            description="Comece por cadastrar um produto ou serviço: é o primeiro passo para emitir uma factura."
+            description="Adicione o primeiro produto ou serviço que vende."
             action={
               !items.length && (
                 <GlassButton variant="accent" onClick={() => open("new")}>
@@ -160,11 +197,13 @@ export function ProductsManager({ today }: { today: string }) {
         key={formVersion}
         target={editing}
         today={today}
+        defaultTaxRuleId={company.defaultTaxRuleId}
+        vatRegime={company.vatRegime}
         existingCodes={new Set(items.filter((i) => editing === "new" || i.id !== (editing as CatalogItem | null)?.id).map((i) => i.code.toLowerCase()))}
         onClose={() => setEditing(null)}
         onSave={(item) => {
           if (upsert(item)) {
-            toast({ tone: "success", title: editing === "new" ? "Item criado" : "Item actualizado", description: `${item.code} — ${item.name}` });
+            toast({ tone: "success", title: editing === "new" ? "Item criado" : "Item actualizado", description: `${item.name} (${item.code})` });
             setEditing(null);
           } else {
             toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
@@ -184,8 +223,8 @@ export function ProductsManager({ today }: { today: string }) {
         tone="dark"
         description={
           <>
-            Remover <strong>{toDelete?.code}</strong> — {toDelete?.name}? As facturas já emitidas não são afectadas (guardam
-            uma cópia dos dados do item).
+            Quer remover <strong>{toDelete?.name}</strong> ({toDelete?.code})? As facturas que já emitiu não mudam, porque
+            guardam uma cópia dos dados do item.
           </>
         }
       />
@@ -196,23 +235,28 @@ export function ProductsManager({ today }: { today: string }) {
 function ItemFormModal({
   target,
   today,
+  defaultTaxRuleId,
+  vatRegime,
   existingCodes,
   onClose,
   onSave,
 }: {
   target: CatalogItem | "new" | null;
   today: string;
+  defaultTaxRuleId: string;
+  vatRegime: CompanySettings["vatRegime"];
   existingCodes: ReadonlySet<string>;
   onClose: () => void;
   onSave: (item: CatalogItem) => void;
 }) {
   const editingItem = target && target !== "new" ? target : null;
-  const [values, setValues] = useState<ItemFormValues>(() => (editingItem ? formFromItem(editingItem) : { ...EMPTY_ITEM_FORM }));
+  const [values, setValues] = useState<ItemFormValues>(() => (editingItem ? formFromItem(editingItem) : { ...EMPTY_ITEM_FORM, taxRuleId: defaultTaxRuleId }));
   const [errors, setErrors] = useState<ItemFormErrors>({});
   const taxOptions = useMemo(() => itemTaxOptions(today), [today]);
   const exempt = isExemptRule(values.taxRuleId);
   const pvp = itemPvp(values, today);
   const reason = findExemptionReason(values.exemptionCode);
+  const regimeWarning = vatRegimeWarning(vatRegime, CATALOG_V1.find((r) => r.id === values.taxRuleId)?.treatment);
   const set = <K extends keyof ItemFormValues>(k: K, v: ItemFormValues[K]) => {
     setValues((s) => ({ ...s, [k]: v }));
     // O erro do campo desaparece quando o utilizador o corrige.
@@ -309,6 +353,12 @@ function ItemFormModal({
             </output>
           )}
         </Field>
+        {regimeWarning && (
+          <p role="status" className="flex items-start gap-1.5 rounded-control bg-warning/15 p-3 text-[11px] font-semibold leading-relaxed text-warning-ink sm:col-span-2">
+            <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            {regimeWarning}
+          </p>
+        )}
         {exempt && (
           <Field label="Motivo de isenção *" error={errors.exemptionCode} className="sm:col-span-2" hint="Escolha o motivo em que a sua empresa se enquadra. A escolha é da sua responsabilidade.">
             {(p) => (
@@ -318,7 +368,7 @@ function ItemFormModal({
                   <optgroup key={g} label={g}>
                     {AGT_EXEMPTION_REASONS.filter((r) => r.group === g).map((r) => (
                       <option key={r.code} value={r.code}>
-                        {r.code} — {r.mention}
+                        {r.code} · {r.mention}
                       </option>
                     ))}
                   </optgroup>

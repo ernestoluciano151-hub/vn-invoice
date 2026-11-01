@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/layout/module-placeholder";
+import { connection } from "next/server";
+import { SettingsManager } from "@/components/settings/settings-manager";
+import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
 
 export const metadata: Metadata = { title: "Configurações" };
 
-export default function Page() {
-  return (
-    <ModulePlaceholder
-      title="Configurações"
-      description="Empresa, séries, impostos e integração AGT"
-      phase="Fases 4–5"
-      details="Dados da empresa, utilizadores e permissões, séries, taxas fiscais confirmadas e credenciais AGT (guardadas no servidor)."
-    />
-  );
+export default async function SettingsPage() {
+  // A data determina as taxas em vigor oferecidas como predefinidas.
+  await connection();
+  return <SettingsManager today={todayInLuanda()} />;
 }

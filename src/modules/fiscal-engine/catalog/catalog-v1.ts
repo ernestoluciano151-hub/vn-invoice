@@ -51,7 +51,7 @@ export const CATALOG_V1: readonly FiscalRule[] = [
     treatment: "subject",
     ratePercent: "14",
     name: "IVA — taxa geral",
-    label: "14% — Taxa geral",
+    label: "IVA 14%",
     officialCode: null, // taxCode AGT "NOR" — mapeamento por confirmar com a doc. v2 (P-AGT-13)
     legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea a)`,
     sourceUrl: CIVA_URL,
@@ -155,7 +155,7 @@ export const CATALOG_V1: readonly FiscalRule[] = [
     treatment: "exempt",
     ratePercent: "0",
     name: "IVA — isento / não liquidado (motivo AGT obrigatório)",
-    label: "0% — Isento",
+    label: "Isento (0%)",
     officialCode: "ISE",
     legalBasis: "Motivo escolhido pelo utilizador na tabela oficial AGT de isenções de IVA (anexo 6.4); a norma legal consta da menção de cada código",
     sourceUrl: "https://quiosqueagt.minfin.gov.ao/doc-agt/doc-agt/2/anexos.html",

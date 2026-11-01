@@ -70,6 +70,18 @@ export function calculateFiscalLine(
   };
 }
 
+/**
+ * PVP de um artigo: preço unitário + imposto de UMA unidade, com as mesmas regras
+ * e arredondamentos do documento (o PVP é indicativo; a factura recalcula).
+ */
+export function calculateItemPvp(
+  ctx: FiscalContext,
+  item: { unitPrice: string; ruleId: string },
+): { pvp: string; tax: string; issues: FiscalIssue[] } {
+  const r = calculateFiscalLine(ctx, { key: "item", quantity: "1", unitPrice: item.unitPrice, discountPercent: "0", ruleId: item.ruleId });
+  return { pvp: r.result.total, tax: r.result.tax, issues: r.issues };
+}
+
 export function calculateFiscalDocument(ctx: FiscalContext, lines: readonly FiscalLineInput[]): FiscalResult {
   const p = ctx.rounding.places;
   const computed = lines.map((l) => calculateFiscalLine(ctx, l));

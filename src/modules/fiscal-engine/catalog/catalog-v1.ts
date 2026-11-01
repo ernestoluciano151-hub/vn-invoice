@@ -4,10 +4,12 @@
  * - FE-INTERNAL-UNCONFIGURED: regra INTERNA equivalente a `NO_TAX` actual
  *   ("Sem imposto — regime fiscal por configurar"). Não é afirmação legal.
  *   Única regra `active`.
- * - IVA-RATE-01..04: confirmadas em fonte oficial **e** por verificação
- *   independente (docs/fiscal-engine/tax-rules-register.md), mas ficam
- *   `confirmed` — NÃO activas — até revisão profissional e activação
- *   controlada (architecture.md §4). Não são aplicadas automaticamente.
+ * - IVA-RATE-01 (14%) e IVA-ISENTO (0% + motivo AGT obrigatório): ACTIVAS por
+ *   decisão do responsável do projecto (01/11/2026) — são as opções que o
+ *   utilizador escolhe no cadastro do item. O enquadramento é declarado pelo
+ *   utilizador; o sistema não o decide (docs/compliance P-TEN-02).
+ * - IVA-RATE-02..04 e regime simplificado: confirmadas em fonte oficial mas
+ *   `confirmed` — NÃO activas — até decisão/revisão (architecture.md §4).
  */
 import type { FiscalRule } from "../domain/types.ts";
 
@@ -16,6 +18,10 @@ const CIVA_URL = "https://www.ucm.minfin.gov.ao/cs/groups/public/documents/docum
 
 export const RULE_UNCONFIGURED = "FE-INTERNAL-UNCONFIGURED";
 export const RULE_SIMPLIFIED_REGIME = "IVA-REG-SIMP-NOLIQ";
+export const RULE_VAT_STANDARD = "IVA-RATE-01";
+export const RULE_VAT_EXEMPT = "IVA-ISENTO";
+const OWNER_DECISION =
+  "Activada por decisão do responsável do projecto (01/11/2026): opção escolhida pelo utilizador no cadastro do item.";
 
 export const CATALOG_V1: readonly FiscalRule[] = [
   {
@@ -45,16 +51,17 @@ export const CATALOG_V1: readonly FiscalRule[] = [
     treatment: "subject",
     ratePercent: "14",
     name: "IVA — taxa geral",
-    label: "IVA 14%",
+    label: "14% — Taxa geral",
     officialCode: null, // taxCode AGT "NOR" — mapeamento por confirmar com a doc. v2 (P-AGT-13)
     legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea a)`,
     sourceUrl: CIVA_URL,
     requiresExemptionReason: false,
     validFrom: "2023-12-28",
     validTo: null,
-    status: "confirmed",
+    status: "active",
     registerId: "IVA-RATE-01",
-    lastReviewed: "2026-10-29",
+    lastReviewed: "2026-11-01",
+    activationNote: OWNER_DECISION,
   },
   {
     id: "IVA-RATE-02",
@@ -137,5 +144,27 @@ export const CATALOG_V1: readonly FiscalRule[] = [
     status: "confirmed",
     registerId: "IVA-REG-GER-03; IVA-REG-SIMP-02",
     lastReviewed: "2026-11-01",
+  },
+  {
+    // Isenção/não liquidação: 0% com motivo OBRIGATÓRIO da tabela oficial AGT
+    // (catalog/agt-exemption-reasons.ts). O motivo é escolhido pelo utilizador.
+    id: RULE_VAT_EXEMPT,
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "exempt",
+    ratePercent: "0",
+    name: "IVA — isento / não liquidado (motivo AGT obrigatório)",
+    label: "0% — Isento",
+    officialCode: "ISE",
+    legalBasis: "Motivo escolhido pelo utilizador na tabela oficial AGT de isenções de IVA (anexo 6.4); a norma legal consta da menção de cada código",
+    sourceUrl: "https://quiosqueagt.minfin.gov.ao/doc-agt/doc-agt/2/anexos.html",
+    requiresExemptionReason: true,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "active",
+    registerId: "AGT-ISE-*",
+    lastReviewed: "2026-11-01",
+    activationNote: OWNER_DECISION,
   },
 ];

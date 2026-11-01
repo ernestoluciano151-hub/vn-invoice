@@ -31,10 +31,12 @@ const v2: FiscalRule = { ...base, version: 2, ratePercent: "12", validFrom: "202
 const ctx = (fiscalDate: string, catalog: readonly FiscalRule[] = [base, v2]) => ({ fiscalDate, catalog, rounding: ROUNDING_V1 });
 const line = (ruleId: string, key = "a") => ({ key, quantity: "1", unitPrice: "100", discountPercent: "0", ruleId });
 
-test("catálogo v1: só a regra interna está activa; as taxas confirmadas não são aplicadas", () => {
-  const active = applicableRules(CATALOG_V1, "2026-10-29").map((r) => r.id);
-  assert.deepEqual(active, [RULE_UNCONFIGURED]);
-  const r = calculateFiscalDocument(ctx("2026-10-29", CATALOG_V1), [line("IVA-RATE-01")]);
+test("catálogo v1: activas só a interna, 14% e isento (decisão do responsável); as restantes não são aplicadas", () => {
+  const active = applicableRules(CATALOG_V1, "2026-11-01").map((r) => r.id);
+  assert.deepEqual(active, [RULE_UNCONFIGURED, "IVA-RATE-01", "IVA-ISENTO"]);
+  const ok = calculateFiscalDocument(ctx("2026-11-01", CATALOG_V1), [line("IVA-RATE-01")]);
+  assert.equal(ok.totals.tax, "14.00");
+  const r = calculateFiscalDocument(ctx("2026-11-01", CATALOG_V1), [line("IVA-RATE-04")]);
   assert.equal(r.issuable, false);
   assert.equal(r.issues[0].code, "FE-RULE-NOT-ACTIVE");
   assert.equal(r.totals.tax, "0.00");
@@ -43,7 +45,7 @@ test("catálogo v1: só a regra interna está activa; as taxas confirmadas não 
 test("catálogo v1: regras legais têm base legal, fonte e id do registo", () => {
   for (const rule of CATALOG_V1.filter((r) => r.origin === "legal")) {
     assert.ok(rule.legalBasis && rule.sourceUrl && rule.registerId, rule.id);
-    assert.notEqual(rule.status, "active", `${rule.id} não pode estar activa sem revisão profissional`);
+    if (rule.status === "active") assert.ok(rule.activationNote, `${rule.id} activa sem registo de quem a activou`);
   }
 });
 

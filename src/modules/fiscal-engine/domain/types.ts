@@ -54,6 +54,11 @@ export type FiscalRule = {
   validFrom: IsoDate;
   validTo: IsoDate | null;
   status: FiscalRuleStatus;
+  /**
+   * Quem activou e porquê (obrigatório para regras `active` de origem legal).
+   * Ex.: decisão do responsável do projecto, com data.
+   */
+  activationNote?: string;
   /** Id no registo docs/fiscal-engine/tax-rules-register.md. */
   registerId: string | null;
   lastReviewed: IsoDate | null;
@@ -98,6 +103,8 @@ export type FiscalIssueCode =
   | "FE-RULE-NOT-ACTIVE"
   | "FE-RULE-OUT-OF-VALIDITY"
   | "FE-EXEMPT-REASON-MISSING"
+  | "FE-EXEMPT-REASON-UNKNOWN"
+  | "FE-EXEMPT-REASON-NOT-ALLOWED"
   | "FE-LEGAL-BASIS-MISSING";
 
 export type FiscalIssue = {

@@ -13,7 +13,19 @@ export type PaymentStatus = "unpaid" | "partially_paid" | "paid" | "not_applicab
 
 export type DocumentEvent = {
   at: string; // ISO 8601
-  action: "created" | "issued" | "sent" | "payment_registered" | "cancelled" | "archived" | "comment" | "converted";
+  action:
+    | "created"
+    | "updated"
+    | "issued"
+    | "sent"
+    | "payment_registered"
+    | "cancelled"
+    | "archived"
+    | "comment"
+    | "converted"
+    | "accepted"
+    | "refused"
+    | "cloned";
   actor: string;
   detail?: string;
 };

@@ -64,7 +64,7 @@ Foram feitas **duas passagens completas e independentes**. A 2.ª está **totalm
 12. Prazo de emissão: **5.º dia útil** após a operação. Numeração sequencial por tipo e ano. **Séries comunicadas à AGT antes de emitir**; uma factura de série não comunicada conta como não emitida.
 13. **Anulação/rectificação por NC** com a menção "anulação" ou "rectificação", identificação do documento e prova de conhecimento do adquirente. A anulação directa só é possível em 2 casos.
 14. Emissão em triplicado: "original" na 1.ª impressão e "2.ª via, em conformidade com a original" nas reimpressões.
-15. Facturação electrónica: obrigatória para Grandes Contribuintes e fornecedores do Estado desde 1/1/2026; para os regimes geral e simplificado a partir de 1/1/2027. Operações ≥ Kz 25 M exigem FE ou Portal.
+15. Facturação electrónica: obrigatória para Grandes Contribuintes e fornecedores do Estado desde 1/1/2026; para os regimes geral e simplificado a partir de 1/1/2027. Operações ≥ Kz 25 M exigem FE ou Portal. **A confirmar:** um artigo de opinião de 29/10/2026 (fonte secundária) lê os Kz 25 M como facturação da empresa e não como valor da operação, e cita a AGT a dizer que o prazo de 31/12/2026 não será prorrogado. Confirmar no texto do diploma.
 16. **Software:**
     - transmissão em tempo real;
     - comunicação bimestral do produtor à AGT;

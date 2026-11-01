@@ -1,11 +1,12 @@
 import { Money, parseDecimalInput } from "./money.ts";
 import type { DraftLine, InvoiceDraft } from "./draft.ts";
 import type { LineInput } from "./calculate.ts";
-import type { TaxRate } from "../config/tax-rates.ts";
+import { NO_TAX, type TaxRate } from "../config/tax-rates.ts";
+import { findExemptionReason } from "../../fiscal-engine/catalog/agt-exemption-reasons.ts";
 import { getDocumentType } from "../config/document-types.ts";
 import { isValidIsoDate } from "../config/commercial-terms.ts";
 
-export type LineErrors = Partial<Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId", string>>;
+export type LineErrors = Partial<Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId" | "exemptionCode", string>>;
 
 export type DraftErrors = {
   documentType?: string;
@@ -47,6 +48,9 @@ function validateLine(line: DraftLine, rates: readonly TaxRate[]): LineErrors {
   const rate = rates.find((r) => r.id === line.taxRateId);
   if (!rate) e.taxRateId = "Taxa não configurada.";
   else if (!rate.confirmed) e.taxRateId = "Taxa ainda não confirmada.";
+  // Com taxas reais activas, "sem imposto" deixa de ser uma escolha: IVA ou isenção com motivo.
+  else if (rate.id === NO_TAX.id && rates.some((r) => r.kind !== "none" && r.confirmed)) e.taxRateId = "Escolha a taxa de IVA.";
+  else if (rate.requiresExemptionReason && !findExemptionReason(line.exemptionCode)) e.exemptionCode = "Escolha o motivo de isenção.";
   return e;
 }
 

@@ -1,17 +1,32 @@
 "use client";
 
 import { useMemo, useReducer, useState } from "react";
-import { History } from "lucide-react";
-import { GlassButton } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/modal";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowLeft, Send } from "lucide-react";
+import { GlassButton, GlassLinkButton } from "@/components/ui/button";
+import { GlassModal } from "@/components/ui/modal";
+import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
-import { DEMO_CATALOG, DEMO_CUSTOMERS, DEMO_SERIES } from "@/lib/demo/fixtures";
+import { useHydrated } from "@/lib/use-hydrated";
+import { localId } from "@/lib/id";
 import type { Customer } from "@/modules/customers/types";
-import { createInitialDraft, draftReducer } from "@/modules/invoicing/domain/draft";
+import type { CompanySettings } from "@/modules/company/types";
+import { vatRegimeWarning } from "@/modules/company/domain/company-form";
+import { createInitialDraft, draftReducer, lineTaxRateId, type InvoiceDraft } from "@/modules/invoicing/domain/draft";
 import { calculateDocument } from "@/modules/invoicing/domain/calculate";
 import { countErrors, toLineInput, validateDraft } from "@/modules/invoicing/domain/validate";
 import { formatMoney } from "@/modules/invoicing/domain/money";
-import { CONFIGURED_TAX_RATES, FISCAL_REGIME_CONFIGURED } from "@/modules/invoicing/config/tax-rates";
+import { documentTaxRates } from "@/modules/invoicing/config/document-tax-rates";
+import { getDocumentType, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
+import { issueBlockers, issueDocument, newDocument, seriesFor, updateDraft } from "@/modules/documents/domain/lifecycle";
+import { companyIssueErrors, companySnapshot } from "@/modules/documents/domain/snapshot";
+import type { StoredDocument } from "@/modules/documents/stored";
+import type { AgtEnvironment } from "@/modules/agt/config/environments";
+import { useCustomerBook } from "@/components/customers/use-customer-book";
+import { useItemCatalog } from "@/components/products/use-item-catalog";
+import { useCompanySettings } from "@/components/settings/use-company-settings";
+import { useDocuments } from "@/components/documents/use-documents";
 import { DocumentScopeBar } from "./document-scope-bar";
 import { CustomerSection } from "./customer-section";
 import { TermsSection } from "./terms-section";
@@ -19,109 +34,213 @@ import { LinesSection } from "./lines-section";
 import { NotesSection } from "./notes-section";
 import { FinancialSummary } from "./financial-summary";
 import { DocumentPreviewCard, DocumentPreviewModal } from "./document-preview";
-import { useLocalDraft } from "./use-local-draft";
-import { localId } from "@/lib/id";
-import type { AgtEnvironment } from "@/modules/agt/config/environments";
 
 const newKey = () => localId("line");
 
-export function InvoiceEditor({ today, agtEnvironment }: { today: string; agtEnvironment: AgtEnvironment }) {
-  const [draft, dispatch] = useReducer(draftReducer, undefined, () =>
-    createInitialDraft(today, DEMO_SERIES[0].id, "line-1"),
-  );
-  const [customers, setCustomers] = useState<Customer[]>(DEMO_CUSTOMERS);
+function issueLabel(type: DocumentTypeCode): string {
+  return type === "proforma" ? "Emitir pró-forma" : type === "invoice_receipt" ? "Emitir factura-recibo" : "Emitir factura";
+}
+
+/** Rascunho novo com as preferências da empresa. */
+function freshDraft(today: string, company: CompanySettings, type: DocumentTypeCode): InvoiceDraft {
+  return createInitialDraft(today, "auto", newKey(), {
+    documentType: type,
+    paymentTermId: company.documents.paymentTermId,
+    paymentMethodId: company.documents.paymentMethodId,
+    notes: company.documents.notes ?? "",
+    defaultTaxRateId: lineTaxRateId(company.defaultTaxRuleId),
+  });
+}
+
+/**
+ * Editor de documentos. Os dados vêm deste navegador (clientes, itens, empresa,
+ * documentos), por isso o editor só abre depois de hidratar.
+ */
+export function InvoiceEditor({
+  today,
+  agtEnvironment,
+  documentId,
+  initialType = "invoice",
+}: {
+  today: string;
+  agtEnvironment: AgtEnvironment;
+  documentId?: string;
+  initialType?: DocumentTypeCode;
+}) {
+  const hydrated = useHydrated();
+  const { documents } = useDocuments();
+  const { company } = useCompanySettings();
+
+  if (!hydrated) return <LoadingState label="A abrir o documento…" />;
+
+  if (documentId) {
+    const doc = documents.find((d) => d.id === documentId);
+    if (!doc) {
+      return (
+        <ErrorState
+          title="Documento não encontrado"
+          description="Pode ter sido apagado, ou foi criado noutro navegador."
+          action={<GlassLinkButton href="/app/invoices">Ver documentos</GlassLinkButton>}
+        />
+      );
+    }
+    if (doc.status !== "draft") {
+      return (
+        <ErrorState
+          title="Este documento já foi emitido"
+          description="Um documento emitido não se altera. Pode duplicá-lo para criar um novo."
+          action={<GlassLinkButton href={`/app/invoices/${doc.id}`}>Abrir o documento</GlassLinkButton>}
+        />
+      );
+    }
+    return <EditorBody key={doc.id} today={today} agtEnvironment={agtEnvironment} stored={doc} initialDraft={doc.draft} />;
+  }
+
+  const type = getDocumentType(initialType).available ? initialType : "invoice";
+  return <EditorBody today={today} agtEnvironment={agtEnvironment} stored={null} initialDraft={freshDraft(today, company, type)} />;
+}
+
+type IssueDialog = { kind: "confirm" } | { kind: "blocked"; reasons: string[] } | null;
+
+function EditorBody({
+  today,
+  agtEnvironment,
+  stored,
+  initialDraft,
+}: {
+  today: string;
+  agtEnvironment: AgtEnvironment;
+  stored: StoredDocument | null;
+  initialDraft: InvoiceDraft;
+}) {
+  const [draft, dispatch] = useReducer(draftReducer, initialDraft);
+  const [docId, setDocId] = useState<string | null>(stored?.id ?? null);
   const [showErrors, setShowErrors] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [dismissedSavedAt, setDismissedSavedAt] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<IssueDialog>(null);
+  const [issuing, setIssuing] = useState(false);
   const toast = useToast();
-  const { stored, save, clear } = useLocalDraft();
+  const router = useRouter();
+  const { customers, upsert: saveCustomer } = useCustomerBook();
+  const { items } = useItemCatalog();
+  const { company } = useCompanySettings();
+  const { documents, upsert } = useDocuments();
 
-  const totals = useMemo(
-    () => calculateDocument(draft.lines.map(toLineInput), CONFIGURED_TAX_RATES),
-    [draft.lines],
-  );
-  const errors = useMemo(() => validateDraft(draft, CONFIGURED_TAX_RATES), [draft]);
+  const type = getDocumentType(draft.documentType);
+  const rates = useMemo(() => documentTaxRates(draft.issueDate, today), [draft.issueDate, today]);
+  const totals = useMemo(() => calculateDocument(draft.lines.map(toLineInput), rates), [draft.lines, rates]);
+  const errors = useMemo(() => validateDraft(draft, rates), [draft, rates]);
   const errorCount = countErrors(errors);
   const shownErrors = showErrors ? errors : { lineErrors: {} };
+  const snapshot = useMemo(() => companySnapshot(company), [company]);
+  const charged = draft.lines.some((l) => rates.find((r) => r.id === l.taxRateId)?.kind === "standard");
+  const regimeWarning = vatRegimeWarning(company.vatRegime, charged ? "subject" : undefined);
+  const paper = { type: draft.documentType, number: null, state: "draft" as const, company: snapshot, draft, totals, rates };
+
+  function selectCustomer(c: Customer | null) {
+    dispatch({ type: "setCustomer", customer: c });
+    // Preferências próprias do cliente (configuradas na ficha dele) substituem as da empresa.
+    const b = c?.billing;
+    if (!b || b.useAccountDefaults !== false) return;
+    if (b.paymentTermId) dispatch({ type: "setPaymentTerm", termId: b.paymentTermId });
+    if (b.paymentMethodId) dispatch({ type: "set", patch: { paymentMethodId: b.paymentMethodId } });
+    if (b.notes) dispatch({ type: "set", patch: { notes: b.notes } });
+  }
+
+  /** Grava o rascunho; devolve o documento guardado ou null. */
+  function persistDraft(): StoredDocument | null {
+    const now = new Date().toISOString();
+    const existing = docId ? documents.find((d) => d.id === docId) : undefined;
+    let next: StoredDocument;
+    if (existing) {
+      const r = updateDraft(existing, draft, now);
+      if (!r.ok) {
+        toast({ tone: "error", title: "Não foi possível guardar", description: r.reasons[0] });
+        return null;
+      }
+      next = r.value;
+    } else {
+      next = newDocument(localId("doc"), draft, now);
+    }
+    if (!upsert(next)) {
+      toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+      return null;
+    }
+    if (!docId) {
+      setDocId(next.id);
+      // O endereço passa a ser o do rascunho, sem recarregar o editor.
+      window.history.replaceState(null, "", `/app/invoices/${next.id}/edit`);
+    }
+    return next;
+  }
+
+  function handleSaveDraft() {
+    if (persistDraft()) toast({ tone: "success", title: "Rascunho guardado", description: "Encontra-o na lista de documentos." });
+  }
+
+  function focusFirstError() {
+    requestAnimationFrame(() => {
+      // Primeiro campo inválido VISÍVEL (a tabela e os cartões móveis coexistem no DOM).
+      const visible = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find((el) => el.getClientRects().length > 0);
+      visible?.focus();
+    });
+  }
 
   function handleIssue() {
     setShowErrors(true);
     if (errorCount > 0) {
       toast({ tone: "error", title: "Há campos por corrigir", description: "Reveja os campos assinalados a vermelho." });
-      requestAnimationFrame(() => {
-        // Primeiro campo inválido VISÍVEL (a tabela desktop e os cartões móveis coexistem no DOM).
-        const visible = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find(
-          (el) => el.getClientRects().length > 0,
-        );
-        visible?.focus();
-      });
+      focusFirstError();
       return;
     }
-    setConfirmOpen(true);
+    const probe = { ...newDocument(docId ?? "probe", draft, new Date().toISOString()) };
+    const reasons = issueBlockers(probe, { all: documents, today, companyErrors: companyIssueErrors(company) });
+    setDialog(reasons.length ? { kind: "blocked", reasons } : { kind: "confirm" });
   }
 
-  function handleSaveDraft() {
-    const savedAt = save(draft);
-    if (savedAt) {
-      // O rascunho acabado de guardar não deve aparecer como "rascunho anterior a recuperar".
-      setDismissedSavedAt(savedAt);
-      toast({
-        tone: "success",
-        title: "Rascunho guardado neste navegador",
-        description: "Armazenamento temporário: ainda não é guardado no servidor (Fase 3).",
-      });
-    } else {
-      toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+  function confirmIssue() {
+    setIssuing(true);
+    const saved = persistDraft();
+    if (!saved) {
+      setIssuing(false);
+      return;
     }
+    const r = issueDocument(saved, {
+      all: documents,
+      today,
+      now: new Date().toISOString(),
+      companyErrors: companyIssueErrors(company),
+      company: snapshot,
+      totals,
+    });
+    if (!r.ok) {
+      setIssuing(false);
+      setDialog({ kind: "blocked", reasons: r.reasons });
+      return;
+    }
+    if (!upsert(r.value)) {
+      setIssuing(false);
+      toast({ tone: "error", title: "Não foi possível emitir", description: "O armazenamento do navegador não está disponível." });
+      return;
+    }
+    toast({ tone: "success", title: `${type.shortLabel} ${r.value.number} emitida` });
+    router.push(`/app/invoices/${r.value.id}`);
   }
 
-  const offerRestore = stored && stored.savedAt !== dismissedSavedAt;
+  const companyIncomplete = dialog?.kind === "blocked" && dialog.reasons.some((r) => r.includes("dados da empresa"));
 
   return (
     <div className="flex flex-col gap-5 pb-28 xl:pb-0">
-      {offerRestore && (
-        <div role="status" className="glass animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-glass px-4 py-3">
-          <p className="flex items-center gap-2 text-xs text-ink-muted">
-            <History aria-hidden className="size-4 text-primary" />
-            Existe um rascunho guardado neste navegador em{" "}
-            <time className="tabular font-semibold text-ink" dateTime={stored.savedAt}>
-              {new Date(stored.savedAt).toLocaleString("pt-AO")}
-            </time>
-            .
-          </p>
-          <div className="flex gap-2">
-            <GlassButton
-              size="sm"
-              onClick={() => {
-                clear();
-                setDismissedSavedAt(stored.savedAt);
-              }}
-            >
-              Descartar
-            </GlassButton>
-            <GlassButton
-              size="sm"
-              variant="accent"
-              onClick={() => {
-                dispatch({ type: "replace", draft: stored.draft });
-                if (stored.draft.customer && !customers.some((c) => c.id === stored.draft.customer?.id)) {
-                  setCustomers((cs) => [...cs, stored.draft.customer as Customer]);
-                }
-                setDismissedSavedAt(stored.savedAt);
-              }}
-            >
-              Recuperar
-            </GlassButton>
-          </div>
-        </div>
-      )}
+      <Link href="/app/invoices" className="focus-ring inline-flex w-fit items-center gap-1.5 rounded-lg text-xs font-semibold text-ink-muted hover:text-ink">
+        <ArrowLeft aria-hidden className="size-3.5" />
+        Documentos
+      </Link>
 
       <DocumentScopeBar
+        title={docId ? "Rascunho" : "Novo documento"}
         documentType={draft.documentType}
         onDocumentType={(documentType) => dispatch({ type: "set", patch: { documentType } })}
-        seriesId={draft.seriesId}
-        onSeries={(seriesId) => dispatch({ type: "set", patch: { seriesId } })}
+        series={seriesFor(draft.documentType, draft.issueDate)}
         agtEnvironment={agtEnvironment}
         error={shownErrors.documentType}
       />
@@ -131,10 +250,16 @@ export function InvoiceEditor({ today, agtEnvironment }: { today: string; agtEnv
           <CustomerSection
             customer={draft.customer}
             customers={customers}
-            onSelect={(customer) => dispatch({ type: "setCustomer", customer })}
-            onSaveCustomer={(c) =>
-              setCustomers((cs) => (cs.some((x) => x.id === c.id) ? cs.map((x) => (x.id === c.id ? c : x)) : [...cs, c]))
-            }
+            onSelect={selectCustomer}
+            onSaveCustomer={(c) => {
+              const ok = saveCustomer(c);
+              toast(
+                ok
+                  ? { tone: "success", title: "Cliente guardado", description: c.name }
+                  : { tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." },
+              );
+              return ok;
+            }}
             error={shownErrors.customer}
           />
           <TermsSection
@@ -150,13 +275,13 @@ export function InvoiceEditor({ today, agtEnvironment }: { today: string; agtEnv
             results={totals.lines}
             lineErrors={errors.lineErrors}
             showErrors={showErrors}
-            taxRates={CONFIGURED_TAX_RATES}
-            fiscalConfigured={FISCAL_REGIME_CONFIGURED}
-            catalog={DEMO_CATALOG}
+            taxRates={rates}
+            warning={regimeWarning}
+            catalog={items}
             onUpdate={(key, patch) => dispatch({ type: "updateLine", key, patch })}
-            onAdd={() => dispatch({ type: "addLine", key: newKey() })}
+            onAdd={() => dispatch({ type: "addLine", key: newKey(), taxRateId: lineTaxRateId(company.defaultTaxRuleId) })}
             onRemove={(key) => dispatch({ type: "removeLine", key })}
-            onImport={(items) => dispatch({ type: "addCatalogItems", items: items.map((item) => ({ key: newKey(), item })) })}
+            onImport={(picked) => dispatch({ type: "addCatalogItems", items: picked.map((item) => ({ key: newKey(), item })) })}
             listError={shownErrors.lines}
           />
           <NotesSection notes={draft.notes} onNotes={(notes) => dispatch({ type: "set", patch: { notes } })} />
@@ -168,17 +293,18 @@ export function InvoiceEditor({ today, agtEnvironment }: { today: string; agtEnv
             onIssue={handleIssue}
             onPreview={() => setPreviewOpen(true)}
             onSaveDraft={handleSaveDraft}
-            issuing={false}
+            issuing={issuing}
             errorCount={showErrors ? errorCount : 0}
+            issueLabel={issueLabel(draft.documentType)}
           />
-          <DocumentPreviewCard draft={draft} totals={totals} onOpen={() => setPreviewOpen(true)} />
+          <DocumentPreviewCard data={paper} onOpen={() => setPreviewOpen(true)} />
         </div>
       </div>
 
       {/* Barra fixa em ecrãs pequenos: total sempre visível sem sobrepor o conteúdo (pb-28 acima). */}
       <div className="glass fixed inset-x-3 bottom-3 z-30 flex items-center justify-between gap-3 rounded-glass px-4 py-3 xl:hidden">
         <a href="#financial-summary" className="focus-ring flex min-w-0 flex-col rounded-lg">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Total a pagar</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Total</span>
           <span className="tabular truncate font-display text-lg font-extrabold text-blue-900">{formatMoney(totals.total)}</span>
         </a>
         <GlassButton variant="accent" size="lg" onClick={handleIssue}>
@@ -186,30 +312,82 @@ export function InvoiceEditor({ today, agtEnvironment }: { today: string; agtEnv
         </GlassButton>
       </div>
 
-      <DocumentPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} draft={draft} totals={totals} />
+      <DocumentPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} data={paper} />
 
-      {/* Sem backend, a emissão não é simulada: diz-se a verdade. */}
-      <ConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          handleSaveDraft();
-          setConfirmOpen(false);
-        }}
-        title="Validação concluída"
-        confirmLabel="Guardar como rascunho"
-        cancelLabel="Fechar"
-        description={
+      <GlassModal
+        open={dialog?.kind === "confirm"}
+        onClose={() => setDialog(null)}
+        size="sm"
+        title={`${issueLabel(draft.documentType)}?`}
+        footer={
           <>
-            <p>O documento passou a validação do formulário.</p>
-            <p className="mt-2">
-              A <strong>emissão definitiva ainda não está disponível</strong>: exige numeração atribuída pelo servidor,
-              autenticação e persistência (Fases 3–5) e, para documentos electrónicos, uma série atribuída pela AGT.
-              Nenhum documento foi emitido nem comunicado.
-            </p>
+            <GlassButton onClick={() => setDialog(null)}>Rever</GlassButton>
+            <GlassButton variant="accent" onClick={confirmIssue} loading={issuing}>
+              <Send aria-hidden className="size-4" />
+              Emitir
+            </GlassButton>
           </>
         }
-      />
+      >
+        <dl className="glass-subtle grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-control p-3 text-xs">
+          <dt className="text-ink-subtle">Documento</dt>
+          <dd className="font-bold text-ink">
+            {type.label} {seriesFor(draft.documentType, draft.issueDate)}
+          </dd>
+          <dt className="text-ink-subtle">Cliente</dt>
+          <dd className="font-bold text-ink">{draft.customer?.name}</dd>
+          <dt className="text-ink-subtle">Total</dt>
+          <dd className="tabular font-bold text-ink">{formatMoney(totals.total)}</dd>
+        </dl>
+        <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+          Depois de emitida recebe o número seguinte da série e já não pode ser alterada. Se for preciso, pode anulá-la indicando o motivo.
+        </p>
+      </GlassModal>
+
+      <GlassModal
+        open={dialog?.kind === "blocked"}
+        onClose={() => setDialog(null)}
+        size="sm"
+        title="Ainda não é possível emitir"
+        footer={
+          <>
+            <GlassButton onClick={() => setDialog(null)}>Fechar</GlassButton>
+            {companyIncomplete ? (
+              <GlassButton
+                variant="accent"
+                onClick={() => {
+                  if (!persistDraft()) return;
+                  setDialog(null);
+                  router.push("/app/settings");
+                }}
+              >
+                Guardar e ir às configurações
+              </GlassButton>
+            ) : (
+              <GlassButton
+                variant="accent"
+                onClick={() => {
+                  setDialog(null);
+                  handleSaveDraft();
+                }}
+              >
+                Guardar rascunho
+              </GlassButton>
+            )}
+          </>
+        }
+      >
+        <ul className="flex flex-col gap-2">
+          {dialog?.kind === "blocked" &&
+            dialog.reasons.map((r) => (
+              <li key={r} className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning-ink" />
+                {r}
+              </li>
+            ))}
+        </ul>
+        {companyIncomplete && <p className="mt-3 text-[11px] text-ink-subtle">O rascunho fica guardado e encontra-o depois na lista de documentos.</p>}
+      </GlassModal>
     </div>
   );
 }

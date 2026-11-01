@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { BookOpen, Info, ListOrdered, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, BookOpen, ListOrdered, Plus, Search, Trash2 } from "lucide-react";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { GlassButton } from "@/components/ui/button";
 import { GlassModal } from "@/components/ui/modal";
-import { DemoBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/cn";
+import { selectableTaxRates } from "@/modules/invoicing/config/document-tax-rates";
+import { AGT_EXEMPTION_REASONS } from "@/modules/fiscal-engine/catalog/agt-exemption-reasons";
 import type { CatalogItem } from "@/modules/products/types";
 import type { DraftLine } from "@/modules/invoicing/domain/draft";
 import type { LineResult } from "@/modules/invoicing/domain/calculate";
@@ -19,8 +21,10 @@ type Props = {
   results: LineResult[];
   lineErrors: Record<string, LineErrors>;
   showErrors: boolean;
+  /** Todas as taxas aplicáveis na data do documento (Fiscal Engine). */
   taxRates: readonly TaxRate[];
-  fiscalConfigured: boolean;
+  /** Aviso não bloqueante (ex.: IVA 14% num regime que não liquida IVA). */
+  warning?: string | null;
   catalog: CatalogItem[];
   onUpdate: (key: string, patch: Partial<Omit<DraftLine, "key">>) => void;
   onAdd: () => void;
@@ -68,20 +72,68 @@ function NumberCell({
   );
 }
 
-function TaxSelect({ value, onChange, rates, label }: { value: string; onChange: (v: string) => void; rates: readonly TaxRate[]; label: string }) {
+const REASON_GROUPS = [...new Set(AGT_EXEMPTION_REASONS.map((r) => r.group))];
+
+function TaxSelect({
+  value,
+  onChange,
+  rates,
+  label,
+  error,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  rates: readonly TaxRate[];
+  label: string;
+  error?: string;
+}) {
+  const options = selectableTaxRates(rates);
+  const current = rates.find((r) => r.id === value);
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium"
-    >
-      {rates.map((r) => (
-        <option key={r.id} value={r.id} disabled={!r.confirmed}>
-          {r.kind === "none" ? "Sem imposto" : r.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label={label}
+        aria-invalid={Boolean(error) || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium", error && "ring-1 ring-danger")}
+      >
+        {/* Rascunhos antigos podem ter "sem imposto": mostra-se para o utilizador escolher a taxa certa. */}
+        {current && !options.includes(current) && <option value={current.id}>Escolha a taxa</option>}
+        {options.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.label}
+          </option>
+        ))}
+      </select>
+      {error && <span className="mt-1 block text-[10.5px] font-semibold leading-tight text-danger-ink">{error}</span>}
+    </>
+  );
+}
+
+function ExemptionSelect({ value, onChange, label, error }: { value: string; onChange: (v: string) => void; label: string; error?: string }) {
+  return (
+    <div className="mt-1.5">
+      <select
+        aria-label={label}
+        aria-invalid={Boolean(error) || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium", error && "ring-1 ring-danger")}
+      >
+        <option value="">Motivo de isenção…</option>
+        {REASON_GROUPS.map((g) => (
+          <optgroup key={g} label={g}>
+            {AGT_EXEMPTION_REASONS.filter((r) => r.group === g).map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.code} · {r.mention}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {error && <span className="mt-1 block text-[10.5px] font-semibold leading-tight text-danger-ink">{error}</span>}
+    </div>
   );
 }
 
@@ -89,6 +141,9 @@ export function LinesSection(props: Props) {
   const { lines, results, lineErrors, showErrors, taxRates, onUpdate, onRemove } = props;
   const [catalogOpen, setCatalogOpen] = useState(false);
   const errs = (key: string): LineErrors => (showErrors ? lineErrors[key] ?? {} : {});
+  const needsReason = (line: DraftLine) => Boolean(taxRates.find((r) => r.id === line.taxRateId)?.requiresExemptionReason);
+  // Mudar a taxa limpa o motivo; voltar a isento obriga a escolhê-lo de novo.
+  const setTax = (key: string, taxRateId: string) => onUpdate(key, { taxRateId, exemptionCode: null });
 
   return (
     <GlassCard aria-labelledby="lines-title" className="flex flex-col gap-4">
@@ -96,21 +151,20 @@ export function LinesSection(props: Props) {
         titleId="lines-title"
         tone="cyan"
         icon={<ListOrdered className="size-5" />}
-        title="Linhas de facturação"
-        description="Produtos e serviços com quantidades, preços e taxas configuradas"
+        title="Itens"
+        description="O que vende neste documento"
         action={
           <GlassButton onClick={() => setCatalogOpen(true)}>
             <BookOpen aria-hidden className="size-4 text-primary" />
-            Importar do catálogo
+            Escolher do catálogo
           </GlassButton>
         }
       />
 
-      {!props.fiscalConfigured && (
-        <p className="flex items-start gap-2 rounded-control border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-[11px] leading-relaxed text-warning-ink">
-          <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          Regime fiscal por configurar: nenhuma taxa de imposto está confirmada, por isso não é calculado imposto.
-          As taxas serão activadas depois de validadas (registo de conformidade, P-LEG-03).
+      {props.warning && (
+        <p role="status" className="flex items-start gap-1.5 rounded-control bg-warning/15 p-3 text-[11px] font-semibold leading-relaxed text-warning-ink">
+          <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {props.warning}
         </p>
       )}
 
@@ -124,7 +178,7 @@ export function LinesSection(props: Props) {
               <th scope="col" className="w-16 px-1.5 py-2.5 text-right">Qtd</th>
               <th scope="col" className="w-28 px-1.5 py-2.5 text-right">P. unit. (Kz)</th>
               <th scope="col" className="w-16 px-1.5 py-2.5 text-right">Desc. %</th>
-              <th scope="col" className="w-24 px-1.5 py-2.5">Imposto</th>
+              <th scope="col" className="w-32 px-1.5 py-2.5">IVA</th>
               <th scope="col" className="w-28 px-2 py-2.5 text-right">Total líq.</th>
               <th scope="col" className="w-10 px-2 py-2.5"><span className="sr-only">Acções</span></th>
             </tr>
@@ -149,9 +203,17 @@ export function LinesSection(props: Props) {
                       )}
                     />
                     <span className="block px-1 text-[11px] text-ink-faint">
-                      {line.code ? `${line.code} · ${line.unit}` : "Linha livre — sem produto do catálogo"}
+                      {line.code ? `${line.code}${line.unit ? ` · ${line.unit}` : ""}` : "Escrito à mão, fora do catálogo"}
                     </span>
                     {e.description && <span className="block px-1 text-[11px] font-semibold text-danger-ink">{e.description}</span>}
+                    {needsReason(line) && (
+                      <ExemptionSelect
+                        label={`Motivo de isenção da linha ${n}`}
+                        value={line.exemptionCode ?? ""}
+                        error={e.exemptionCode}
+                        onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
+                      />
+                    )}
                   </td>
                   <td className="px-1.5 py-3">
                     <NumberCell id={`${line.key}-qty-d`} label={`Quantidade da linha ${n}`} value={line.quantity} error={e.quantity} onChange={(v) => onUpdate(line.key, { quantity: v })} />
@@ -170,7 +232,7 @@ export function LinesSection(props: Props) {
                     />
                   </td>
                   <td className="px-1.5 py-3">
-                    <TaxSelect label={`Imposto da linha ${n}`} rates={taxRates} value={line.taxRateId} onChange={(v) => onUpdate(line.key, { taxRateId: v })} />
+                    <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} onChange={(v) => setTax(line.key, v)} />
                   </td>
                   <td className="tabular whitespace-nowrap px-2 py-3 pt-4 text-right font-bold text-ink">{formatMoney(results[i]?.base ?? "0")}</td>
                   <td className="px-2 py-3 text-center">
@@ -234,12 +296,20 @@ export function LinesSection(props: Props) {
                   <NumberCell id={`${line.key}-disc-m`} label={`Desconto da linha ${n}`} value={line.discountPercent} error={e.discountPercent} onChange={(v) => onUpdate(line.key, { discountPercent: v })} className="min-h-11" />
                 </label>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <div className="w-40">
-                  <TaxSelect label={`Imposto da linha ${n}`} rates={taxRates} value={line.taxRateId} onChange={(v) => onUpdate(line.key, { taxRateId: v })} />
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-44">
+                  <TaxSelect label={`IVA da linha ${n}`} rates={taxRates} value={line.taxRateId} error={e.taxRateId} onChange={(v) => setTax(line.key, v)} />
                 </div>
-                <span className="tabular text-sm font-bold text-ink">{formatMoney(results[i]?.base ?? "0")}</span>
+                <span className="tabular pt-2 text-sm font-bold text-ink">{formatMoney(results[i]?.base ?? "0")}</span>
               </div>
+              {needsReason(line) && (
+                <ExemptionSelect
+                  label={`Motivo de isenção da linha ${n}`}
+                  value={line.exemptionCode ?? ""}
+                  error={e.exemptionCode}
+                  onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
+                />
+              )}
             </li>
           );
         })}
@@ -256,12 +326,12 @@ export function LinesSection(props: Props) {
           <Plus aria-hidden className="size-4 text-primary" />
           Adicionar linha
         </GlassButton>
-        <span className="text-[11px] text-ink-faint">Descontos globais e encargos: por implementar.</span>
       </div>
 
       <CatalogModal
         open={catalogOpen}
         catalog={props.catalog}
+        taxRates={taxRates}
         onClose={() => setCatalogOpen(false)}
         onImport={(items) => {
           props.onImport(items);
@@ -275,15 +345,18 @@ export function LinesSection(props: Props) {
 function CatalogModal({
   open,
   catalog,
+  taxRates,
   onClose,
   onImport,
 }: {
   open: boolean;
   catalog: CatalogItem[];
+  taxRates: readonly TaxRate[];
   onClose: () => void;
   onImport: (items: CatalogItem[]) => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
   const toggle = (id: string) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -291,57 +364,87 @@ function CatalogModal({
       else n.add(id);
       return n;
     });
+  const close = () => {
+    setSelected(new Set());
+    setQuery("");
+    onClose();
+  };
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const sorted = [...catalog].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    return q ? sorted.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)) : sorted;
+  }, [catalog, query]);
+  const taxLabel = (item: CatalogItem) => taxRates.find((r) => r.id === item.taxRuleId)?.label;
 
   return (
     <GlassModal
       open={open}
-      onClose={() => {
-        setSelected(new Set());
-        onClose();
-      }}
-      title="Importar do catálogo"
-      description={
-        <span className="inline-flex items-center gap-2">
-          Catálogo de demonstração <DemoBadge />
-        </span>
-      }
+      onClose={close}
+      title="Escolher do catálogo"
+      description="Pode escolher vários itens de uma vez."
       footer={
         <>
-          <GlassButton onClick={onClose}>Cancelar</GlassButton>
+          <GlassButton onClick={close}>Cancelar</GlassButton>
           <GlassButton
             variant="accent"
             disabled={selected.size === 0}
             onClick={() => {
               onImport(catalog.filter((c) => selected.has(c.id)));
               setSelected(new Set());
+              setQuery("");
             }}
           >
-            Importar {selected.size > 0 ? `(${selected.size})` : ""}
+            Adicionar {selected.size > 0 ? `(${selected.size})` : ""}
           </GlassButton>
         </>
       }
     >
-      <ul className="flex flex-col gap-2">
-        {catalog.map((item) => (
-          <li key={item.id}>
-            <label className="glass-subtle flex cursor-pointer items-center gap-3 rounded-control p-3 hover:bg-white/70">
-              <input
-                type="checkbox"
-                checked={selected.has(item.id)}
-                onChange={() => toggle(item.id)}
-                className="size-4 accent-[var(--vn-primary)]"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold">{item.name}</span>
-                <span className="text-[11px] text-ink-subtle">
-                  {item.code} · {item.type === "service" ? "Serviço" : "Produto"} · por {item.unit}
-                </span>
-              </span>
-              <span className="tabular text-xs font-bold">{formatMoney(item.unitPrice)}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      {catalog.length === 0 ? (
+        <p className="text-sm text-ink-muted">
+          Ainda não tem itens no catálogo.{" "}
+          <Link href="/app/products" className="font-semibold text-primary-strong hover:underline">
+            Criar itens em Produtos e serviços
+          </Link>
+          , ou escreva a linha à mão com Adicionar linha.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <label className="relative">
+            <span className="sr-only">Pesquisar no catálogo</span>
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Pesquisar por nome ou código…"
+              className="glass-input min-h-10 w-full rounded-control py-2 pl-9 pr-3 text-sm sm:text-xs"
+            />
+          </label>
+          {results.length === 0 && <p className="text-xs text-ink-subtle">Nenhum item com esse nome ou código.</p>}
+          <ul className="flex flex-col gap-2">
+            {results.map((item) => (
+              <li key={item.id}>
+                <label className="glass-subtle flex cursor-pointer items-center gap-3 rounded-control p-3 hover:bg-white/70">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(item.id)}
+                    onChange={() => toggle(item.id)}
+                    className="size-4 accent-[var(--vn-primary)]"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{item.name}</span>
+                    <span className="text-[11px] text-ink-subtle">
+                      {item.code} · {item.type === "service" ? "Serviço" : "Produto"}
+                      {taxLabel(item) ? ` · ${taxLabel(item)}` : ""}
+                      {item.exemptionCode ? ` ${item.exemptionCode}` : ""}
+                    </span>
+                  </span>
+                  <span className="tabular text-xs font-bold">{formatMoney(item.unitPrice)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </GlassModal>
   );
 }

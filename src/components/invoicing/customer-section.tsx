@@ -1,16 +1,19 @@
 "use client";
 
-import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { localId } from "@/lib/id";
-import { CheckCircle2, History, Mail, MapPin, Pencil, Phone, Search, User, UserPlus, X } from "lucide-react";
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { CheckCircle2, Mail, MapPin, Pencil, Phone, Search, User, UserPlus, X } from "lucide-react";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { GlassButton } from "@/components/ui/button";
-import { Field, GlassInput } from "@/components/ui/field";
-import { GlassModal } from "@/components/ui/modal";
-import { DemoBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/cn";
-import { EMPTY_CUSTOMER, customerInitials, type Customer } from "@/modules/customers/types";
+import { CustomerFormModal } from "@/components/customers/customers-manager";
+import { customerInitials, type Customer } from "@/modules/customers/types";
 
+/**
+ * Cliente do documento. Escolhe-se da lista de clientes ou cria-se aqui mesmo.
+ * O documento guarda uma cópia dos dados; "Alterar dados" actualiza o cliente
+ * na lista e a cópia deste rascunho.
+ */
 export function CustomerSection({
   customer,
   customers,
@@ -21,7 +24,8 @@ export function CustomerSection({
   customer: Customer | null;
   customers: Customer[];
   onSelect: (c: Customer | null) => void;
-  onSaveCustomer: (c: Customer) => void;
+  /** Grava na lista de clientes; false se o armazenamento falhar. */
+  onSaveCustomer: (c: Customer) => boolean;
   error?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -36,11 +40,18 @@ export function CustomerSection({
     setEditing(c);
   };
 
+  const sorted = useMemo(() => [...customers].sort((a, b) => a.name.localeCompare(b.name, "pt")), [customers]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter((c) => c.name.toLowerCase().includes(q) || c.taxId.toLowerCase().includes(q));
-  }, [customers, query]);
+    if (!q) return sorted;
+    return sorted.filter((c) => c.name.toLowerCase().includes(q) || c.taxId.toLowerCase().includes(q));
+  }, [sorted, query]);
+
+  const editingId = editing && editing !== "new" ? editing.id : null;
+  const existingTaxIds = useMemo(
+    () => new Set(customers.filter((c) => c.id !== editingId && c.taxId).map((c) => c.taxId.toUpperCase())),
+    [customers, editingId],
+  );
 
   function choose(c: Customer) {
     onSelect(c);
@@ -81,8 +92,8 @@ export function CustomerSection({
       <SectionHeader
         titleId="customer-title"
         icon={<User className="size-5" />}
-        title="Dados do cliente"
-        description="Entidade destinatária do documento"
+        title="Cliente"
+        description="A quem se destina o documento"
         action={
           <GlassButton onClick={() => openForm("new")}>
             <UserPlus aria-hidden className="size-4 text-primary" />
@@ -113,13 +124,13 @@ export function CustomerSection({
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={onKey}
-          placeholder="Pesquisar cliente existente por nome ou NIF…"
+          placeholder={customer ? "Trocar de cliente…" : "Pesquisar cliente por nome ou NIF…"}
           className="glass-input min-h-11 w-full rounded-control py-2.5 pl-10 pr-10 text-sm font-semibold sm:text-xs"
         />
         {customer && <CheckCircle2 aria-hidden className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-success" />}
         {open && results.length === 0 && (
           <p role="status" className="glass animate-fade absolute inset-x-0 top-full z-20 mt-2 rounded-control px-3 py-3 text-xs text-ink-subtle">
-            Nenhum cliente encontrado. Use «Novo cliente».
+            {customers.length === 0 ? "Ainda não tem clientes. Carregue em Novo cliente para criar o primeiro." : "Não encontrámos esse cliente. Carregue em Novo cliente para o criar."}
           </p>
         )}
         {open && results.length > 0 && (
@@ -130,26 +141,25 @@ export function CustomerSection({
             className="glass animate-fade absolute inset-x-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-control p-1"
           >
             {results.map((c, i) => (
-                <li
-                  key={c.id}
-                  id={optionId(i)}
-                  role="option"
-                  aria-selected={i === activeIndex}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => choose(c)}
-                  className={cn(
-                    "flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs hover:bg-white/70",
-                    i === activeIndex && "bg-white/80 ring-1 ring-blue-400/50",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-bold text-ink">{c.name}</span>
-                    <span className="text-ink-subtle">{c.taxId ? `NIF ${c.taxId}` : "Sem NIF"}</span>
-                  </span>
-                  {c.isDemo && <DemoBadge />}
-                </li>
-              ))}
+              <li
+                key={c.id}
+                id={optionId(i)}
+                role="option"
+                aria-selected={i === activeIndex}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActiveIndex(i)}
+                onClick={() => choose(c)}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs hover:bg-white/70",
+                  i === activeIndex && "bg-white/80 ring-1 ring-blue-400/50",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-bold text-ink">{c.name}</span>
+                  <span className="text-ink-subtle">{c.taxId ? `NIF ${c.taxId}` : "Consumidor final"}</span>
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </div>
@@ -168,10 +178,11 @@ export function CustomerSection({
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-display text-sm font-bold text-ink">{customer.name}</span>
-                <span className="tabular rounded-lg border border-white/90 bg-white/70 px-2 py-0.5 text-[11px] font-bold text-ink-muted">
-                  {customer.taxId ? `NIF ${customer.taxId}` : "Sem NIF"}
-                </span>
-                {customer.isDemo && <DemoBadge />}
+                {customer.taxId ? (
+                  <span className="tabular rounded-lg border border-white/90 bg-white/70 px-2 py-0.5 text-[11px] font-bold text-ink-muted">NIF {customer.taxId}</span>
+                ) : (
+                  <StatusBadge tone="info">Consumidor final</StatusBadge>
+                )}
               </div>
               {(customer.address || customer.municipality || customer.province) && (
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted">
@@ -198,7 +209,7 @@ export function CustomerSection({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 self-end sm:flex-col sm:items-end sm:self-start">
-            <GlassButton size="sm" variant="ghost" onClick={() => openForm(customer)}>
+            <GlassButton size="sm" variant="ghost" onClick={() => openForm(customers.find((c) => c.id === customer.id) ?? customer)}>
               <Pencil aria-hidden className="size-3.5" />
               Alterar dados
             </GlassButton>
@@ -206,104 +217,21 @@ export function CustomerSection({
               <X aria-hidden className="size-3.5" />
               Remover
             </GlassButton>
-            <span className="flex items-center gap-1 px-3 text-[11px] text-ink-faint" title="Disponível na Fase 5">
-              <History aria-hidden className="size-3.5" />
-              Histórico em breve
-            </span>
           </div>
         </div>
       )}
 
       <CustomerFormModal
         key={formVersion}
-        initial={editing}
+        target={editing}
+        existingTaxIds={existingTaxIds}
         onClose={() => setEditing(null)}
         onSave={(c) => {
-          onSaveCustomer(c);
+          if (!onSaveCustomer(c)) return;
           onSelect(c);
           setEditing(null);
         }}
       />
     </GlassCard>
-  );
-}
-
-type FormErrors = Partial<Record<"name" | "email" | "taxId", string>>;
-
-function CustomerFormModal({
-  initial,
-  onClose,
-  onSave,
-}: {
-  initial: Customer | "new" | null;
-  onClose: () => void;
-  onSave: (c: Customer) => void;
-}) {
-  const [form, setForm] = useState<Omit<Customer, "id">>(() =>
-    initial && initial !== "new" ? { ...initial, isDemo: initial.isDemo } : { ...EMPTY_CUSTOMER },
-  );
-  const [errors, setErrors] = useState<FormErrors>({});
-  const set = (k: keyof Omit<Customer, "id" | "isDemo">) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const errs: FormErrors = {};
-    if (!form.name.trim()) errs.name = "Indique o nome ou denominação social.";
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = "Email inválido.";
-    // Sem regra de formato de NIF até as regras angolanas serem confirmadas.
-    if (form.taxId && !/^[A-Za-z0-9-]{1,50}$/.test(form.taxId.trim())) errs.taxId = "Use apenas letras, números e hífen.";
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    const id = initial && initial !== "new" ? initial.id : localId("customer");
-    onSave({ ...form, name: form.name.trim(), taxId: form.taxId.trim(), id });
-  }
-
-  const formId = useId();
-  return (
-    <GlassModal
-      open={initial !== null}
-      onClose={onClose}
-      title={initial === "new" ? "Novo cliente" : "Alterar dados do cliente"}
-      description="Guardado apenas nesta sessão até a persistência estar disponível (Fase 3)."
-      footer={
-        <>
-          <GlassButton onClick={onClose}>Cancelar</GlassButton>
-          <GlassButton variant="accent" type="submit" form={formId}>
-            Guardar cliente
-          </GlassButton>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={submit} noValidate className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <Field label="Nome ou denominação social *" error={errors.name} className="sm:col-span-2">
-          {(p) => <GlassInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={form.name} onChange={set("name")} autoComplete="organization" />}
-        </Field>
-        <Field label="NIF" error={errors.taxId} hint="Quando aplicável.">
-          {(p) => <GlassInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={form.taxId} onChange={set("taxId")} className="tabular" />}
-        </Field>
-        <Field label="Email" error={errors.email}>
-          {(p) => <GlassInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} type="email" value={form.email} onChange={set("email")} autoComplete="email" />}
-        </Field>
-        <Field label="Telefone">
-          {(p) => <GlassInput id={p.id} type="tel" value={form.phone} onChange={set("phone")} autoComplete="tel" />}
-        </Field>
-        <Field label="País">
-          {(p) => <GlassInput id={p.id} value={form.country} onChange={set("country")} autoComplete="country-name" />}
-        </Field>
-        <Field label="Morada" className="sm:col-span-2">
-          {(p) => <GlassInput id={p.id} value={form.address} onChange={set("address")} autoComplete="street-address" />}
-        </Field>
-        <Field label="Município">
-          {(p) => <GlassInput id={p.id} value={form.municipality} onChange={set("municipality")} />}
-        </Field>
-        <Field label="Província">
-          {(p) => <GlassInput id={p.id} value={form.province} onChange={set("province")} />}
-        </Field>
-        <p className={cn("text-[11px] text-ink-subtle sm:col-span-2")}>
-          Outros dados fiscais ficarão configuráveis quando os requisitos forem confirmados.
-        </p>
-      </form>
-    </GlassModal>
   );
 }

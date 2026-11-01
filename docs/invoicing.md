@@ -17,15 +17,26 @@
 │ criar  │ ───────▶ │ draft  │ ──────────▶ │ issued │ ────────▶ │ cancelled │
 └────────┘          └────────┘             └────────┘           └───────────┘
                          │                      │
-                    apagar (ok)          nota de crédito
-                                                │
-                                                ▼
-                                        documento rectificativo
+              apagar com motivo        factura: só por nota de crédito
+              (fica registo)           pró-forma: anular com motivo
 ```
 
-- `draft`: editável e apagável livremente. Sem número, sem valor fiscal, PDF marcado como rascunho.
-- `issued`: imutável. Só mudam `payment_status`, `amount_paid` e eventos.
-- `cancelled`: exige motivo e utilizador; o número **mantém-se ocupado** (não se reutiliza) e o documento continua visível e listado.
+- `draft`: editável. Sem número, sem valor fiscal, papel marcado «RASCUNHO · SEM VALOR FISCAL». Apaga-se só com motivo; o conteúdo sai e fica um registo (tipo, cliente, motivo, data, utilizador).
+- `issued`: imutável. Só mudam `payment_status`, `amount_paid`, a resposta do cliente (pró-forma) e eventos. Empresa e totais ficam congelados na emissão.
+- `cancelled`: exige motivo e utilizador; o número **mantém-se ocupado** (não se reutiliza) e o documento continua visível (escondido por omissão na lista, com filtro «Anuladas»).
+
+### Regras por tipo (decisão P-LEG-02, 01/11/2026)
+
+| Tipo | Emitir | Corrigir ou anular depois de emitido |
+| --- | --- | --- |
+| Factura, factura-recibo | **Bloqueado** até o programa estar validado pela AGT e as séries comunicadas (DP 71/25: factura de programa não validado ou de série não comunicada considera-se não emitida). Até lá só rascunho. | Nunca se apaga nem se edita. Anula-se ou rectifica-se só por **nota de crédito** ligada a ela, com motivo (fluxo a implementar com a emissão). |
+| Pró-forma (série `PP`, não fiscal) | Permitido. Verifica dados da empresa, data não futura e ordem cronológica da série. | Anula-se com motivo; fica «Anulada», sem NC. |
+
+### Pró-forma
+
+Rascunho → Emitida → Aceite ou Recusada (marcada pelo utilizador) → «Converter em factura» cria um **rascunho** de factura ligado (`converted_from` / `converted_to`) e marca a pró-forma como aceite. Se esse rascunho for apagado, a ligação sai da pró-forma e fica registado porquê. Uma pró-forma pendente com a validade ultrapassada mostra «Expirada». «Duplicar» cria um rascunho novo com a data de hoje (qualquer estado).
+
+Implementação: `src/modules/documents/domain/lifecycle.ts` (puro, testado em `tests/documents/lifecycle.test.ts`); armazenamento neste navegador (`vn-invoice:documents:v1` e `vn-invoice:documents-deleted:v1`) até à Fase 3, com o mesmo formato (`StoredDocument`).
 
 ## 3. Numeração
 

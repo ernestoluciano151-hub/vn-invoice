@@ -98,3 +98,14 @@ test("divergência deliberada: regra inexistente → mesmos valores, mas erro ex
   assert.equal(e.issuable, false);
   assert.equal(e.issues[0].code, "FE-RULE-NOT-FOUND");
 });
+
+test("equivalência: taxas do editor vindas das regras activas do catálogo (IVA 14% e isento)", async () => {
+  const { documentTaxRates } = await import("../../src/modules/invoicing/config/document-tax-rates.ts");
+  const rates = documentTaxRates("2026-11-01", "2026-11-01");
+  const e = compare(
+    [L("3", "33.333", "0", "IVA-RATE-01"), L("1", "150000", "10", "IVA-RATE-01"), L("2", "1000", "0", "IVA-ISENTO")],
+    rates,
+    "catálogo",
+  );
+  assert.equal(e.totals.tax, "18914.00"); // 100,00 × 14% + 135 000 × 14%
+});

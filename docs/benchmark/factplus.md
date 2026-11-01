@@ -90,3 +90,25 @@ Nova guia de transporte, Novo contacto, Novo item, Exportar SAF-T AO e SAF-T de 
 
 Nota: na FactPlus a conta da Versão de Negócios está em «Regime Geral», mas o responsável
 indicou que a empresa está no regime simplificado. No VN INVOICE isto resolve-se no item (M00).
+
+## Fluxo de facturação — passo 3: «Nova factura» e «Pró-forma» (observado em 01/11/2026)
+
+Fonte secundária (comportamento do FactPlus, não é regra fiscal). Teste feito com um cliente empresa já existente e um item do catálogo; ficou **um rascunho** no FactPlus (não emitido).
+
+### Nova factura
+- **Cliente:** pesquisa num único campo «Procurar ou criar novo contacto». Ao escolher, aparece o bloco «Dados do Cliente» (nome, contribuinte, email, país, endereço, caixa postal, cidade) **bloqueado**; só há «Remover cliente». Escrever um nome novo cria o contacto ao guardar.
+- **Detalhes do documento:** data, vencimento (pronto pagamento, 15/30/45/60/90 dias, outro), V/ Ref., série (ano), moeda (lista mundial), local, observações (pré-preenchidas pelas configurações), retenção (%) e desconto global (%).
+- **Itens:** pesquisa no catálogo («código · descrição»). A linha traz código bloqueado, descrição editável, preço com 4 casas, quantidade, taxa (só a taxa do item) e desconto %; caixote para retirar.
+- **Quadro de impostos** (taxa, incidência, valor) e **sumário** (soma, desconto, desconto global, base, imposto, retenção, total). Linha «Pagamento previsto pelo Factplus para …».
+- **Acções:** só «Cancelar» e «Guardar como rascunho». A emissão é um passo à parte.
+- **Rascunho:** pré-visualização igual ao documento final com a menção «Este documento não serve de factura», total por extenso, dados bancários, histórico (criado por, data), comentários e «Histórico AGT». Aviso «Existem dados obrigatórios por preencher em Dados da empresa» **só depois** de criar.
+- **Botões do rascunho:** Finalizar, Editar, Download PDF, Enviar, Apagar, Clonar. «Finalizar» emite logo, **sem diálogo de confirmação** (verificado no código da página, não accionado).
+- **Factura emitida:** Pagamento / Recibo, Cancelar, Download PDF, Download 2.ª via, Enviar, Clonar, Arquivar, Nota de crédito, saldo (pago / em dívida), documentos relacionados (ex.: pró-forma de origem) e alertas de vencimento.
+- **Lista:** pesquisa, pesquisa avançada (data de emissão, tipo, valor, vencimento, estado, número, arquivados, «Vencidos», «Dentro do prazo»), estado por letra (R, F, P), vencimento a vermelho quando passou, acções em massa (arquivar, apagar, PDF) e «Calcular sumário». Estados: Rascunho, Final, Pago, Cancelado, Pendente, Rejeitado.
+- **Outros documentos** a partir da lista: factura-recibo, factura de adiantamento, nota de débito, autofacturação, factura global.
+
+### Pró-forma
+- Mesmo formulário da factura; o vencimento passa a «Válido até». Número próprio (ex.: «PP 2026/24»).
+- **Ciclo:** Rascunho → Finalizada → **Aceite** ou **Recusada** → «Copiar como factura» (a factura fica nos documentos relacionados).
+- **Acções:** Copiar como factura, Recusar, Nova pró-forma, Cancelar, PDF, 2.ª via, Enviar, Clonar, Arquivar.
+- **Cancelar** abre «Razão de cancelamento» (texto **obrigatório**) e avisa que a acção é irreversível e que a data continua a contar para a numeração. O documento não desaparece: fica com estado «Cancelado». Só o rascunho tem «Apagar».

@@ -3,10 +3,8 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Hash, Layers, ShieldAlert, FileText } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { DemoBadge } from "@/components/ui/status-badge";
 import { AgtStatusBadge } from "./agt-status-badge";
-import { DOCUMENT_TYPES, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
-import { DEMO_SERIES } from "@/lib/demo/fixtures";
+import { DOCUMENT_TYPES, getDocumentType, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
 import type { AgtEnvironment } from "@/modules/agt/config/environments";
 
 /** Rótulo fiel ao ambiente configurado no servidor. */
@@ -18,20 +16,22 @@ const AGT_ENV_LABEL: Record<AgtEnvironment, { text: string; tone: string }> = {
 };
 
 export function DocumentScopeBar({
+  title,
   documentType,
   onDocumentType,
-  seriesId,
-  onSeries,
+  series,
   agtEnvironment,
   error,
 }: {
+  title: string;
   documentType: DocumentTypeCode;
   onDocumentType: (t: DocumentTypeCode) => void;
-  seriesId: string;
-  onSeries: (id: string) => void;
+  /** Série em que o documento vai ser numerado (ex.: "PP 2026"). */
+  series: string;
   agtEnvironment: AgtEnvironment;
   error?: string;
 }) {
+  const nonFiscal = Boolean(getDocumentType(documentType).nonFiscal);
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
   const available = DOCUMENT_TYPES.filter((t) => t.available);
 
@@ -52,7 +52,7 @@ export function DocumentScopeBar({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span aria-hidden className="size-2.5 rounded-full bg-primary ring-4 ring-blue-500/20" />
-          <h1 className="text-xs font-extrabold uppercase tracking-wider text-ink">Emissão de documento</h1>
+          <h1 className="text-xs font-extrabold uppercase tracking-wider text-ink">{title}</h1>
           <AgtStatusBadge state="draft" />
         </div>
         {/* Estado real da configuração do servidor — nunca "comunicação activa" sem integração. */}
@@ -107,24 +107,14 @@ export function DocumentScopeBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <label className="glass-subtle flex cursor-pointer items-center gap-2.5 rounded-control px-3.5 py-1.5">
+          <div className="glass-subtle flex items-center gap-2.5 rounded-control px-3.5 py-1.5">
             <Layers aria-hidden className="size-4 text-primary" />
             <span className="flex flex-col">
               <span className="text-[10px] font-semibold uppercase leading-tight tracking-wider text-ink-faint">Série</span>
-              <select
-                value={seriesId}
-                onChange={(e) => onSeries(e.target.value)}
-                className="focus-ring -ml-0.5 cursor-pointer bg-transparent text-xs font-bold leading-tight text-ink outline-none"
-              >
-                {DEMO_SERIES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+              <span className="tabular text-xs font-bold leading-tight text-ink">{series}</span>
+              {!nonFiscal && <span className="text-[10px] leading-tight text-warning-ink">Por comunicar à AGT</span>}
             </span>
-            <DemoBadge />
-          </label>
+          </div>
           <div className="flex items-center gap-2.5 rounded-control border border-blue-500/30 bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-transparent px-3.5 py-1.5">
             <Hash aria-hidden className="size-4 text-blue-700" />
             <span className="flex flex-col">
@@ -135,7 +125,7 @@ export function DocumentScopeBar({
         </div>
       </div>
       <p className="-mt-2 text-[11px] text-ink-faint">
-        Nota de crédito, nota de débito e recibo exigem um documento de origem ou um pagamento registado — disponíveis na Fase 5.
+        A nota de crédito, a nota de débito e o recibo fazem-se a partir de um documento já emitido.
       </p>
       {error && (
         <p role="alert" className="text-xs font-semibold text-danger-ink">

@@ -9,6 +9,7 @@ import {
   type PaymentTermId,
 } from "../config/commercial-terms.ts";
 import { NO_TAX } from "../config/tax-rates.ts";
+import { RULE_UNCONFIGURED } from "../../fiscal-engine/catalog/catalog-v1.ts";
 import type { CurrencyCode } from "./money.ts";
 
 /** Linha tal como o utilizador a escreve (texto), antes de normalizar. */
@@ -22,6 +23,8 @@ export type DraftLine = {
   unitPrice: string;
   discountPercent: string;
   taxRateId: string;
+  /** Motivo de isenção (código oficial AGT) quando a taxa o exige. */
+  exemptionCode?: string | null;
 };
 
 export type InvoiceDraft = {
@@ -37,7 +40,14 @@ export type InvoiceDraft = {
   lines: DraftLine[];
 };
 
-export function newLine(key: string, item?: CatalogItem): DraftLine {
+/** Regra do item no Fiscal Engine → id da taxa da linha (a regra interna "por configurar" é NO_TAX). */
+export function lineTaxRateId(ruleId: string | undefined, fallback: string = NO_TAX.id): string {
+  if (!ruleId) return fallback;
+  return ruleId === RULE_UNCONFIGURED ? NO_TAX.id : ruleId;
+}
+
+/** Linha nova: do catálogo (preço, taxa e motivo do item) ou livre (taxa predefinida da empresa). */
+export function newLine(key: string, item?: CatalogItem, defaultTaxRateId: string = NO_TAX.id): DraftLine {
   return {
     key,
     catalogItemId: item?.id ?? null,
@@ -47,22 +57,33 @@ export function newLine(key: string, item?: CatalogItem): DraftLine {
     quantity: "1",
     unitPrice: item ? item.unitPrice.replace(".", ",") : "",
     discountPercent: "0",
-    taxRateId: NO_TAX.id,
+    taxRateId: item ? lineTaxRateId(item.taxRuleId) : defaultTaxRateId,
+    exemptionCode: item?.exemptionCode ?? null,
   };
 }
 
-export function createInitialDraft(today: string, seriesId: string, firstLineKey: string): InvoiceDraft {
+/** Valores por omissão vindos das configurações da empresa. */
+export type DraftDefaults = {
+  documentType?: DocumentTypeCode;
+  paymentTermId?: PaymentTermId;
+  paymentMethodId?: PaymentMethodId;
+  notes?: string;
+  defaultTaxRateId?: string;
+};
+
+export function createInitialDraft(today: string, seriesId: string, firstLineKey: string, defaults: DraftDefaults = {}): InvoiceDraft {
+  const paymentTermId = defaults.paymentTermId ?? "net30";
   return {
-    documentType: "invoice",
+    documentType: defaults.documentType ?? "invoice",
     seriesId,
     customer: null,
     issueDate: today,
-    paymentTermId: "net30",
-    dueDate: addDaysIso(today, 30),
-    paymentMethodId: "bank_transfer",
+    paymentTermId,
+    dueDate: dueDateFor(today, paymentTermId, addDaysIso(today, 30)),
+    paymentMethodId: defaults.paymentMethodId ?? "bank_transfer",
     currency: "AOA",
-    notes: "",
-    lines: [newLine(firstLineKey)],
+    notes: defaults.notes ?? "",
+    lines: [newLine(firstLineKey, undefined, defaults.defaultTaxRateId)],
   };
 }
 
@@ -72,7 +93,7 @@ export type DraftAction =
   | { type: "setPaymentTerm"; termId: PaymentTermId }
   | { type: "setIssueDate"; issueDate: string }
   | { type: "updateLine"; key: string; patch: Partial<Omit<DraftLine, "key">> }
-  | { type: "addLine"; key: string }
+  | { type: "addLine"; key: string; taxRateId?: string }
   | { type: "removeLine"; key: string }
   | { type: "addCatalogItems"; items: { key: string; item: CatalogItem }[] }
   | { type: "replace"; draft: InvoiceDraft };
@@ -109,7 +130,7 @@ export function draftReducer(state: InvoiceDraft, action: DraftAction): InvoiceD
         lines: state.lines.map((l) => (l.key === action.key ? { ...l, ...action.patch } : l)),
       };
     case "addLine":
-      return { ...state, lines: [...state.lines, newLine(action.key)] };
+      return { ...state, lines: [...state.lines, newLine(action.key, undefined, action.taxRateId)] };
     case "removeLine":
       return { ...state, lines: state.lines.filter((l) => l.key !== action.key) };
     case "addCatalogItems": {

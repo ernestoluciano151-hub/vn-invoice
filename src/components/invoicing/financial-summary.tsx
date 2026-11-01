@@ -29,6 +29,7 @@ export function FinancialSummary({
   onSaveDraft,
   issuing,
   errorCount,
+  issueLabel,
 }: {
   totals: DocumentTotals;
   onIssue: () => void;
@@ -36,6 +37,8 @@ export function FinancialSummary({
   onSaveDraft: () => void;
   issuing: boolean;
   errorCount: number;
+  /** Ex.: "Emitir pró-forma". */
+  issueLabel: string;
 }) {
   const hasDiscount = new Money(totals.discountTotal).gt(0);
   return (
@@ -69,8 +72,7 @@ export function FinancialSummary({
             ))}
           </div>
         )}
-        <Row label="Impostos" value={formatMoney(totals.taxTotal)} />
-        <Row label="Retenções na fonte" value="Por configurar" tone="muted" />
+        <Row label="IVA" value={formatMoney(totals.taxTotal)} />
       </div>
 
       <div className="relative flex flex-col gap-1 overflow-hidden rounded-control border border-blue-500/25 bg-gradient-to-br from-blue-600/10 via-cyan-500/10 to-transparent p-4">
@@ -90,7 +92,7 @@ export function FinancialSummary({
       <div className="flex flex-col gap-2.5 pt-1">
         <GlassButton variant="accent" size="lg" onClick={onIssue} loading={issuing} className="w-full">
           <Send aria-hidden className="size-4" />
-          Emitir documento
+          {issueLabel}
         </GlassButton>
         {errorCount > 0 && (
           <p role="alert" className="text-center text-[11px] font-semibold text-danger-ink">

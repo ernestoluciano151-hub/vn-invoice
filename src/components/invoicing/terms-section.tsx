@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Lock } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { Field, GlassInput, GlassSelect } from "@/components/ui/field";
 import {
@@ -10,6 +10,7 @@ import {
   type PaymentTermId,
 } from "@/modules/invoicing/config/commercial-terms";
 import type { InvoiceDraft } from "@/modules/invoicing/domain/draft";
+import { getDocumentType } from "@/modules/invoicing/config/document-types";
 
 export function TermsSection({
   draft,
@@ -27,14 +28,16 @@ export function TermsSection({
   errors: { issueDate?: string; dueDate?: string };
 }) {
   const custom = draft.paymentTermId === "custom";
+  // Pró-forma: o prazo é a validade da proposta, não um vencimento.
+  const validity = Boolean(getDocumentType(draft.documentType).hasValidity);
   return (
     <GlassCard aria-labelledby="terms-title" className="flex flex-col gap-4">
       <SectionHeader
         titleId="terms-title"
         tone="indigo"
         icon={<CalendarDays className="size-5" />}
-        title="Datas e condições comerciais"
-        description="Prazos, meio de pagamento e moeda do documento"
+        title="Datas e pagamento"
+        description={validity ? "Data, validade da proposta e meio de pagamento" : "Data, vencimento e meio de pagamento"}
       />
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <Field label="Data de emissão" error={errors.issueDate}>
@@ -50,7 +53,7 @@ export function TermsSection({
             />
           )}
         </Field>
-        <Field label="Condições de pagamento">
+        <Field label={validity ? "Validade" : "Prazo de pagamento"}>
           {(p) => (
             <GlassSelect id={p.id} value={draft.paymentTermId} onChange={(e) => onTerm(e.target.value as PaymentTermId)}>
               {PAYMENT_TERMS.map((t) => (
@@ -61,7 +64,7 @@ export function TermsSection({
             </GlassSelect>
           )}
         </Field>
-        <Field label="Vencimento" error={errors.dueDate} hint={custom ? undefined : "Calculado pelas condições."}>
+        <Field label={validity ? "Válido até" : "Vencimento"} error={errors.dueDate} hint={custom ? undefined : validity ? "Calculada pela validade." : "Calculado pelo prazo."}>
           {(p) => (
             <GlassInput
               id={p.id}
@@ -87,15 +90,9 @@ export function TermsSection({
           )}
         </Field>
       </div>
-      <div className="glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-control p-3 text-xs text-ink-muted">
-        <span>
-          Moeda: <strong className="tabular font-bold text-ink">AOA · Kwanza (Kz)</strong>
-        </span>
-        <span className="flex items-center gap-1 text-[11px] text-ink-subtle">
-          <Lock aria-hidden className="size-3.5 text-success" />
-          Outras moedas exigem regras de câmbio ainda não implementadas
-        </span>
-      </div>
+      <p className="glass-subtle rounded-control p-3 text-xs text-ink-muted">
+        Moeda: <strong className="tabular font-bold text-ink">Kwanza (Kz)</strong>. Os documentos são sempre emitidos em kwanzas.
+      </p>
     </GlassCard>
   );
 }

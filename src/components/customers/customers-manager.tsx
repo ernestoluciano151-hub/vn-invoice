@@ -286,7 +286,7 @@ function SubSection({ icon, title, children }: { icon: ReactNode; title: string;
   );
 }
 
-function CustomerFormModal({
+export function CustomerFormModal({
   target,
   existingTaxIds,
   onClose,

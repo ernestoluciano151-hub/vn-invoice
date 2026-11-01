@@ -20,8 +20,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Operações",
     items: [
       { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/app/invoices/new", label: "Emitir factura", icon: FilePlus2 },
-      { href: "/app/invoices", label: "Facturas e recibos", icon: ReceiptText },
+      { href: "/app/invoices/new", label: "Novo documento", icon: FilePlus2 },
+      { href: "/app/invoices", label: "Documentos", icon: ReceiptText },
       { href: "/app/customers", label: "Clientes", icon: Users },
       { href: "/app/products", label: "Produtos e serviços", icon: Package },
       { href: "/app/payments", label: "Pagamentos", icon: CreditCard },

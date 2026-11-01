@@ -34,6 +34,24 @@ export function ruleFromLegacyTaxRate(rate: TaxRate): FiscalRule {
   };
 }
 
+const LEGACY_KIND = { unconfigured: "none", subject: "standard", exempt: "exempt", not_subject: "exempt" } as const;
+
+/**
+ * Regra do catálogo → taxa no formato do cálculo actual. Assim o editor aplica as
+ * regras activas do Fiscal Engine sem migrar o cálculo (o passo M2 continua por autorizar).
+ */
+export function legacyTaxRateFromRule(rule: FiscalRule): TaxRate {
+  if (rule.id === RULE_UNCONFIGURED) return NO_TAX;
+  return {
+    id: rule.id,
+    label: rule.label,
+    ratePercent: rule.ratePercent,
+    kind: LEGACY_KIND[rule.treatment],
+    confirmed: rule.status === "active",
+    requiresExemptionReason: rule.requiresExemptionReason,
+  };
+}
+
 export function legacyRuleId(taxRateId: string): string {
   return taxRateId === NO_TAX.id ? RULE_UNCONFIGURED : `LEGACY-${taxRateId}`;
 }

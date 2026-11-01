@@ -18,6 +18,8 @@ export type TaxRate = {
   /** Só taxas confirmadas podem ser seleccionadas para emissão. */
   confirmed: boolean;
   exemptionReason?: string;
+  /** A linha tem de indicar o motivo de isenção (código oficial AGT). */
+  requiresExemptionReason?: boolean;
 };
 
 export const NO_TAX: TaxRate = {

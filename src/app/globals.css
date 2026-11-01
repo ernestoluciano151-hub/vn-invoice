@@ -1,0 +1,240 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   VN INVOICE — Design tokens (Liquid Glass)
+   Fonte: design-reference/DESIGN.md + screen.png. Alterar cores aqui, nunca
+   nos componentes.
+   ========================================================================== */
+:root {
+  /* Estrutura */
+  --vn-canvas: #0b1120;
+  --vn-primary: #2563eb;
+  --vn-primary-strong: #1e40af;
+  --vn-primary-soft: #3b82f6;
+  --vn-indigo: #4f46e5;
+  --vn-cyan: #06b6d4;
+
+  /* Superfícies e texto */
+  --vn-surface: #f8f9ff;
+  --vn-ink: #0b1c30;
+  --vn-ink-muted: #45464d;
+  --vn-ink-subtle: #64748b;
+  --vn-ink-faint: #94a3b8;
+  --vn-line: rgba(203, 213, 225, 0.7);
+
+  /* Estados financeiros */
+  --vn-success: #10b981;
+  --vn-success-ink: #047857;
+  --vn-warning: #f59e0b;
+  --vn-warning-ink: #b45309;
+  --vn-danger: #ef4444;
+  --vn-danger-ink: #b91c1c;
+
+  /* Vidro */
+  --vn-glass-bg: rgba(255, 255, 255, 0.74);
+  --vn-glass-border: rgba(255, 255, 255, 0.85);
+  --vn-glass-subtle-bg: rgba(255, 255, 255, 0.55);
+  --vn-glass-subtle-border: rgba(255, 255, 255, 0.75);
+  --vn-glass-blur: 20px;
+  --vn-focus-ring: 0 0 0 4px rgba(59, 130, 246, 0.18);
+
+  --vn-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@theme inline {
+  --color-canvas: var(--vn-canvas);
+  --color-primary: var(--vn-primary);
+  --color-primary-strong: var(--vn-primary-strong);
+  --color-primary-soft: var(--vn-primary-soft);
+  --color-surface: var(--vn-surface);
+  --color-ink: var(--vn-ink);
+  --color-ink-muted: var(--vn-ink-muted);
+  --color-ink-subtle: var(--vn-ink-subtle);
+  --color-ink-faint: var(--vn-ink-faint);
+  --color-line: var(--vn-line);
+  --color-success: var(--vn-success);
+  --color-success-ink: var(--vn-success-ink);
+  --color-warning: var(--vn-warning);
+  --color-warning-ink: var(--vn-warning-ink);
+  --color-danger: var(--vn-danger);
+  --color-danger-ink: var(--vn-danger-ink);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --radius-glass: 1.5rem;
+  --radius-control: 1rem;
+}
+
+/* ---------- Base ---------- */
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--vn-canvas);
+  color: var(--vn-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+::selection {
+  background: rgba(59, 130, 246, 0.22);
+  color: #1e3a8a;
+}
+
+/* ---------- Utilitários Liquid Glass ---------- */
+
+/* Fundo em malha azul-escura com orbes luminosas (estático: sem animação contínua). */
+@utility liquid-mesh {
+  background-color: var(--vn-canvas);
+  background-image:
+    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.3) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.22) 0px, transparent 50%),
+    radial-gradient(at 50% 50%, rgba(6, 182, 212, 0.14) 0px, transparent 55%),
+    radial-gradient(at 80% 100%, rgba(59, 130, 246, 0.25) 0px, transparent 50%),
+    radial-gradient(at 10% 90%, rgba(99, 102, 241, 0.22) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+
+@utility glass {
+  background: var(--vn-glass-bg);
+  backdrop-filter: blur(var(--vn-glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--vn-glass-blur)) saturate(140%);
+  border: 1px solid var(--vn-glass-border);
+  box-shadow:
+    0 20px 40px -15px rgba(0, 20, 60, 0.18),
+    0 1px 3px 0 rgba(0, 0, 0, 0.03),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px 0 rgba(0, 0, 0, 0.03);
+}
+
+@utility glass-subtle {
+  background: var(--vn-glass-subtle-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--vn-glass-subtle-border);
+  box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+@utility glass-accent {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.96), rgba(30, 64, 175, 0.98));
+  box-shadow:
+    0 12px 28px -6px rgba(37, 99, 235, 0.45),
+    inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -2px 4px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* Reflexo especular discreto no topo do cartão. */
+@utility glass-specular {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 10%;
+    right: 10%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+    pointer-events: none;
+  }
+}
+
+@utility glass-input {
+  background: rgba(248, 250, 255, 0.7);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  color: var(--vn-ink);
+  transition:
+    background-color 0.2s var(--vn-ease),
+    border-color 0.2s var(--vn-ease),
+    box-shadow 0.2s var(--vn-ease);
+  &::placeholder {
+    color: var(--vn-ink-faint);
+  }
+  &:hover:not(:disabled) {
+    border-color: rgba(148, 163, 184, 0.9);
+  }
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    background: rgba(255, 255, 255, 0.97);
+    border-color: rgba(59, 130, 246, 0.65);
+    box-shadow: var(--vn-focus-ring);
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--vn-danger);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+/* Números tabulares para valores monetários, quantidades e identificadores. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv05" 1, "zero" 1;
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--vn-primary-soft);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- Animações (respeitam prefers-reduced-motion) ---------- */
+@keyframes vn-fade-up {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vn-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vn-slide-in { from { transform: translateX(-100%); } to { transform: none; } }
+
+@utility animate-fade-up { animation: vn-fade-up 0.22s var(--vn-ease) both; }
+@utility animate-fade { animation: vn-fade 0.18s var(--vn-ease) both; }
+@utility animate-slide-in { animation: vn-slide-in 0.25s var(--vn-ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Navegadores sem backdrop-filter: aumentar opacidade para manter legibilidade. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --vn-glass-bg: rgba(248, 249, 255, 0.96);
+    --vn-glass-subtle-bg: rgba(248, 249, 255, 0.9);
+  }
+}
+
+/* <dialog> */
+dialog::backdrop {
+  background: rgba(11, 17, 32, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+/* ---------- Impressão: apenas o documento A4 ---------- */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area {
+    position: absolute;
+    inset: 0;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  dialog::backdrop { background: transparent; }
+}

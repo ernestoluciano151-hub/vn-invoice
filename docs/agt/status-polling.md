@@ -1,0 +1,27 @@
+# AGT — Consulta de estado (polling)
+
+> Fonte: AGT-FE-v1 "Modelo de Processamento Assíncrono" e "Consultar Estado" (29/10/2026). Código: `src/modules/agt/polling/backoff.ts`.
+
+## Confirmado [DOC]
+- `registarFactura` devolve `requestID`; validação diferida; consulta por `obterEstado`. Callback **não disponível**.
+- `resultCode`: 0/1/2 concluído · 7 prematuro/repetitivo ("aguardar período mínimo") · 8 em curso · 9 cancelado.
+- Erros: 422 E96 em processamento, 422 E97 prematura, 429 E98 demasiadas solicitações.
+- **Não publicado**: período mínimo entre consultas e limites (P-AGT-08).
+
+## Política [ARQ] (configurável)
+
+| Parâmetro | Valor |
+|---|---|
+| 1.ª consulta | 60 s após o registo |
+| Multiplicador | ×2 por tentativa |
+| Máximo entre consultas | 30 min |
+| Penalização (7 / E97 / E98 / 429) | ×2 adicional |
+| Jitter | ±20% |
+| Tentativas máximas | 24 (≈ 10 h) → `give_up` + alerta + reconciliação |
+
+## Garantias
+- **Sem bloqueio do utilizador**: corre num worker; a UI mostra o estado actual.
+- **Sem duplicados**: uma submissão tem um `submissionUUID` único; reenvio por falha de rede usa o mesmo UUID e payload (a AGT devolve o `requestID` original em duplicados [DOC]). Lock por linha (`FOR UPDATE SKIP LOCKED`) para que dois workers não consultem o mesmo pedido.
+- **Recuperação**: o agendamento (`nextPollAt`, `attempts`) está na BD; um reinício do worker retoma onde parou.
+- **Registo**: cada consulta gera `AgtEvent` com `resultCode` e erros oficiais.
+- **Reconciliação**: diariamente, `listarFacturas` (EMITIDAS) e `consultarFactura` para documentos sem estado final.

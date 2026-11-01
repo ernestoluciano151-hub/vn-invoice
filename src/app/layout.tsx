@@ -1,0 +1,26 @@
+import type { Metadata, Viewport } from "next";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: { default: "VN INVOICE", template: "%s · VN INVOICE" },
+  description: "Versão de Negócios Invoice — facturação para empresas em Angola.",
+};
+
+export const viewport: Viewport = { themeColor: "#0b1120", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="pt-AO" className={`${inter.variable} ${jakarta.variable}`}>
+      <body className="liquid-mesh min-h-dvh antialiased">{children}</body>
+    </html>
+  );
+}

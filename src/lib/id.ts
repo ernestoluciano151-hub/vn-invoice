@@ -1,0 +1,7 @@
+/** Identificador local para chaves de UI. `crypto.randomUUID` só existe em contextos seguros (HTTPS/localhost). */
+let counter = 0;
+export function localId(prefix = "id"): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `${prefix}-${crypto.randomUUID()}`;
+  counter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}

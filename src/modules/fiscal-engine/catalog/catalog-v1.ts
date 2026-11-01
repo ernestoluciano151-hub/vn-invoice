@@ -1,0 +1,141 @@
+/**
+ * Catálogo inicial do Fiscal Engine (em memória até à Fase 3).
+ *
+ * - FE-INTERNAL-UNCONFIGURED: regra INTERNA equivalente a `NO_TAX` actual
+ *   ("Sem imposto — regime fiscal por configurar"). Não é afirmação legal.
+ *   Única regra `active`.
+ * - IVA-RATE-01..04: confirmadas em fonte oficial **e** por verificação
+ *   independente (docs/fiscal-engine/tax-rules-register.md), mas ficam
+ *   `confirmed` — NÃO activas — até revisão profissional e activação
+ *   controlada (architecture.md §4). Não são aplicadas automaticamente.
+ */
+import type { FiscalRule } from "../domain/types.ts";
+
+const CIVA = "Código do IVA (Lei n.º 7/19, de 24 de Abril), alterado e republicado pela Lei n.º 14/23, de 28 de Dezembro";
+const CIVA_URL = "https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw4z/nzu5/~edisp/minfin3759673.pdf";
+
+export const RULE_UNCONFIGURED = "FE-INTERNAL-UNCONFIGURED";
+export const RULE_SIMPLIFIED_REGIME = "IVA-REG-SIMP-NOLIQ";
+
+export const CATALOG_V1: readonly FiscalRule[] = [
+  {
+    id: RULE_UNCONFIGURED,
+    version: 1,
+    origin: "internal",
+    tax: "NONE",
+    treatment: "unconfigured",
+    ratePercent: "0",
+    name: "Sem imposto (regime fiscal por configurar)",
+    label: "Sem imposto (regime fiscal por configurar)",
+    officialCode: null,
+    legalBasis: null,
+    sourceUrl: null,
+    requiresExemptionReason: false,
+    validFrom: "2000-01-01",
+    validTo: null,
+    status: "active",
+    registerId: null,
+    lastReviewed: "2026-10-29",
+  },
+  {
+    id: "IVA-RATE-01",
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "subject",
+    ratePercent: "14",
+    name: "IVA — taxa geral",
+    label: "IVA 14%",
+    officialCode: null, // taxCode AGT "NOR" — mapeamento por confirmar com a doc. v2 (P-AGT-13)
+    legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea a)`,
+    sourceUrl: CIVA_URL,
+    requiresExemptionReason: false,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "confirmed",
+    registerId: "IVA-RATE-01",
+    lastReviewed: "2026-10-29",
+  },
+  {
+    id: "IVA-RATE-02",
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "subject",
+    ratePercent: "7",
+    name: "IVA — regime simplificado (sobre o volume de negócios recebido)",
+    label: "IVA 7% (regime simplificado)",
+    officialCode: null,
+    legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea b)`,
+    sourceUrl: CIVA_URL,
+    requiresExemptionReason: false,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "confirmed",
+    registerId: "IVA-RATE-02",
+    lastReviewed: "2026-10-29",
+  },
+  {
+    id: "IVA-RATE-03",
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "subject",
+    ratePercent: "7",
+    name: "IVA — hotelaria e restauração (condições cumulativas do art. 19.º, n.º 2)",
+    label: "IVA 7% (hotelaria e restauração)",
+    officialCode: null,
+    legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea c), e n.º 2`,
+    sourceUrl: CIVA_URL,
+    requiresExemptionReason: false,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "confirmed",
+    registerId: "IVA-RATE-03",
+    lastReviewed: "2026-10-29",
+  },
+  {
+    id: "IVA-RATE-04",
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "subject",
+    ratePercent: "5",
+    name: "IVA — taxa reduzida (bens alimentares do Anexo I e insumos agrícolas do Anexo II)",
+    label: "IVA 5% (Anexos I e II)",
+    officialCode: null,
+    legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea d); Anexos I e II`,
+    sourceUrl: CIVA_URL,
+    requiresExemptionReason: false,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "confirmed",
+    registerId: "IVA-RATE-04",
+    lastReviewed: "2026-10-29",
+  },
+  {
+    // Sujeito passivo do regime simplificado: não liquida IVA na factura (só o regime
+    // geral liquida — CIVA art. 34.º n.º 4) e a factura leva a menção do art. 69.º-B.
+    // O IVA (7% sobre recebimentos, art. 69.º-C) é apurado na declaração da empresa,
+    // não por linha. Código AGT M00 — tabela de isenções (anexo 6.4), sem norma indicada;
+    // por isso `officialCode` fica nulo até confirmação (review-questions.md C2/D1).
+    id: RULE_SIMPLIFIED_REGIME,
+    version: 1,
+    origin: "legal",
+    tax: "IVA",
+    treatment: "not_subject",
+    ratePercent: "0",
+    name: "IVA não liquidado na factura — regime simplificado",
+    label: "IVA — Regime Simplificado",
+    officialCode: null,
+    legalBasis: `${CIVA}, art. 34.º, n.º 4 (só o regime geral liquida IVA na factura) e art. 69.º-B (menção obrigatória)`,
+    sourceUrl: CIVA_URL,
+    documentMention: "IVA — Regime Simplificado",
+    requiresExemptionReason: false,
+    validFrom: "2023-12-28",
+    validTo: null,
+    status: "confirmed",
+    registerId: "IVA-REG-GER-03; IVA-REG-SIMP-02",
+    lastReviewed: "2026-11-01",
+  },
+];

@@ -1,0 +1,97 @@
+# VN INVOICE — Autorização (RBAC)
+
+> Fase P0 · proposta · Versão 0.1
+
+## 1. Princípios
+
+- Papéis fixos em P1, permissões granulares preparadas no esquema (`roles`, `permissions`, `role_permissions`) para não exigir migração destrutiva mais tarde.
+- Autorização verificada **sempre no servidor**, no caso de uso. Esconder um botão não é autorização.
+- Negação por defeito: o que não está explicitamente permitido é negado.
+- Três eixos, verificados por esta ordem: **autenticação** → **permissão do papel** → **estado da subscrição/quota do plano**.
+
+## 2. Papéis
+
+| Papel | Âmbito | Descrição |
+|---|---|---|
+| `PLATFORM_ADMIN` | Plataforma | Super Admin da VN INVOICE. Não é membro de tenants. |
+| `OWNER` | Tenant | Proprietário da empresa. Único por tenant. Gere subscrição e utilizadores. |
+| `ADMIN` | Tenant | Gestão operacional completa, sem subscrição nem transferência de propriedade. |
+| `OPERATOR` | Tenant | Emite e consulta documentos, gere clientes e produtos. |
+| `ACCOUNTANT` | Tenant | Leitura de documentos, pagamentos e relatórios. Exporta. Não emite nem configura. |
+
+## 3. Matriz de permissões
+
+Legenda: ✔ permitido · — negado
+
+| Permissão | OWNER | ADMIN | OPERATOR | ACCOUNTANT |
+|---|:--:|:--:|:--:|:--:|
+| `tenant.view` | ✔ | ✔ | ✔ | ✔ |
+| `tenant.update` | ✔ | ✔ | — | — |
+| `tenant.transfer_ownership` | ✔ | — | — | — |
+| `user.view` | ✔ | ✔ | — | — |
+| `user.invite` / `user.update_role` / `user.disable` | ✔ | ✔ | — | — |
+| `subscription.view` | ✔ | ✔ | — | ✔ |
+| `subscription.change_plan` / `subscription.pay` | ✔ | — | — | — |
+| `customer.view` | ✔ | ✔ | ✔ | ✔ |
+| `customer.create` / `customer.update` | ✔ | ✔ | ✔ | — |
+| `customer.delete` | ✔ | ✔ | — | — |
+| `product.view` | ✔ | ✔ | ✔ | ✔ |
+| `product.create` / `product.update` | ✔ | ✔ | ✔ | — |
+| `product.delete` | ✔ | ✔ | — | — |
+| `invoice.view` | ✔ | ✔ | ✔ | ✔ |
+| `invoice.create` (rascunho) | ✔ | ✔ | ✔ | — |
+| `invoice.issue` | ✔ | ✔ | ✔ | — |
+| `invoice.cancel` | ✔ | ✔ | — | — |
+| `invoice.credit_note` | ✔ | ✔ | — | — |
+| `invoice.send` / `invoice.download` | ✔ | ✔ | ✔ | ✔ |
+| `payment.view` | ✔ | ✔ | ✔ | ✔ |
+| `payment.register` | ✔ | ✔ | ✔ | — |
+| `payment.delete` | ✔ | ✔ | — | — |
+| `report.view` / `report.export` | ✔ | ✔ | — | ✔ |
+| `settings.view` | ✔ | ✔ | — | — |
+| `settings.update` (séries, impostos, documentos) | ✔ | ✔ | — | — |
+| `audit.view` | ✔ | — | — | — |
+
+Permissões de plataforma (`platform.*`) pertencem exclusivamente a `PLATFORM_ADMIN` e são verificadas por uma guarda separada, nunca pela mesma função que resolve tenants.
+
+## 4. Estado da subscrição
+
+Segundo eixo, independente do papel. Uma acção só passa se o papel a permitir **e** o estado da subscrição a permitir.
+
+| Estado | Emitir documentos | Criar clientes/produtos | Ler e exportar | Gerir subscrição |
+|---|:--:|:--:|:--:|:--:|
+| `trialing` | ✔ (dentro dos limites) | ✔ | ✔ | ✔ |
+| `active` | ✔ | ✔ | ✔ | ✔ |
+| `past_due` (em tolerância) | ✔ com aviso | ✔ | ✔ | ✔ |
+| `expired` | — | — | ✔ | ✔ |
+| `suspended` | — | — | ✔ | ✔ |
+| `cancelled` | — | — | ✔ | ✔ |
+
+**Dados nunca são apagados por expiração.** O utilizador continua a poder consultar, exportar e descarregar o que já emitiu, e a pagar para reactivar.
+
+## 5. Limites do plano
+
+Terceiro eixo: `plan_limits` verificado antes de criar utilizador, cliente, produto ou documento. Ao atingir 80% do limite, aviso na UI; ao atingir 100%, bloqueio da criação com sugestão de upgrade — nunca com perda de dados.
+
+## 6. Implementação
+
+```ts
+type RequestContext = {
+  userId: string;
+  tenantId: string;
+  role: TenantRole;
+  permissions: Set<Permission>;
+  subscription: { status: SubscriptionStatus; planId: string; limits: PlanLimits };
+  isPlatformAdmin: boolean;
+};
+```
+
+- `requirePermission(ctx, perm)` → `ForbiddenError` (403)
+- `requireActiveSubscription(ctx, action)` → `PaymentRequiredError` (402)
+- `requireWithinLimit(ctx, 'max_documents_per_month')` → `LimitExceededError` (409)
+
+Erros de domínio são mapeados para HTTP num único lugar, para não haver stack traces a chegar ao cliente.
+
+## 7. Testes obrigatórios
+
+Para cada permissão da matriz: um teste que confirma o ✔ e um que confirma o —. Mais a suite de isolamento entre tenants descrita em `architecture.md` §5.

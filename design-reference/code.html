@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+
+<html lang="pt"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="web_dashboard" name="shell-type"/>
+<title>FaturaFlow - Emitir Fatura</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style>
+    @layer base {
+      html, body {
+        margin: 0;
+        padding: 0;
+        overscroll-behavior: none;
+      }
+      ::-webkit-scrollbar { display: none; }
+    }
+
+    /* Liquid Glassmorphism Core Styling */
+    .liquid-mesh {
+      background-color: #0b1120;
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.28) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.24) 0px, transparent 50%),
+        radial-gradient(at 50% 50%, rgba(6, 182, 212, 0.15) 0px, transparent 55%),
+        radial-gradient(at 80% 100%, rgba(59, 130, 246, 0.25) 0px, transparent 50%),
+        radial-gradient(at 10% 90%, rgba(99, 102, 241, 0.22) 0px, transparent 50%);
+    }
+
+    .liquid-glass {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 
+        0 20px 40px -15px rgba(0, 20, 60, 0.08),
+        0 1px 3px 0 rgba(0, 0, 0, 0.02),
+        inset 0 1px 1px 0 rgba(255, 255, 255, 0.95),
+        inset 0 -1px 2px 0 rgba(0, 0, 0, 0.03);
+    }
+
+    .liquid-glass-subtle {
+      background: rgba(255, 255, 255, 0.55);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .liquid-glass-accent {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.95), rgba(30, 64, 175, 0.98));
+      backdrop-filter: blur(16px);
+      box-shadow: 
+        0 12px 28px -6px rgba(37, 99, 235, 0.45),
+        inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -2px 4px 0 rgba(0, 0, 0, 0.2);
+    }
+
+    .liquid-input {
+      background: rgba(248, 250, 255, 0.65);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(226, 232, 240, 0.8);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .liquid-input:focus {
+      background: rgba(255, 255, 255, 0.95);
+      border-color: rgba(59, 130, 246, 0.6);
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+      outline: none;
+    }
+
+    .shimmer-badge {
+      background: linear-gradient(120deg, rgba(255, 255, 255, 0.8) 0%, rgba(241, 245, 249, 0.6) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+    }
+
+    /* Subtle specular reflection bar */
+    .glass-specular {
+      position: relative;
+      overflow: hidden;
+    }
+    .glass-specular::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10%;
+      right: 10%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+      pointer-events: none;
+    }
+  </style>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#f1f5f9",
+            "on-surface": "#0f172a",
+            "on-surface-variant": "#475569",
+            "outline": "#64748b",
+            "outline-variant": "#cbd5e1",
+            "secondary": "#2563eb",
+            "secondary-container": "#1d4ed8",
+            "primary": "#0f172a",
+            "error": "#dc2626",
+            "on-tertiary-container": "#059669",
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+            currency: ['Inter', 'monospace'],
+          },
+          borderRadius: {
+            '2xl': '1rem',
+            '3xl': '1.5rem',
+            '4xl': '2rem',
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="liquid-mesh min-h-screen font-sans text-slate-800 antialiased selection:bg-blue-500/20 selection:text-blue-900 relative">
+<!-- Ambient Organic Luminous Liquid Orbs Background -->
+<div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+<div class="absolute -top-32 -left-32 w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-blue-600/25 via-cyan-400/20 to-transparent blur-[110px] animate-pulse" style="animation-duration: 9s;"></div>
+<div class="absolute top-1/4 right-0 w-[550px] h-[550px] rounded-full bg-gradient-to-br from-indigo-500/20 via-purple-500/20 to-transparent blur-[120px]"></div>
+<div class="absolute -bottom-40 left-1/3 w-[700px] h-[700px] rounded-full bg-gradient-to-tr from-cyan-500/15 via-blue-600/15 to-violet-500/10 blur-[130px]"></div>
+</div>
+<!-- FROSTED GLASS SIDEBAR -->
+<aside class="fixed left-4 top-4 bottom-4 w-72 liquid-glass rounded-3xl z-50 flex flex-col justify-between p-4 border border-white/60 shadow-[0_25px_50px_-12px_rgba(15,23,42,0.15)] transition-all">
+<div class="flex flex-col gap-4">
+<!-- Brand & Version -->
+<div class="h-14 px-3 flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="relative w-9 h-9 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 p-[1.5px] shadow-md shadow-blue-500/25 flex items-center justify-center">
+<div class="w-full h-full bg-white/90 rounded-[14px] flex items-center justify-center">
+<span class="material-symbols-outlined text-blue-600 text-xl font-bold">water_drop</span>
+</div>
+</div>
+<span class="font-display font-bold text-xl text-slate-900 tracking-tight">Fatura<span class="text-blue-600">Flow</span></span>
+</div>
+<span class="px-2.5 py-1 rounded-full liquid-glass-subtle text-[11px] font-semibold text-slate-600 border border-white/80 shadow-xs">v3.2 PRO</span>
+</div>
+<!-- Company Selector Pill -->
+<div class="p-2.5 rounded-2xl liquid-glass-subtle hover:bg-white/70 transition-all duration-300 cursor-pointer border border-white/80 group">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3 overflow-hidden">
+<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shrink-0 font-display font-bold text-xs shadow-sm shadow-blue-600/30 ring-2 ring-white/60">
+              TS
+            </div>
+<div class="flex flex-col min-w-0">
+<span class="font-display text-xs font-bold text-slate-800 truncate group-hover:text-blue-600 transition-colors">TechSolutions Lda</span>
+<span class="font-sans text-[11px] text-slate-500 truncate font-medium">NIF 509 123 456</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-slate-400 group-hover:text-slate-600 text-lg transition-transform group-hover:translate-y-0.5">unfold_more</span>
+</div>
+</div>
+<!-- Navigation -->
+<nav class="flex flex-col gap-1 mt-1">
+<div class="px-3 pt-2 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-widest">Operações</div>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-all font-medium text-sm group" href="#">
+<span class="material-symbols-outlined text-xl text-slate-400 group-hover:text-blue-600 transition-colors">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/95 to-indigo-600/90 text-white font-semibold text-sm shadow-lg shadow-blue-600/25 border border-white/30" href="#">
+<span class="material-symbols-outlined text-xl">post_add</span>
+<span>Emitir Fatura</span>
+<span class="ml-auto w-2 h-2 rounded-full bg-cyan-300 animate-ping"></span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-all font-medium text-sm group" href="#">
+<span class="material-symbols-outlined text-xl text-slate-400 group-hover:text-blue-600 transition-colors">receipt_long</span>
+<span>Faturas &amp; Recibos</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-all font-medium text-sm group" href="#">
+<span class="material-symbols-outlined text-xl text-slate-400 group-hover:text-blue-600 transition-colors">groups</span>
+<span>Clientes</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-all font-medium text-sm group" href="#">
+<span class="material-symbols-outlined text-xl text-slate-400 group-hover:text-blue-600 transition-colors">inventory_2</span>
+<span>Produtos &amp; Serviços</span>
+</a>
+<div class="px-3 pt-4 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-widest">Conformidade</div>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-all font-medium text-sm group" href="#">
+<span class="material-symbols-outlined text-xl text-slate-400 group-hover:text-blue-600 transition-colors">analytics</span>
+<span>Relatórios &amp; SAF-T</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Sidebar Section -->
+<div class="flex flex-col gap-2.5 pt-2">
+<div class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white/50 transition-all text-xs font-medium" href="#">
+<span class="material-symbols-outlined text-lg">help_outline</span>
+<span>Ajuda &amp; Suporte</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white/50 transition-all text-xs font-medium" href="#">
+<span class="material-symbols-outlined text-lg">settings</span>
+<span>Configurações</span>
+</a>
+</div>
+<!-- Fiscal Cert Pill -->
+<div class="p-3 rounded-2xl liquid-glass-subtle flex items-center gap-2.5 border border-white/70">
+<div class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20 shrink-0"></div>
+<div class="flex flex-col min-w-0">
+<span class="text-xs font-bold text-slate-800 truncate leading-none">Software Certificado</span>
+<span class="text-[10px] text-slate-500 font-medium truncate mt-1">Certificado AT n.º 2841/AT</span>
+</div>
+</div>
+</div>
+</aside>
+<!-- MAIN VIEWPORT CONTENT (Padded to clear glass sidebar) -->
+<div class="pl-80 pr-6 py-4 relative z-10">
+<!-- FLOATING LIQUID GLASS TOPBAR -->
+<header class="h-16 liquid-glass rounded-3xl mb-5 px-6 flex items-center justify-between border border-white/70 shadow-lg shadow-blue-900/5">
+<!-- Search with glowing glass refractions -->
+<div class="flex-1 max-w-md">
+<div class="relative flex items-center w-full">
+<span class="material-symbols-outlined absolute left-3.5 text-slate-400 text-lg pointer-events-none">search</span>
+<input class="w-full pl-10 pr-4 py-2 liquid-input text-slate-800 placeholder:text-slate-400 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-blue-500/25" placeholder="Pesquisar faturas, clientes, NIF..." type="text"/>
+</div>
+</div>
+<!-- Actions & Profile Pill -->
+<div class="flex items-center gap-3">
+<div class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-subtle text-xs font-semibold text-slate-700 border border-white/80">
+<span class="material-symbols-outlined text-sm text-blue-600">payments</span>
+<span class="font-currency">EUR €</span>
+</div>
+<button class="liquid-glass-accent text-white px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-all hover:brightness-110 active:scale-95 shadow-md shadow-blue-600/30" type="button">
+<span class="material-symbols-outlined text-base">add</span>
+<span>Nova Fatura</span>
+</button>
+<button aria-label="Notificações" class="relative p-2 rounded-2xl liquid-glass-subtle text-slate-600 hover:text-slate-900 transition-colors border border-white/80" type="button">
+<span class="material-symbols-outlined text-lg">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white"></span>
+</button>
+<!-- User profile glass chip -->
+<div class="flex items-center gap-2.5 pl-2 border-l border-white/40">
+<img alt="Profile" class="w-9 h-9 rounded-2xl object-cover ring-2 ring-white shadow-sm" src="https://lh3.googleusercontent.com/aida-public/AB6AXuARnN2aSGx8CBdEBvMHGLuMn0v-9LCOa8MOul9RubfOo8Pi9_lcO4Fefto2tYj0MH9JiPSWtmbCXS2Iwfa6DwnsfpbMleS7gAUxZe8KklIfpJkdnu-no-LYimRmn4Rbnr3Sx-eNQ9xqilV7SkVGmQDflh1guduzd4l3UsY-QoY1t9TDP7cBgBqV03BOt5bSXUNy676awu_ZLaGfaAjMOPQax6_A9V9lbHu-PEMjGzBxBjTExvjrF_Lhmw"/>
+<div class="hidden lg:flex flex-col text-left">
+<span class="font-display text-xs font-bold text-slate-800 leading-tight">Mariana Costa</span>
+<span class="text-[11px] text-slate-500 font-medium leading-tight">Diretora Financeira</span>
+</div>
+</div>
+</div>
+</header>
+<!-- WORKSPACE CANVAS -->
+<main class="flex flex-col gap-5">
+<!-- TOP WORKFLOW BAR / DOCUMENT SCOPE SELECTOR -->
+<div class="liquid-glass rounded-3xl p-5 border border-white/80 shadow-xl shadow-slate-900/5 glass-specular flex flex-col gap-4">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-blue-500/20"></span>
+<span class="text-xs uppercase font-extrabold tracking-wider text-slate-800">Fluxo de Faturação Certificada</span>
+<span class="text-xs text-slate-500 font-medium">• Portaria n.º 195/2020</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="flex items-center gap-1.5 text-emerald-700 liquid-glass-subtle px-3 py-1 rounded-full text-xs font-semibold border border-emerald-500/30">
+<span class="material-symbols-outlined text-sm text-emerald-600">verified_user</span>
+              Comunicação em Tempo Real Ativa
+            </span>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-4 pt-1 border-t border-slate-200/50">
+<!-- Document Type Liquid Pills -->
+<div class="flex flex-wrap items-center gap-1.5 p-1 liquid-glass-subtle rounded-2xl border border-white/80">
+<button class="px-4 py-2 rounded-xl bg-slate-900 text-white font-display text-xs font-bold shadow-md shadow-slate-900/20 flex items-center gap-1.5 transition-all" type="button">
+<span class="material-symbols-outlined text-sm">description</span>
+<span>Fatura (FT)</span>
+</button>
+<button class="px-4 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/60 font-display text-xs font-semibold transition-all" type="button">
+              Fatura-Recibo (FR)
+            </button>
+<button class="px-4 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/60 font-display text-xs font-semibold transition-all" type="button">
+              Fatura Simplificada (FS)
+            </button>
+<button class="px-4 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/60 font-display text-xs font-semibold transition-all" type="button">
+              Nota de Crédito (NC)
+            </button>
+<button class="px-4 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/60 font-display text-xs font-semibold hidden md:inline-block transition-all" type="button">
+              Orçamento / Proforma
+            </button>
+</div>
+<!-- Series & Predicted Number Badge -->
+<div class="flex flex-wrap items-center gap-3">
+<div class="flex items-center gap-2.5 liquid-glass-subtle px-3.5 py-1.5 rounded-2xl border border-white/80 cursor-pointer hover:bg-white/70 transition-all">
+<span class="material-symbols-outlined text-base text-blue-600">token</span>
+<div class="flex flex-col">
+<span class="text-[10px] text-slate-400 font-semibold leading-tight uppercase tracking-wider">Série Fiscal</span>
+<span class="text-xs font-bold text-slate-800 leading-tight">Série 2024A (Certificada)</span>
+</div>
+<span class="material-symbols-outlined text-xs text-slate-400 ml-1">expand_more</span>
+</div>
+<div class="flex items-center gap-2.5 bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-transparent px-3.5 py-1.5 rounded-2xl border border-blue-500/30">
+<span class="material-symbols-outlined text-base text-blue-700">numbers</span>
+<div class="flex flex-col">
+<span class="text-[10px] text-blue-900 font-bold leading-tight uppercase tracking-wider">Número Previsto</span>
+<span class="font-currency text-xs font-extrabold text-blue-950 leading-tight">FT 2024/1043</span>
+</div>
+<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold ml-1">Auto</span>
+</div>
+</div>
+</div>
+</div>
+<!-- MAIN WORKSPACE DUAL-COLUMN GRID -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+<!-- LEFT COLUMN: Forms & Data Inputs (7 Cols) -->
+<div class="xl:col-span-7 flex flex-col gap-5">
+<!-- 1. DADOS DO ADQUIRENTE / CLIENTE -->
+<div class="liquid-glass rounded-3xl p-6 border border-white/80 shadow-lg shadow-slate-900/5 glass-specular flex flex-col gap-4">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-500/30 flex items-center justify-center text-blue-600 shadow-sm">
+<span class="material-symbols-outlined text-xl">person</span>
+</div>
+<div>
+<h2 class="font-display text-base font-bold text-slate-900">Dados do Adquirente / Cliente</h2>
+<p class="text-xs text-slate-500">Entidade destinatária para efeitos fiscais e comunicação SAF-T</p>
+</div>
+</div>
+<button class="px-3.5 py-2 liquid-glass-subtle hover:bg-white/80 text-slate-700 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-all border border-white/80 active:scale-95" type="button">
+<span class="material-symbols-outlined text-base text-blue-600">person_add</span>
+<span>Novo Cliente</span>
+</button>
+</div>
+<!-- Quick Search Bar -->
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg pointer-events-none">manage_search</span>
+<input class="w-full pl-10 pr-10 py-2.5 liquid-input text-slate-900 rounded-2xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/30" placeholder="Pesquisar cliente existente por denominação ou NIF..." type="text" value="Vanguard Systems Portugal, S.A."/>
+<span class="material-symbols-outlined absolute right-3.5 top-1/2 -translate-y-1/2 text-emerald-600 text-base">check_circle</span>
+</div>
+<!-- Active Selected Client Glass Card -->
+<div class="liquid-glass-subtle p-4 rounded-2xl flex flex-col sm:flex-row sm:items-start justify-between gap-4 border border-white/80 bg-white/40">
+<div class="flex items-start gap-3.5">
+<div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0 shadow-md shadow-blue-500/30 border border-white/40">
+                  VS
+                </div>
+<div class="flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-display text-sm font-bold text-slate-900">Vanguard Systems Portugal, S.A.</span>
+<span class="px-2 py-0.5 rounded-lg liquid-glass text-slate-700 font-currency text-[11px] font-bold border border-white/90">NIF 509 332 114</span>
+<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-800 text-[11px] font-bold flex items-center gap-1 border border-emerald-500/30">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      VIES Válido
+                    </span>
+</div>
+<div class="flex items-center gap-1.5 text-slate-600 text-xs mt-1">
+<span class="material-symbols-outlined text-sm text-slate-400">location_on</span>
+<span class="truncate">Avenida da Liberdade, 245, 4º Esq, 1250-143 Lisboa, Portugal</span>
+</div>
+<div class="flex items-center gap-4 text-slate-500 text-xs">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-sm text-slate-400">mail</span>
+<span>contabilidade@vanguard.pt</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-sm text-slate-400">call</span>
+<span>+351 213 884 900</span>
+</span>
+</div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end gap-2 shrink-0 self-end sm:self-start">
+<button class="text-blue-600 hover:text-blue-800 text-xs font-bold flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-sm">edit</span>
+<span>Alterar dados</span>
+</button>
+<button class="text-slate-400 hover:text-rose-600 text-xs font-medium flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-sm">close</span>
+<span>Remover</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 2. DATAS E CONDIÇÕES COMERCIAIS -->
+<div class="liquid-glass rounded-3xl p-6 border border-white/80 shadow-lg shadow-slate-900/5 glass-specular flex flex-col gap-4">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-600 shadow-sm">
+<span class="material-symbols-outlined text-xl">calendar_month</span>
+</div>
+<div>
+<h2 class="font-display text-base font-bold text-slate-900">Datas e Condições Comerciais</h2>
+<p class="text-xs text-slate-500">Prazos de liquidação, referência de pagamento e moeda de liquidação</p>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+<!-- Data Emissao -->
+<div class="flex flex-col gap-1.5">
+<label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Data de Emissão</label>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-base">event</span>
+<input class="w-full pl-9 pr-2.5 py-2 liquid-input text-slate-800 rounded-2xl text-xs font-semibold" type="date" value="2024-10-29"/>
+</div>
+</div>
+<!-- Vencimento -->
+<div class="flex flex-col gap-1.5">
+<label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Vencimento</label>
+<div class="relative">
+<select class="w-full px-3 py-2 liquid-input text-slate-800 rounded-2xl text-xs font-semibold appearance-none">
+<option selected="">30 Dias (28/11/2024)</option>
+<option>Pronto Pagamento</option>
+<option>15 Dias (13/11/2024)</option>
+<option>60 Dias (28/12/2024)</option>
+<option>Personalizado...</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-base">arrow_drop_down</span>
+</div>
+</div>
+<!-- Meio de Pagamento -->
+<div class="flex flex-col gap-1.5">
+<label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Meio de Pagamento</label>
+<div class="relative">
+<select class="w-full px-3 py-2 liquid-input text-slate-800 rounded-2xl text-xs font-semibold appearance-none">
+<option selected="">Transferência Bancária</option>
+<option>Multibanco / Ref. MB</option>
+<option>MB Way Direto</option>
+<option>Débito Direto SEPA</option>
+<option>Numerário / Caixa</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-base">arrow_drop_down</span>
+</div>
+</div>
+<!-- Moeda Base -->
+<div class="flex flex-col gap-1.5">
+<label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Moeda Base</label>
+<div class="flex items-center gap-1.5 px-3 py-2 liquid-input rounded-2xl text-slate-900 text-xs font-bold">
+<span>EUR</span>
+<span class="text-slate-400 font-normal">€ (Euro)</span>
+<span class="material-symbols-outlined text-xs ml-auto text-emerald-600">lock</span>
+</div>
+</div>
+</div>
+<!-- IBAN Strip Glass Box -->
+<div class="p-3 rounded-2xl liquid-glass-subtle flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 border border-white/70">
+<div class="flex items-center gap-2.5">
+<div class="w-7 h-7 rounded-xl bg-blue-500/15 flex items-center justify-center text-blue-600">
+<span class="material-symbols-outlined text-base">account_balance</span>
+</div>
+<span>Conta de Crédito: <strong class="text-slate-900 font-currency font-bold">Millennium BCP • PT50 0033 0000 4521 8901 2349 1</strong></span>
+</div>
+<span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-white/60 px-2 py-0.5 rounded-lg border border-white">SWIFT: BCPTPLPT</span>
+</div>
+</div>
+<!-- 3. LINHAS DE FATURAÇÃO -->
+<div class="liquid-glass rounded-3xl p-6 border border-white/80 shadow-lg shadow-slate-900/5 glass-specular flex flex-col gap-4">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-700 shadow-sm">
+<span class="material-symbols-outlined text-xl">format_list_bulleted</span>
+</div>
+<div>
+<h2 class="font-display text-base font-bold text-slate-900">Linhas de Faturação</h2>
+<p class="text-xs text-slate-500">Discriminação de bens e prestações com taxas fiscais parametrizadas</p>
+</div>
+</div>
+<button class="px-3.5 py-1.5 liquid-glass-subtle hover:bg-white/80 text-slate-700 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-all border border-white/80" type="button">
+<span class="material-symbols-outlined text-base text-blue-600">auto_stories</span>
+<span>Importar do Catálogo</span>
+</button>
+</div>
+<!-- Glass Table Container -->
+<div class="overflow-x-auto rounded-2xl border border-white/80 bg-white/35">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="liquid-glass-subtle text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-white/60">
+<th class="py-2.5 px-3">Artigo / Descrição</th>
+<th class="py-2.5 px-2 text-right w-16">Qtd</th>
+<th class="py-2.5 px-2 text-right w-24">P. Unit (€)</th>
+<th class="py-2.5 px-2 text-right w-20">Desc %</th>
+<th class="py-2.5 px-2 w-36">Taxa IVA</th>
+<th class="py-2.5 px-3 text-right w-28">Total Líq.</th>
+<th class="py-2.5 px-2 text-center w-8"></th>
+</tr>
+</thead>
+<tbody class="divide-y divide-white/60 text-xs">
+<!-- Row 1 -->
+<tr class="hover:bg-white/50 transition-colors group">
+<td class="py-3 px-3">
+<div class="flex flex-col">
+<input class="w-full bg-transparent font-display font-bold text-slate-900 focus:outline-none focus:text-blue-700" type="text" value="Consultoria de Arquitetura Cloud &amp; DevOps"/>
+<span class="text-[11px] text-slate-400">SKU: SRV-CLOUD-01 • Regime de Horas Especializadas</span>
+</div>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="40"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="85,00"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="0%"/>
+</td>
+<td class="py-3 px-2">
+<select class="w-full liquid-input rounded-xl px-2 py-1 text-slate-800 text-[11px] font-medium">
+<option selected="">IVA 23% (Continente)</option>
+<option>IVA 13% (Intermédia)</option>
+<option>IVA 6% (Reduzida)</option>
+<option>Isento (Art. 9º CIVA)</option>
+</select>
+</td>
+<td class="py-3 px-3 text-right font-currency font-bold text-slate-900">
+                      €3.400,00
+                    </td>
+<td class="py-3 px-2 text-center">
+<button class="text-slate-300 hover:text-rose-600 transition-colors" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-white/50 transition-colors group">
+<td class="py-3 px-3">
+<div class="flex flex-col">
+<input class="w-full bg-transparent font-display font-bold text-slate-900 focus:outline-none focus:text-blue-700" type="text" value="Licenciamento Anual de Software Enterprise"/>
+<span class="text-[11px] text-slate-400">SKU: LIC-ENT-2024 • Subscrição 12 Meses Multi-Tenant</span>
+</div>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="1"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="1.200,00"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-bold text-rose-600" type="text" value="5%"/>
+</td>
+<td class="py-3 px-2">
+<select class="w-full liquid-input rounded-xl px-2 py-1 text-slate-800 text-[11px] font-medium">
+<option selected="">IVA 23% (Continente)</option>
+<option>IVA 13% (Intermédia)</option>
+<option>IVA 6% (Reduzida)</option>
+<option>Isento (Art. 9º CIVA)</option>
+</select>
+</td>
+<td class="py-3 px-3 text-right font-currency font-bold text-slate-900">
+                      €1.140,00
+                    </td>
+<td class="py-3 px-2 text-center">
+<button class="text-slate-300 hover:text-rose-600 transition-colors" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-white/50 transition-colors group">
+<td class="py-3 px-3">
+<div class="flex flex-col">
+<input class="w-full bg-transparent font-display font-bold text-slate-900 focus:outline-none focus:text-blue-700" type="text" value="Formação Técnica de Equipas (Isenção art. 9º CIVA)"/>
+<span class="text-[11px] text-emerald-700 font-medium">Motivo: Isenção IVA n.º 10 do Art. 9º do CIVA (Entidade Certificada DGERT)</span>
+</div>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="16"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="60,00"/>
+</td>
+<td class="py-3 px-2 text-right">
+<input class="w-full text-right liquid-input rounded-xl px-2 py-1 font-currency font-semibold text-slate-800" type="text" value="0%"/>
+</td>
+<td class="py-3 px-2">
+<select class="w-full liquid-input rounded-xl px-2 py-1 text-slate-800 text-[11px] font-medium">
+<option>IVA 23% (Continente)</option>
+<option>IVA 13% (Intermédia)</option>
+<option>IVA 6% (Reduzida)</option>
+<option selected="">Isento (Art. 9º CIVA)</option>
+</select>
+</td>
+<td class="py-3 px-3 text-right font-currency font-bold text-slate-900">
+                      €960,00
+                    </td>
+<td class="py-3 px-2 text-center">
+<button class="text-slate-300 hover:text-rose-600 transition-colors" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Actions Strip -->
+<div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+<button class="px-4 py-2 rounded-2xl liquid-glass-subtle hover:bg-white/80 text-slate-800 text-xs font-bold flex items-center gap-2 transition-all border border-white/80 shadow-xs" type="button">
+<span class="material-symbols-outlined text-base text-blue-600">add_circle</span>
+<span>Adicionar Linha de Artigo</span>
+</button>
+<div class="flex items-center gap-3">
+<button class="text-blue-600 hover:text-blue-800 text-xs font-bold flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-sm">percent</span>
+<span>Adicionar Desconto Global</span>
+</button>
+<span class="text-slate-300">|</span>
+<button class="text-blue-600 hover:text-blue-800 text-xs font-bold flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-sm">local_shipping</span>
+<span>Portes / Encargos</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 4. OBSERVAÇÕES & DADOS ADICIONAIS -->
+<div class="liquid-glass rounded-3xl p-6 border border-white/80 shadow-lg shadow-slate-900/5 glass-specular flex flex-col gap-4">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500/20 to-blue-500/20 border border-violet-500/30 flex items-center justify-center text-violet-600 shadow-sm">
+<span class="material-symbols-outlined text-xl">notes</span>
+</div>
+<div>
+<h2 class="font-display text-base font-bold text-slate-900">Notas &amp; Conformidade Fiscal</h2>
+<p class="text-xs text-slate-500">Menções obrigatórias visíveis no documento impresso e no ficheiro SAF-T PT</p>
+</div>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Notas na Fatura (visível ao cliente)</label>
+<textarea class="w-full p-3 liquid-input text-slate-800 rounded-2xl text-xs font-medium leading-relaxed" rows="3">Pagamento por transferência bancária para o IBAN PT50 0033 0000 4521 8901 2349 1 indicando no descritivo o documento FT 2024/1043. Bens e serviços sujeitos a conformidade com as regras fiscais portuguesas em vigor.</textarea>
+</div>
+<!-- Retenção na fonte Toggle -->
+<div class="p-3.5 rounded-2xl liquid-glass-subtle flex items-center justify-between gap-4 border border-white/70 bg-white/40">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-xl bg-slate-200/50 flex items-center justify-center text-slate-600">
+<span class="material-symbols-outlined text-lg">account_balance_wallet</span>
+</div>
+<div class="flex flex-col">
+<span class="text-xs font-bold text-slate-900">Aplicar Retenção na Fonte (IRS / IRC)</span>
+<span class="text-[11px] text-slate-500">Deduz o valor de retenção correspondente sobre a base de incidência profissional</span>
+</div>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input class="sr-only peer" type="checkbox" value=""/>
+<div class="w-11 h-6 bg-slate-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all after:shadow-sm peer-checked:bg-gradient-to-r peer-checked:from-blue-600 peer-checked:to-cyan-500"></div>
+</label>
+</div>
+</div>
+</div>
+<!-- RIGHT COLUMN: Resumo de Valores & Live Preview (5 Cols, Sticky) -->
+<div class="xl:col-span-5 flex flex-col gap-5 sticky top-5">
+<!-- CALCULATION SUMMARY CARD -->
+<div class="liquid-glass rounded-3xl p-6 border border-white/90 shadow-2xl shadow-blue-950/10 glass-specular flex flex-col gap-4">
+<div class="flex items-center justify-between pb-1 border-b border-white/60">
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded-xl bg-blue-500/15 flex items-center justify-center text-blue-600">
+<span class="material-symbols-outlined text-base">calculate</span>
+</div>
+<h3 class="font-display text-sm font-bold text-slate-900">Resumo de Valores</h3>
+</div>
+<span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 liquid-glass-subtle px-2.5 py-0.5 rounded-full border border-white">Moeda: EUR (€)</span>
+</div>
+<!-- Breakdown rows -->
+<div class="flex flex-col gap-2 text-xs">
+<div class="flex items-center justify-between text-slate-600">
+<span class="font-medium">Subtotal Ilíquido</span>
+<span class="font-currency font-semibold text-slate-900">€5.500,00</span>
+</div>
+<div class="flex items-center justify-between text-slate-600">
+<span class="flex items-center gap-1.5 font-medium">
+<span>Descontos Comerciais</span>
+<span class="px-1.5 py-0.2 rounded-md bg-rose-500/10 text-rose-600 text-[10px] font-bold">-€60,00</span>
+</span>
+<span class="font-currency font-bold text-rose-600">-€60,00</span>
+</div>
+<!-- VAT Breakdown Box -->
+<div class="p-3 liquid-glass-subtle rounded-2xl flex flex-col gap-1.5 my-1 border border-white/70 bg-white/45">
+<div class="flex items-center justify-between text-[11px] text-slate-600">
+<span>Incidência IVA 23% (€4.540,00)</span>
+<span class="font-currency font-bold text-slate-900">€1.044,20</span>
+</div>
+<div class="flex items-center justify-between text-[11px] text-slate-600">
+<span>Incidência Isenta Art. 9º CIVA (€960,00)</span>
+<span class="font-currency font-bold text-emerald-700">€0,00</span>
+</div>
+</div>
+<div class="flex items-center justify-between text-slate-600">
+<span class="font-medium">Total de IVA / Impostos</span>
+<span class="font-currency font-bold text-slate-900">€1.044,20</span>
+</div>
+<div class="flex items-center justify-between text-slate-600">
+<span class="font-medium">Retenção na Fonte (0%)</span>
+<span class="font-currency font-medium text-slate-400">€0,00</span>
+</div>
+</div>
+<!-- GRAND TOTAL HERO DISPLAY -->
+<div class="p-4 rounded-2xl bg-gradient-to-br from-blue-600/10 via-cyan-500/10 to-transparent border border-blue-500/25 flex flex-col gap-1 relative overflow-hidden">
+<div class="absolute -right-4 -bottom-4 w-24 h-24 rounded-full bg-blue-500/10 blur-xl pointer-events-none"></div>
+<div class="flex items-baseline justify-between relative z-10">
+<span class="font-display text-xs font-extrabold uppercase tracking-wider text-blue-900">Total a Pagar</span>
+<span class="font-display text-3xl font-extrabold tracking-tight text-blue-900 drop-shadow-xs">€6.544,20</span>
+</div>
+<div class="text-[11px] text-slate-500 italic relative z-10">
+                Seis mil, quinhentos e quarenta e quatro euros e vinte cêntimos
+              </div>
+</div>
+<!-- ACTION BUTTONS -->
+<div class="flex flex-col gap-2.5 pt-1">
+<button class="w-full py-3 px-4 liquid-glass-accent text-white rounded-2xl font-display text-xs font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99] shadow-xl shadow-blue-600/35" type="button">
+<span class="material-symbols-outlined text-lg">send</span>
+<span>Emitir e Comunicar à AT</span>
+</button>
+<div class="grid grid-cols-2 gap-2.5">
+<button class="py-2.5 px-3 liquid-glass-subtle hover:bg-white/80 text-slate-800 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border border-white/80" type="button">
+<span class="material-symbols-outlined text-base text-blue-600">visibility</span>
+<span>Pré-visualizar PDF</span>
+</button>
+<button class="py-2.5 px-3 liquid-glass-subtle hover:bg-white/80 text-slate-800 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border border-white/80" type="button">
+<span class="material-symbols-outlined text-base text-slate-500">save</span>
+<span>Guardar Rascunho</span>
+</button>
+</div>
+</div>
+</div>
+<!-- REAL-TIME MINI INVOICE PREVIEW CARD -->
+<div class="liquid-glass rounded-3xl p-5 border border-white/80 shadow-lg shadow-slate-900/5 glass-specular flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2 text-slate-700">
+<span class="material-symbols-outlined text-base text-blue-600">picture_as_pdf</span>
+<span class="text-xs font-extrabold uppercase tracking-wider">Simulação do Documento Certificado</span>
+</div>
+<span class="px-2 py-0.5 rounded-full liquid-glass-subtle text-slate-600 text-[10px] font-bold border border-white/80">A4 • 1 Página</span>
+</div>
+<!-- Simulated Paper Rendering (Frosted Glass Canvas) -->
+<div class="bg-white/90 p-4 rounded-2xl shadow-inner border border-white flex flex-col gap-3 text-slate-900 backdrop-blur-md">
+<!-- Simulated Header -->
+<div class="flex justify-between items-start border-b border-slate-100 pb-2.5">
+<div>
+<span class="font-display font-bold text-sm text-slate-900 block leading-tight">TechSolutions Lda</span>
+<span class="text-[11px] text-slate-400 block mt-0.5">NIF 509 123 456 • Lisboa, Portugal</span>
+</div>
+<div class="text-right">
+<span class="font-display font-extrabold text-sm text-blue-600 block leading-tight">FATURA</span>
+<span class="font-currency font-extrabold text-xs block text-slate-800">FT 2024/1043</span>
+<span class="text-[10px] text-slate-400 block uppercase font-medium">Original</span>
+</div>
+</div>
+<!-- Simulated Client & Dates Grid -->
+<div class="grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-50 text-[11px] border border-slate-100">
+<div>
+<span class="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Exmo.(s) Sr.(s):</span>
+<span class="font-bold text-slate-800 block truncate">Vanguard Systems Portugal, S.A.</span>
+<span class="text-slate-500 font-currency block">NIF: 509 332 114</span>
+</div>
+<div class="text-right">
+<span class="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Emissão / Vencimento:</span>
+<span class="font-bold text-slate-800 block">29-10-2024 / 28-11-2024</span>
+<span class="text-slate-500 block">Transferência Bancária</span>
+</div>
+</div>
+<!-- Lines Summary Mock -->
+<div class="flex flex-col gap-1 text-[11px]">
+<div class="flex justify-between text-slate-400 text-[10px] font-bold uppercase tracking-wider pb-1 border-b border-slate-100">
+<span>Descrição</span>
+<span>Total</span>
+</div>
+<div class="flex justify-between py-0.5 text-slate-700">
+<span class="truncate pr-2">Consultoria de Arquitetura Cloud (40h)</span>
+<span class="font-currency font-semibold text-slate-900 shrink-0">€3.400,00</span>
+</div>
+<div class="flex justify-between py-0.5 text-slate-700">
+<span class="truncate pr-2">Licenciamento Enterprise (1 un - 5%)</span>
+<span class="font-currency font-semibold text-slate-900 shrink-0">€1.140,00</span>
+</div>
+<div class="flex justify-between py-0.5 text-slate-700">
+<span class="truncate pr-2">Formação Técnica Equipas (16h - Isento)</span>
+<span class="font-currency font-semibold text-slate-900 shrink-0">€960,00</span>
+</div>
+</div>
+<!-- AT Fiscal QR Code & ATCUD Footer -->
+<div class="pt-2 flex items-center justify-between gap-3 bg-slate-50/80 p-2 rounded-xl border border-slate-100">
+<div class="w-12 h-12 bg-white p-1 rounded-lg border border-slate-200 shrink-0 flex items-center justify-center shadow-xs">
+<svg class="w-full h-full text-slate-900" fill="currentColor" viewbox="0 0 100 100">
+<path d="M0,0 h30 v30 h-30 z M10,10 h10 v10 h-10 z M70,0 h30 v30 h-30 z M80,10 h10 v10 h-10 z M0,70 h30 v30 h-30 z M10,80 h10 v10 h-10 z M40,10 h20 v10 h-20 z M40,30 h10 v20 h-10 z M60,40 h20 v10 h-20 z M30,60 h20 v10 h-20 z M60,70 h10 v20 h-10 z M80,80 h20 v20 h-20 z M50,80 h10 v20 h-10 z"></path>
+</svg>
+</div>
+<div class="flex flex-col min-w-0 text-[10px]">
+<div class="font-currency font-extrabold text-slate-900 truncate">
+                    ATCUD: J94K-2024/1043
+                  </div>
+<div class="text-slate-500 truncate">
+                    Software Certificado n.º 2841/AT
+                  </div>
+<div class="text-slate-400 font-mono text-[9px] truncate">
+                    Hash: d8Fe-1043/09.2841-K
+                  </div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-[9px] font-bold text-slate-400 block uppercase">Total Liq.</span>
+<span class="font-currency font-bold text-xs text-blue-900">€6.544,20</span>
+</div>
+</div>
+</div>
+<!-- SAF-T Status Feedback Pill -->
+<div class="flex items-center gap-1.5 text-slate-500 text-[11px] px-1 font-medium">
+<span class="material-symbols-outlined text-sm text-emerald-600">verified</span>
+<span>Estrutura compatível com SAF-T (PT) v1.04_01</span>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</body></html>

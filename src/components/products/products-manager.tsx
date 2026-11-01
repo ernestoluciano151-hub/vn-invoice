@@ -46,7 +46,7 @@ const ITEM_FAQ: FaqItem[] = [
   {
     question: "O que é o PVP?",
     answer:
-      "É o preço de uma unidade já com IVA. Calcula-se sozinho a partir do preço e da taxa. Na factura, os valores voltam a ser calculados com as quantidades e os descontos.",
+      "É o preço de uma unidade já com IVA. Calcula-se automaticamente a partir do preço e da taxa. Na factura, os valores voltam a ser calculados com as quantidades e os descontos.",
   },
   {
     question: "Tenho de criar o item antes do cliente?",

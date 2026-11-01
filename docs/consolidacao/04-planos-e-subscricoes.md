@@ -61,6 +61,8 @@ Separadores **1 mês · 3 meses · 6 meses · 12 meses**, sem recarregar a pági
 | 6 meses | ESSENCIAL, PRO, MAX e ENTERPRISE, com a poupança de 5% indicada |
 | 12 meses | ESSENCIAL, PRO, MAX e ENTERPRISE, com a poupança de 10% indicada |
 
+**Já visível na app (01/11/2026):** `/app/subscription` mostra estes separadores e preços, só para consulta; os botões ficam desligados até aos pagamentos EasyPay (Fase 5). Os dados vêm de `src/modules/plans/config/draft-catalog.ts`, um rascunho validado por `validateCatalog` (`tests/plans/catalog.test.ts`). Na Fase 4 passa para `plan_versions` na base de dados, editável só no backoffice, e o ficheiro desaparece.
+
 Notas que continuam em aberto:
 1. **START contra ESSENCIAL.** Num ano, 12 meses de START custam 78 000 Kz, mais do que o ESSENCIAL anual (72 000 Kz). Fica coerente com o START como porta de entrada para quem não quer compromisso; convém mostrar ao cliente do START a poupança de passar ao ESSENCIAL.
 2. **IVA (D-04).** Os preços incluem IVA? Depende do regime da Versão de Negócios e do enquadramento da subscrição (F-17, F-18). Até lá, os preços mostram-se **sem afirmar «IVA incluído»**.
@@ -128,7 +130,7 @@ Todas as transições acontecem no servidor e ficam auditadas.
 
 ## 7. Pagamento
 
-**Decisão D-06 (01/11/2026): não há pagamentos manuais.** Todas as subscrições se pagam pela EasyPay (Banco BCS, plataforma AppyPay), com **confirmação automática** pelo widget (iframe), pela API e pelos webhooks. O cliente paga a referência no Multicaixa Express, num ATM ou no internet banking, ou aprova no Express (GPO) se esse método for activado. Desenho técnico e configurações no doc. 05 §9.
+**Decisão D-06 (01/11/2026): não há pagamentos manuais.** Todas as subscrições se pagam pela EasyPay (Banco BCS, plataforma AppyPay), com **confirmação automática** pelo widget (iframe), pela API e pelos webhooks. O cliente paga a referência no **Multicaixa Express ou num ATM**, ou aprova no Express (GPO) se esse método for activado. **Nos textos para o cliente não se nomeia o fornecedor:** diz-se «pagamento por referência no Multicaixa Express ou ATM». Desenho técnico e configurações no doc. 05 §9.
 
 - **Valor:** sempre calculado no servidor a partir do catálogo e do contrato. O cliente nunca indica o valor.
 - **Activação só pela confirmação da EasyPay:**

@@ -1,0 +1,20 @@
+# Página provisória de vninvoice.co.ao (Caddy + HTTPS automático).
+# Substituída pelo compose de produção da aplicação na Fase 8.
+# Só o Caddy publica portas (80/443) — ver docs/infra/servidor-contabo.md (Docker + UFW).
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

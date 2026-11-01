@@ -1,0 +1,18 @@
+# Certificados Let's Encrypt/ZeroSSL emitidos automaticamente quando o DNS público
+# de vninvoice.co.ao apontar para este servidor.
+vninvoice.co.ao {
+	root * /srv
+	file_server
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+www.vninvoice.co.ao {
+	redir https://vninvoice.co.ao{uri} permanent
+}

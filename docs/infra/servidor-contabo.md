@@ -1,0 +1,59 @@
+# Servidor de produção — Contabo VPS
+
+> Configurado em 01/11/2026. Estado real verificado nessa data. **Ainda não executa a aplicação** (a Fase 3 — base de dados — e o deploy com Docker Compose vêm depois). Serve uma **página provisória** (Caddy) — ver abaixo.
+
+## Inventário
+
+| Item | Valor |
+|---|---|
+| Fornecedor / produto | Contabo · Cloud VPS 6 (2026) · região EU |
+| Instância | `vmi3707146` |
+| IPv4 / IPv6 | `173.249.41.218` · `2a02:c207:2370:7146::1/64` |
+| Recursos | 6 vCPU · 12 GB RAM · 200 GB disco |
+| Sistema | Ubuntu 24.04.5 LTS · fuso horário **UTC** (a aplicação converte para Africa/Luanda) |
+| Backup Contabo | Auto Backup **activo** (painel); snapshots: nenhum |
+| Consola de emergência | VNC no painel Contabo (usar se o SSH falhar) |
+| Domínio | `vninvoice.co.ao` — registado na Interweb a 01/11/2026 (válido até 01/11/2027, renovação anual) |
+| DNS | Nameservers `dns1`–`dns4.interweb.ao`; `A @ → 173.249.41.218` (TTL 1 h); `www` CNAME → `@`; TXT `_rlxparked` da Interweb mantido |
+
+## Acesso
+
+- Só por **chave SSH**: `ssh -i ~/.ssh/vn_invoice_contabo deploy@173.249.41.218`
+- `root` **não** entra por SSH; login por palavra-passe **desactivado** (`/etc/ssh/sshd_config.d/00-vn-invoice-hardening.conf`, lido antes do ficheiro do cloud-init).
+- Utilizador `deploy`: grupos `sudo` (sem palavra-passe — a conta não tem palavra-passe) e `docker`.
+- A chave privada está apenas no Mac do responsável (`~/.ssh/vn_invoice_contabo`). **Nunca** a colocar no repositório. Para dar acesso a outra pessoa: nova chave dela, acrescentada a `/home/deploy/.ssh/authorized_keys`.
+
+## Segurança aplicada
+
+| Medida | Configuração |
+|---|---|
+| Firewall (UFW) | entrada negada por omissão; abertas só 22 (SSH), 80, 443 |
+| fail2ban | jail `sshd`: 5 tentativas / 10 min → bloqueio 1 h |
+| Actualizações | `unattended-upgrades` diário (segurança) |
+| Docker | Engine 29.9.2 + Compose v5.6.1 (repositório oficial); logs com rotação 10 MB × 5; `live-restore` |
+
+**Atenção Docker + UFW:** portas publicadas por contentores (`ports:`) contornam o UFW. Regra para o `compose.production.yaml`: **só o proxy HTTPS publica portas (80/443)**; PostgreSQL e a aplicação ficam apenas na rede interna do Compose, sem `ports:`.
+
+## Página provisória (01/11/2026)
+
+- Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`.
+- Contentor `placeholder-caddy-1` (`caddy:2.10-alpine`, `restart: unless-stopped`) publica 80/443 (TCP) e 443/UDP; `www` → redirecção 308 para o domínio principal.
+- HTTPS automático: o Caddy tenta emitir o certificado e reenvia com backoff até a delegação `.ao` ficar pública. Ver estado: `docker compose logs -f` na pasta acima.
+- Actualizar a página: editar `deploy/placeholder/site/index.html`, copiar com `scp` e não é preciso reiniciar.
+
+## Estrutura
+
+```
+/srv/vn-invoice/          (deploy:deploy, 750)
+├── app/                  código/compose de produção
+├── backups/              dumps da base de dados (a configurar com cópia fora do servidor)
+└── secrets/              (700) segredos montados como Docker secrets — nunca no Git
+```
+
+## Pendente
+
+1. Delegação de `vninvoice.co.ao` no registo `.ao` ainda não publicada a 01/11/2026 (domínio do próprio dia); os nameservers da Interweb já respondem com o IP do VPS. Verificar com `dig +short vninvoice.co.ao @8.8.8.8`. O HTTPS (Caddy/Let's Encrypt) só pode ser emitido depois da delegação.
+2. `Dockerfile`, `compose.production.yaml` e Caddyfile (Fase 8; a app ainda não tem base de dados).
+3. Backups da BD com cópia **fora** do servidor (Contabo Object Storage ou outro) e teste de restauro.
+4. Monitorização (uptime, disco, certificados).
+5. Riscos de servidor único (sem alta disponibilidade): documentados em `docs/risks.md`; recuperação = reinstalação + restauro do último backup.

@@ -1,6 +1,8 @@
 # VN INVOICE — Deploy e operação
 
 > Fase P0 · proposta · Versão 0.1
+>
+> **Desactualizado quanto à infraestrutura:** Vercel/Supabase foram substituídos por Contabo VPS + Docker Compose (29/10/2026). Estado real do servidor: [`docs/infra/servidor-contabo.md`](infra/servidor-contabo.md).
 
 ## 1. Ambientes
 

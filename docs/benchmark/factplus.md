@@ -215,3 +215,35 @@ Observações para a versão melhorada:
 - **Histórico AGT:** vazio, porque esta conta não tem a chave de facturação electrónica.
 - **Exportação:** o SAF-T exporta-se a partir do painel («Exportar SAF-T AO», «SAF-T de Inventário Anual»).
 - **Próximo passo do responsável:** cancelar o recibo RG 2026/4 e depois emitir a nota de crédito da FT 2026/26 (regra do FactPlus para facturas pagas). Observar o motivo, as linhas, o efeito no saldo e a numeração NC.
+
+## Visão Global (dashboard), observada em 01/11/2026
+
+Leitura apenas, na conta de produção "VERSÃO DE NEGÓCIOS LDA". Nada foi alterado.
+
+### O que tem
+
+- **Facturação**: três valores (Hoje 140.000,00 Kz, Este mês 0,00 Kz, Este ano 17.363.255,62 Kz) e um gráfico de colunas por mês com as séries 2024, 2025 e 2026, em **escala logarítmica** (mínimo 5).
+- **Cobranças**: colunas empilhadas de julho a janeiro, incluindo meses que ainda não chegaram, com «Dentro prazo», «Vencido» e «Recebido» na mesma pilha.
+- **Top devedores**: gráfico circular; os valores só aparecem ao passar o rato.
+- **Facturação por trimestre**: Facturação, Pago, S/Taxa/IVA e Taxa/IVA por trimestre. Os trimestres somam o total do ano. As linhas têm ligações vazias (`href=""`).
+- **Atalhos**: Nova factura, Nova pró-forma, Nova guia de transporte, Novo contacto, Novo item, Exportar SAF-T AO, SAF-T de Inventário Anual.
+
+### Incoerências observadas (só registo; causa não confirmada)
+
+- «Hoje» (140.000,00 Kz em 01/11) é maior do que «Este mês» (0,00 Kz), apesar de hoje estar dentro do mês.
+- O 4.º trimestre mostra «Pago 0», mas «Cobranças» mostra valores recebidos em outubro e novembro.
+- «Cobranças» mistura o que está em dívida (um saldo) com o que foi recebido (um fluxo) na mesma coluna, o que torna a altura da coluna difícil de ler.
+- A escala logarítmica faz parecer parecidos meses muito diferentes.
+
+### O que o VN INVOICE fez (versão melhorada)
+
+Cálculos em `src/modules/documents/domain/insights.ts` (decimal.js, testes em `tests/documents/insights.test.ts`); ecrã em `src/components/dashboard/`.
+
+- **Uma só regra para todos os números**: facturado = documentos fiscais emitidos pela data de emissão, menos notas de crédito; recebido = recibos pela data do recibo e facturas-recibo pela emissão. Hoje, mês, ano, gráfico e trimestres batem certo entre si (há teste para isso).
+- **Comparação justa com o ano anterior**: o mês até hoje contra o mesmo mês até ao mesmo dia; o ano até hoje contra o mesmo período.
+- **Gráfico mensal em escala linear**, ano em curso contra o anterior, com legenda, dica ao passar o rato ou ao focar com o teclado, e vista em tabela. Os meses por chegar ficam vazios, não a zero. Alterna entre «Facturado» e «Recebido».
+- **Em aberto por antiguidade** (a vencer, 1 a 30, 31 a 60, 61 a 90 e mais de 90 dias), separado do recebido.
+- **Quem mais deve**: lista ordenada com valor, parte do total, quanto está vencido e uma ligação «Receber» que abre o recibo já com o cliente.
+- **Resumo por trimestre** (sem IVA, IVA, facturado, recebido, total do ano), sem ligações vazias e com a nota de que não substitui a declaração do IVA.
+- **Atalhos**: registar pagamento, novo cliente, novo produto ou serviço, ver documentos. «Exportar SAF-T (AO)» aparece desactivado, com o motivo (estrutura oficial por confirmar, P-LEG-04).
+- Paleta do gráfico validada (azul `#2a78d6` e laranja `#eb6834`, contraste e daltonismo) contra a superfície dos cartões.

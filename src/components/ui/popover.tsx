@@ -50,8 +50,9 @@ export function Popover({
           id={panelId}
           role="dialog"
           aria-label={label}
+          // Dentro de outro vidro (a topbar) o desfoque não se aplica: o fundo fica quase opaco para se ler.
           className={cn(
-            "glass animate-fade-up absolute top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-glass p-2",
+            "glass animate-fade-up absolute top-full z-50 mt-2 w-80 [--vn-glass-bg:rgba(248,249,255,0.96)] max-w-[calc(100vw-2rem)] rounded-glass p-2",
             align === "end" ? "right-0" : "left-0",
             panelClassName,
           )}

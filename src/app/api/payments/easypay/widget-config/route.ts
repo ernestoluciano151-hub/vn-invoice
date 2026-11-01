@@ -1,3 +1,4 @@
+import { auth } from "@/modules/identity/auth";
 import { EasyPayConfigError, isEasyPayAvailable, loadEasyPayConfig } from "@/modules/payments/easypay/config";
 import {
   checkWidgetConfigRequest,
@@ -7,11 +8,11 @@ import {
 
 /**
  * Configuração do widget EasyPay para a página de pagamento (docs/consolidacao/05 §9).
- * Estado actual: preparada, mas fechada. Sem autenticação (Fase 2) todos os pedidos recebem 401;
- * sem a tentativa de pagamento na base de dados (Fase 5) nunca devolve chaves.
+ * Estado actual: exige sessão com empresa activa; sem a tentativa de pagamento na base de dados
+ * (Fase 5) nunca devolve chaves.
  */
 export async function POST(request: Request) {
-  const guard = checkWidgetConfigRequest(request, await currentSession());
+  const guard = checkWidgetConfigRequest(request, await currentSession(request));
   if (!guard.ok) return reply({ error: guard.error }, guard.status);
 
   let available = false;
@@ -28,9 +29,11 @@ export async function POST(request: Request) {
   return reply({ error: "payments_not_ready" }, 503);
 }
 
-/** Better Auth chega na Fase 2. Até lá não existem sessões e a rota recusa todos os pedidos. */
-async function currentSession(): Promise<RequestSession> {
-  return null;
+/** Sessão validada pelo Better Auth; sem empresa activa conta como sem sessão. */
+async function currentSession(request: Request): Promise<RequestSession> {
+  const session = await auth.api.getSession({ headers: request.headers });
+  const tenantId = session?.session.activeOrganizationId;
+  return session && tenantId ? { userId: session.user.id, tenantId } : null;
 }
 
 function reply(body: unknown, status: number) {

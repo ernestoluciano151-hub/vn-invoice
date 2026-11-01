@@ -47,3 +47,6 @@ secrets/
 
 # dados reais importados (PII de clientes) — NUNCA versionar
 /data/
+
+# cliente Prisma gerado (npm run db:generate)
+/src/generated/

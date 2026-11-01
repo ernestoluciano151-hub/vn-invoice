@@ -1,0 +1,25 @@
+# PostgreSQL local para desenvolvimento (OrbStack ou Docker Desktop).
+# Só escuta em 127.0.0.1. As credenciais vêm do .env.local (ignorado pelo Git):
+#   npm run db:up    · npm run db:down
+# Nunca usar dados reais nem credenciais de produção aqui.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env.local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.local}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env.local}
+      TZ: Africa/Luanda
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - vn_invoice_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  vn_invoice_pg:

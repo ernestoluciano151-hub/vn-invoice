@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { DEMO_COMPANY } from "@/lib/demo/fixtures";
+import { initials } from "@/modules/identity/messages";
+import { useAccount } from "./account-context";
 import { Brand } from "./brand";
 import { NAV_GROUPS, SECONDARY_NAV, activeHref, type NavItem } from "./nav-items";
 
@@ -39,6 +40,7 @@ function NavLink({ item, active, compact, onNavigate }: { item: NavItem; active:
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const current = activeHref(pathname);
+  const account = useAccount();
 
   return (
     <div className="flex h-full flex-col justify-between gap-4">
@@ -47,14 +49,14 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <Brand />
         </div>
 
-        {/* Empresa activa — selecção de empresas chega com a multi-tenancy (Fase 4). */}
+        {/* Empresa activa da sessão; os documentos e clientes ainda são de demonstração. */}
         <div className="glass-subtle flex items-center gap-2 rounded-control p-2.5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 font-display text-xs font-bold text-white shadow-sm ring-2 ring-white/60">
-              {DEMO_COMPANY.initials}
+              {initials(account.tenantName)}
             </div>
             <div className="flex min-w-0 flex-col">
-              <span className="truncate font-display text-xs font-bold text-ink">{DEMO_COMPANY.name}</span>
+              <span className="truncate font-display text-xs font-bold text-ink">{account.tenantName}</span>
               <span className="truncate text-[11px] font-medium text-violet-700">Dados de demonstração</span>
             </div>
           </div>

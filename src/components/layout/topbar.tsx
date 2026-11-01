@@ -5,7 +5,9 @@ import { Bell, Plus, Search, Wallet } from "lucide-react";
 import { GlassButton, GlassLinkButton } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
 import { EmptyState, InDevelopmentState } from "@/components/ui/states";
-import { DEMO_COMPANY, DEMO_USER } from "@/lib/demo/fixtures";
+import { SignOutButton } from "@/components/auth/sign-out-button";
+import { initials } from "@/modules/identity/messages";
+import { useAccount } from "./account-context";
 import { BrandMark } from "./brand";
 import { MobileNav } from "./mobile-nav";
 
@@ -70,6 +72,7 @@ function NotificationCenter() {
 }
 
 function UserMenu() {
+  const account = useAccount();
   return (
     <Popover
       label="Conta"
@@ -78,26 +81,29 @@ function UserMenu() {
           type="button"
           onClick={toggle}
           {...aria}
-          aria-label={`${DEMO_USER.name} — menu da conta`}
+          aria-label={`Menu da conta de ${account.userName}`}
           className="focus-ring flex items-center gap-2.5 rounded-control border-l border-white/40 pl-2 sm:pl-3"
         >
           <span className="flex size-9 items-center justify-center rounded-control bg-gradient-to-br from-slate-700 to-slate-900 font-display text-xs font-bold text-white ring-2 ring-white">
-            {DEMO_USER.initials}
+            {initials(account.userName)}
           </span>
           <span className="hidden flex-col text-left xl:flex">
-            <span className="font-display text-xs font-bold leading-tight text-ink">{DEMO_USER.name}</span>
-            <span className="text-[11px] font-medium leading-tight text-ink-subtle">{DEMO_COMPANY.name}</span>
+            <span className="font-display text-xs font-bold leading-tight text-ink">{account.userName}</span>
+            <span className="text-[11px] font-medium leading-tight text-ink-subtle">{account.tenantName}</span>
           </span>
         </button>
       )}
     >
       {() => (
         <div className="p-2">
-          <p className="font-display text-sm font-bold">{DEMO_USER.name}</p>
-          <p className="text-xs text-ink-subtle">{DEMO_USER.role} · {DEMO_COMPANY.name}</p>
-          <p className="mt-3 rounded-xl bg-violet-50/80 p-2.5 text-[11px] leading-relaxed text-violet-800">
-            Sessão de demonstração. Autenticação, perfis e mudança de empresa chegam na Fase 4.
+          <p className="font-display text-sm font-bold">{account.userName}</p>
+          <p className="truncate text-xs text-ink-subtle">{account.userEmail}</p>
+          <p className="mt-1 text-xs text-ink-subtle">
+            {account.roleLabel} · {account.tenantName}
           </p>
+          <div className="mt-3 border-t border-white/50 pt-2">
+            <SignOutButton className="w-full rounded-xl px-2.5 py-2 text-xs text-ink-muted hover:bg-red-50/70 hover:text-danger-ink" />
+          </div>
         </div>
       )}
     </Popover>

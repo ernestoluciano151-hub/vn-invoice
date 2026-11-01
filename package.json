@@ -10,22 +10,34 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/**/*.test.ts\"",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "postinstall": "prisma generate",
+    "db:up": "docker compose --env-file .env.local -f compose.dev.yaml up -d --wait",
+    "db:down": "docker compose --env-file .env.local -f compose.dev.yaml down",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "auth:schema": "auth generate --config src/modules/identity/auth.ts --output prisma/schema.prisma"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-auth": "1.7.15",
     "decimal.js": "^10.6.0",
     "lucide-react": "^1.63.0",
     "next": "16.4.3",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "resend": "6.37.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "auth": "1.7.15",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
+    "prisma": "7.10.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

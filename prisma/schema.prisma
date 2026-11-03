@@ -50,6 +50,9 @@ model User {
   twoFactorEnabled        Boolean?                 @default(false)
   twofactors              TwoFactor[]
   communicationPreference CommunicationPreference?
+  pushSubscriptions       PushSubscription[]
+  pushPreference          PushPreference?
+  pushDeliveries          PushDelivery[]
 
   @@unique([email])
   @@map("user")
@@ -306,7 +309,7 @@ model CommunicationPreference {
 model ConsentEvent {
   id          String   @id @default(uuid()) @db.Uuid
   userId      String   @map("user_id")
-  /// "commercial" ou "newsletter".
+  /// "commercial" ou "newsletter" (email); "push_reminders", "push_tips" ou "push_offers" (push).
   purpose     String
   value       Boolean
   /// "sign_up" ou "preferences".
@@ -348,4 +351,69 @@ model EmailOutbox {
 
   @@index([status, nextAttemptAt])
   @@map("email_outbox")
+}
+
+/// Notificações push (doc. 05 §11): um registo por dispositivo onde a pessoa as activou. O endereço e as
+/// chaves vêm do browser e só servem para cifrar e entregar; apagam-se quando o serviço de push diz que
+/// expiraram (404/410) ou quando a pessoa desliga o dispositivo.
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id")
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  /// Nome curto («Chrome no Android»), nunca o user agent inteiro.
+  deviceLabel   String    @map("device_label")
+  failures      Int       @default(0)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// O que a pessoa quer receber por push. A prova de cada escolha fica em consent_events (push_*).
+model PushPreference {
+  userId    String   @id @map("user_id")
+  reminders Boolean  @default(false)
+  tips      Boolean  @default(false)
+  offers    Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_preferences")
+}
+
+/// Registo dos envios por pessoa. A vaga («reminders:AAAA-MM-DD», «marketing:AAAA-MM-DD», «test:…») é única
+/// por pessoa: é a base de dados que garante no máximo um envio por dia e grupo, mesmo com vários processos.
+model PushDelivery {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id")
+  slot       String
+  /// "reminders", "tips", "offers" ou "test".
+  category   String
+  /// Chave da mensagem do catálogo, "drafts" ou "test".
+  messageKey String   @map("message_key")
+  /// "sending", "sent" ou "failed".
+  status     String   @default("sending")
+  devices    Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, slot])
+  @@index([userId, createdAt])
+  @@map("push_deliveries")
+}
+
+/// Rascunhos já lembrados, por versão (updated_at): um lembrete por rascunho parado.
+model PushDraftReminder {
+  userId            String   @map("user_id")
+  tenantId          String   @map("tenant_id")
+  documentId        String   @map("document_id")
+  documentUpdatedAt DateTime @map("document_updated_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, tenantId, documentId, documentUpdatedAt])
+  @@map("push_draft_reminders")
 }

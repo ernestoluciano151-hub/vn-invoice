@@ -1,0 +1,67 @@
+// Notificações push no browser (doc. 05 §11): a secção de «A minha conta», o service worker registado sob a
+// CSP e a notificação que ele mostra quando chega uma mensagem. A mensagem é entregue ao service worker pelo
+// protocolo de depuração do Chromium (ServiceWorker.deliverPushMessage), porque um browser automatizado não
+// consegue subscrever o serviço de push da Google («Registration failed - permission denied»). A cifragem e a
+// assinatura do envio real estão provadas em tests/communications/push-sender.test.ts; a entrega pela Google
+// verifica-se à mão num Chrome normal (docs/consolidacao/05 §11).
+// npm run test:e2e (base descartável dos e2e; push ligado no .env.local).
+import { expect, test } from "@playwright/test";
+import { canRun, newTestAccount, registerWithCompany, removeTestAccount } from "./helpers.ts";
+
+// O Chromium mínimo sem interface (o de omissão nos e2e) recusa sempre as notificações; o completo não.
+test.use({ channel: "chromium" });
+
+test.describe("notificações push", () => {
+  test.skip(!canRun, "sem BETTER_AUTH_SECRET ou DATABASE_URL");
+  test.skip(process.env.PUSH_ENABLED !== "true", "push desligado no .env.local");
+  const account = newTestAccount("e2e-push");
+
+  test.afterAll(async () => {
+    await removeTestAccount(account.email);
+  });
+
+  test("secção da conta, service worker sob a CSP e notificação mostrada só com caminhos da app", async ({ page, context, baseURL }) => {
+    await context.grantPermissions(["notifications"]);
+    const violations: string[] = [];
+    page.on("console", (m) => /Content Security Policy|Refused to/.test(m.text()) && violations.push(m.text()));
+    await registerWithCompany(page, account);
+    await page.goto("/app/conta");
+
+    const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Notificações" }) });
+    await expect(card.getByText("Desligadas neste dispositivo")).toBeVisible();
+    await expect(card.getByRole("checkbox", { name: /Lembretes da minha conta/ })).toBeChecked();
+    await expect(card.getByRole("checkbox", { name: /Dicas para usar melhor/ })).not.toBeChecked();
+    await expect(card.getByRole("checkbox", { name: /Ofertas, promoções/ })).not.toBeChecked();
+    await expect(card.getByRole("button", { name: "Activar neste dispositivo" })).toBeEnabled();
+
+    // O service worker regista-se com a CSP da página (worker-src 'self').
+    const cdp = await context.newCDPSession(page);
+    const registrations = new Map<string, string>();
+    cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations: list }) => {
+      for (const r of list) if (!r.isDeleted) registrations.set(r.scopeURL, r.registrationId);
+    });
+    await cdp.send("ServiceWorker.enable");
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+    });
+    const origin = new URL(baseURL!).origin;
+    await expect.poll(() => registrations.get(`${origin}/`)).toBeTruthy();
+    const registrationId = registrations.get(`${origin}/`)!;
+
+    const deliver = (payload: object) => cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(payload) });
+    const shown = () =>
+      page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, url: (n.data as { url: string }).url })),
+      );
+
+    await deliver({ title: "Facturas por terminar", body: "Tem 2 rascunhos à espera. Quer terminá-los agora?", url: "/app/invoices", tag: "drafts" });
+    await expect.poll(shown).toContainEqual({ title: "Facturas por terminar", body: "Tem 2 rascunhos à espera. Quer terminá-los agora?", tag: "drafts", url: "/app/invoices" });
+
+    // Um destino fora da app nunca é aberto: o service worker troca-o pelo painel.
+    await deliver({ title: "Olá 👋", body: "Teste", url: "https://exemplo.com/roubo", tag: "tips" });
+    await expect.poll(shown).toContainEqual({ title: "Olá 👋", body: "Teste", tag: "tips", url: "/app/dashboard" });
+
+    expect(violations).toEqual([]);
+  });
+});

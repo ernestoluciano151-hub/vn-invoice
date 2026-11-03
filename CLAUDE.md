@@ -32,7 +32,7 @@ SaaS multi-empresa de facturação para o mercado angolano (Kwanza). Cada empres
 
 | Em uso | Aprovadas, por implementar (fase) |
 |---|---|
-| Next.js 16 (App Router, `proxy.ts`), React 19, TypeScript estrito, Tailwind CSS 4, decimal.js, lucide-react, `node:test` | PostgreSQL + Prisma 7 (1) · Better Auth (2) · Resend (2) · Cloudflare Turnstile (2) · Chatwoot (7) · Brevo e Listmonk (7) · Sentry cloud (8) · Umami (8) · EasyPay/AppyPay, referências Multicaixa (5) · Docker Compose + Caddy no Contabo (8) |
+| Next.js 16 (App Router, `proxy.ts`), React 19, TypeScript estrito, Tailwind CSS 4, decimal.js, lucide-react, `node:test`, Web Push (`web-push`, D-19) | PostgreSQL + Prisma 7 (1) · Better Auth (2) · Resend (2) · Cloudflare Turnstile (2) · Chatwoot (7) · Brevo e Listmonk (7) · Sentry cloud (8) · Umami (8) · EasyPay/AppyPay, referências Multicaixa (5) · Docker Compose + Caddy no Contabo (8) |
 
 Responsabilidades de cada uma: [`docs/consolidacao/02-matriz-tecnologias.md`](docs/consolidacao/02-matriz-tecnologias.md). Nenhuma tecnologia nova sem documentação oficial lida, registo na matriz e aprovação. Não substituir tecnologias existentes sem justificação técnica escrita. Não reimplementar o que o Better Auth já faz.
 

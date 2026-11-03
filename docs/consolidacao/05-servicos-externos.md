@@ -223,9 +223,24 @@ BREVO_API_KEY, BREVO_WEBHOOK_SECRET
 LISTMONK_URL, LISTMONK_API_USER, LISTMONK_API_TOKEN
 SENTRY_DSN, SENTRY_AUTH_TOKEN (só no build)
 UMAMI_WEBSITE_ID (pública), UMAMI_URL
+PUSH_ENABLED, VAPID_PUBLIC_KEY (pública), VAPID_PRIVATE_KEY, VAPID_SUBJECT
 EASYPAY_ENV (test|production), EASYPAY_API_URL, EASYPAY_TOKEN_URL, EASYPAY_TOKEN_SCOPE, EASYPAY_CLIENT_ID, EASYPAY_CLIENT_SECRET
 EASYPAY_WIDGET_API_KEY, EASYPAY_WIDGET_CLIENT_ID, EASYPAY_WEBHOOK_SECRET (se existir)
 *_ENABLED para cada integração
 ```
 
-Vão para o `.env.example` vazias, quando cada fase começar. Em produção ficam em Docker secrets, nunca na imagem: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`, `CHATWOOT_HMAC_SECRET` e os segredos da EasyPay aceitam `<NOME>_FILE` (`docs/infra/segredos-producao.md`).
+Vão para o `.env.example` vazias, quando cada fase começar. Em produção ficam em Docker secrets, nunca na imagem: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`, `CHATWOOT_HMAC_SECRET`, `VAPID_PRIVATE_KEY` e os segredos da EasyPay aceitam `<NOME>_FILE` (`docs/infra/segredos-producao.md`).
+
+## 11. Notificações push (Web Push, D-19)
+
+| Aspecto | Decisão |
+|---|---|
+| Para quê | Avisos no dispositivo, mesmo com a app fechada: lembretes da conta (facturas por terminar), dicas e piadinhas, ofertas e planos |
+| Como | O browser subscreve o seu serviço de push (Google no Chrome e no Android, Apple no Safari, Mozilla no Firefox, Microsoft no Edge) com a nossa chave pública VAPID; o servidor cifra e assina cada mensagem com a biblioteca `web-push` e envia-a por `fetch` (`src/modules/communications/push/`). Service worker só para push (`public/sw.js`), sem cache de páginas; `manifest` em `src/app/manifest.ts` |
+| Escolhas | Três caixas em «A minha conta», uma por categoria; antes de escolher só os lembretes vêm marcados. Cada mudança fica em `consent_events` (`push_reminders`, `push_tips`, `push_offers`) com a versão do texto. O browser só pede autorização depois de a pessoa carregar em «Activar neste dispositivo». Lista de dispositivos com «Desligar» e «Enviar notificação de teste» |
+| Quando | Horas de Luanda: lembretes das 8h às 21h, marketing das 10h às 19h. Marketing no máximo 1 por dia e 3 por semana; ofertas no máximo 1 por semana; lembretes no máximo 1 por dia e um por rascunho (parado há mais de 24 horas e com menos de 30 dias). A vaga diária é única na base (`push_deliveries`), por isso vários processos não enviam a dobrar. Volta de 10 em 10 minutos (`instrumentation-node.ts`) |
+| Quem recebe lembretes | Quem pode criar facturas na empresa (proprietário, administrador, operador); o contabilista não |
+| Conteúdo | Só título, texto curto e um caminho da app. Nunca valores, clientes, NIF ou números de documentos (a mensagem atravessa o serviço de push do browser): `buildPayload` recusa-os. As mensagens de marketing levam emoji; os lembretes não. Catálogo em `push/domain/catalog.ts`: falam só do que a app já faz, sem impostos, prazos, preços ou descontos (D-04). **Cada mensagem só sai depois de aprovada pelo responsável** (`approved`); a gestão passa para o backoffice na Fase 6 |
+| Segurança | A chave privada VAPID só no servidor (`VAPID_PRIVATE_KEY_FILE` em produção). Só se aceitam subscrições dos serviços de push conhecidos, em https (impede o servidor de ser usado para chamar endereços internos). Subscrições recusadas com 404/410, ou com 10 falhas seguidas, são apagadas. O service worker só abre caminhos `/app`. A CSP das páginas tem `worker-src 'self'` e `manifest-src 'self'`; `/sw.js` tem a sua própria CSP e não fica em cache |
+| Limitações | No iPhone e no iPad só com a app no ecrã principal (iOS 16.4 ou mais recente). Ninguém recebe enquanto a app não estiver no servidor (Fase 8) |
+| Estado (03/11/2026) | Implementado e ligado em desenvolvimento (`PUSH_ENABLED=true`, chaves geradas por `npm run push:keys`). Testado: cifragem e assinatura reais decifradas com a biblioteca de referência; regras e conteúdo; envios na base (empresas, papéis, limites, concorrência, subscrições expiradas); no browser, a secção da conta, o service worker sob a CSP e a notificação mostrada. Um browser automatizado não consegue subscrever o serviço de push da Google, por isso a entrega real verifica-se à mão num Chrome normal. Catálogo por aprovar |

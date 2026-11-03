@@ -29,6 +29,10 @@ export function buildCsp({ nonce, dev, chatwootOrigin, easypayOrigins = [] }: Cs
     ["font-src", "'self'", "data:"],
     ["connect-src", "'self'", ...(chatwootOrigin ? [chatwootOrigin] : []), ...easypayOrigins],
     ["frame-src", "'self'", ...third],
+    // Service worker das notificações push (/sw.js). Sem isto valia o script-src, onde 'strict-dynamic'
+    // ignora 'self' e o registo seria bloqueado.
+    ["worker-src", "'self'"],
+    ["manifest-src", "'self'"],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],

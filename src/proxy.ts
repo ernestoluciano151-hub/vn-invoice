@@ -47,7 +47,7 @@ export const config = {
   matcher: [
     {
       // Todas as páginas, menos as rotas de API, os ficheiros estáticos e os pedidos de prefetch.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|brand/|.*\\.(?:png|svg|ico|webp|jpg|jpeg|txt|xml|webmanifest)$).*)",
+      source: "/((?!api|_next/static|_next/image|favicon.ico|brand/|sw\\.js$|.*\\.(?:png|svg|ico|webp|jpg|jpeg|txt|xml|webmanifest)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

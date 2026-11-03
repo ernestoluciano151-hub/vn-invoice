@@ -53,6 +53,7 @@
 | J-08 | Termos de serviço, política de privacidade, contrato de subcontratação de dados (o VN INVOICE trata dados dos clientes das empresas por conta delas) | Lançamento | (novo) | PENDENTE |
 | J-09 | Guarda e uso da chave privada AGT de cada contribuinte por um SaaS: mandato ou contrato necessário | Integração AGT | P-AGT-09 | PENDENTE |
 | J-10 | Acesso assistido do suporte ao conteúdo de uma empresa: forma do consentimento e registo | Backoffice (D-07) | (novo) | PENDENTE |
+| J-11 | Notificações push de marketing (dicas, piadinhas, ofertas): exigem consentimento expresso como o email (art. 19.º da Lei n.º 22/11)? | Notificações push (D-19) | (novo) | **RESPOSTA VERBAL 03/11/2026**, transmitida pelo responsável: o jurista considera normal o envio. Falta a confirmação escrita. Mesmo assim, cada categoria tem caixa própria, por marcar (só os lembretes da conta vêm marcados), e a prova fica em `consent_events` |
 
 ### 3.1 Perguntas ao jurista sobre consentimentos e privacidade (J-05, J-06, J-08)
 

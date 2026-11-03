@@ -7,6 +7,9 @@ import { hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey } from "@/modules/audit/recorder";
 import { recordConsents } from "@/modules/communications/consent-store";
 import { parseConsentChoices, type ConsentChoices } from "@/modules/communications/domain/consent";
+import { parsePushChoices, type PushChoices } from "@/modules/communications/push/domain/categories";
+import { parseSubscription } from "@/modules/communications/push/domain/payload";
+import { pushConfig, pushScheduler, pushStore } from "@/lib/server/push";
 import { auth } from "@/modules/identity/auth";
 import { isOwnTotpUri } from "@/modules/identity/domain/totp-uri";
 import { getSession } from "@/modules/identity/session";
@@ -26,7 +29,53 @@ export async function twoFactorQrCode(uri: string): Promise<string | null> {
 export async function updateCommunicationPreferences(choices: ConsentChoices): Promise<boolean> {
   const session = await getSession();
   if (!session) return false;
-  const ip = hashIp(getIP(await headers(), auth.options), auditHashKey());
-  await recordConsents(session.user.id, "preferences", parseConsentChoices(choices), ip);
+  await recordConsents(session.user.id, "preferences", parseConsentChoices(choices), await requestIp());
   return true;
+}
+
+async function requestIp() {
+  return hashIp(getIP(await headers(), auth.options), auditHashKey());
+}
+
+export type PushActionResult = { ok: true } | { ok: false; error: string };
+
+/** Activa as notificações neste dispositivo (a subscrição vem do browser) e grava as escolhas. */
+export async function enablePushOnDevice(subscription: unknown, choices: PushChoices): Promise<PushActionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "A sessão terminou. Entre de novo." };
+  if (!pushConfig.enabled) return { ok: false, error: "As notificações ainda não estão disponíveis." };
+  const parsed = parseSubscription(subscription);
+  if (!parsed) return { ok: false, error: "Este browser devolveu uma subscrição que não reconhecemos." };
+  await pushStore.subscribe(session.user.id, parsed, (await headers()).get("user-agent"));
+  await pushStore.savePreferences(session.user.id, parsePushChoices(choices), await requestIp());
+  return { ok: true };
+}
+
+/** Muda o que a pessoa quer receber (vale para todos os dispositivos dela); fica a prova de cada mudança. */
+export async function updatePushPreferences(choices: PushChoices): Promise<boolean> {
+  const session = await getSession();
+  if (!session) return false;
+  await pushStore.savePreferences(session.user.id, parsePushChoices(choices), await requestIp());
+  return true;
+}
+
+/** Desliga um dispositivo da própria pessoa (pelo endereço deste browser ou pelo id da lista). */
+export async function removePushDevice(target: { endpoint?: string; id?: string }): Promise<boolean> {
+  const session = await getSession();
+  if (!session) return false;
+  if (target.endpoint) return pushStore.unsubscribe(session.user.id, target.endpoint);
+  if (target.id) return pushStore.removeDevice(session.user.id, target.id);
+  return false;
+}
+
+/** Envia uma notificação de teste para os dispositivos da própria pessoa (no máximo uma por minuto). */
+export async function sendTestPush(): Promise<PushActionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "A sessão terminou. Entre de novo." };
+  if (!pushScheduler) return { ok: false, error: "As notificações ainda não estão disponíveis." };
+  const outcome = await pushScheduler.sendTest(session.user.id);
+  if (outcome === "sent") return { ok: true };
+  if (outcome === "already_sent") return { ok: false, error: "Acabámos de enviar uma. Espere um minuto e tente de novo." };
+  if (outcome === "no_device") return { ok: false, error: "Ainda não activou as notificações em nenhum dispositivo." };
+  return { ok: false, error: "O serviço de notificações do browser não respondeu. Tente de novo dentro de momentos." };
 }

@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VN INVOICE — em breve</title>
-<meta name="description" content="VN INVOICE — Versão de Negócios Invoice. Plataforma de facturação para empresas em Angola, em desenvolvimento.">
-<meta name="robots" content="noindex">
+<title>VN INVOICE · Versão de Negócios Invoice</title>
+<meta name="description" content="VN INVOICE, Versão de Negócios Invoice. Software de facturação para empresas em Angola, produzido pela Versão de Negócios, Lda.">
 <style>
   :root { --bg:#0b1120; --ink:#0b1c30; --muted:#45464d; --blue:#2563eb; }
   * { box-sizing:border-box; }
@@ -32,6 +31,15 @@
   p { margin:0; color:var(--muted); line-height:1.6; }
   .pill { display:inline-block; margin-top:22px; padding:6px 14px; border-radius:999px; font-size:12px; font-weight:700;
     color:#b45309; background:#fffbeb; border:1px solid #fde68a; }
+  .producer { margin-top:28px; padding-top:24px; border-top:1px solid rgba(11,28,48,.10); text-align:left; }
+  .producer h2 { margin:0 0 12px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:14px; }
+  dt { color:var(--muted); }
+  dd { margin:0; color:var(--ink); font-weight:600; }
+  dd a { color:var(--blue); text-decoration:none; }
+  dd a:hover { text-decoration:underline; }
+  footer { margin-top:24px; font-size:12px; color:var(--muted); }
+  @media (max-width:420px) { dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } }
 </style>
 </head>
 <body>
@@ -39,8 +47,18 @@
     <div class="mark" aria-hidden="true">VN</div>
     <h1>VN <span>INVOICE</span></h1>
     <div class="sub">Versão de Negócios Invoice</div>
-    <p>Plataforma de facturação para empresas em Angola.<br>Estamos a preparar o lançamento.</p>
+    <p>Software de facturação para empresas em Angola.<br>Estamos a preparar o lançamento.</p>
     <span class="pill">Em desenvolvimento</span>
+    <section class="producer" aria-labelledby="produtor">
+      <h2 id="produtor">Produtor do software</h2>
+      <dl>
+        <dt>Empresa</dt><dd>Versão de Negócios, Lda</dd>
+        <dt>NIF</dt><dd>5002174308</dd>
+        <dt>Responsável legal</dt><dd>Ernesto Pinto Luciano</dd>
+        <dt>Telefone</dt><dd><a href="tel:+244938457563">+244 938 457 563</a></dd>
+      </dl>
+    </section>
+    <footer>© 2026 Versão de Negócios, Lda</footer>
   </main>
 </body>
 </html>

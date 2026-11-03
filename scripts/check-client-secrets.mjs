@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 const root = process.cwd();
 
 /** Variáveis que o browser pode ver (doc. 05 §10). Tudo o resto com nome de segredo fica de fora do browser. */
-const PUBLIC_VARS = new Set(["TURNSTILE_SITE_KEY", "CHATWOOT_WEBSITE_TOKEN", "UMAMI_WEBSITE_ID"]);
+const PUBLIC_VARS = new Set(["TURNSTILE_SITE_KEY", "CHATWOOT_WEBSITE_TOKEN", "UMAMI_WEBSITE_ID", "VAPID_PUBLIC_KEY"]);
 const SECRET_NAME = /(SECRET|PASSWORD|PASSPHRASE|PRIVATE|API_KEY|API_TOKEN|AUTH_TOKEN|_TOKEN$|API_USER|USERNAME|HMAC|DATABASE_URL)/;
 const MIN_VALUE_LENGTH = 8;
 

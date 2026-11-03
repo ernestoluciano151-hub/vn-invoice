@@ -18,8 +18,9 @@ Cada segredo da lista abaixo pode vir do ambiente (`NOME=...`, uso local) ou de 
 | `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` |
 | `CHATWOOT_HMAC_SECRET` | `chatwoot_hmac_secret` |
 | `EASYPAY_CLIENT_SECRET`, `EASYPAY_WIDGET_API_KEY`, `EASYPAY_WEBHOOK_SECRET` | `easypay_client_secret`, `easypay_widget_api_key`, `easypay_webhook_secret` |
+| `VAPID_PRIVATE_KEY` (notificações push) | `vapid_private_key` |
 
-Valores públicos (`TURNSTILE_SITE_KEY`, `CHATWOOT_WEBSITE_TOKEN`, `CHATWOOT_BASE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`) e interruptores (`*_ENABLED`) continuam como variáveis normais.
+Valores públicos (`TURNSTILE_SITE_KEY`, `CHATWOOT_WEBSITE_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `CHATWOOT_BASE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`) e interruptores (`*_ENABLED`) continuam como variáveis normais.
 
 ## Turnstile: copiar a chave secreta rodada (D-16)
 

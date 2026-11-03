@@ -40,6 +40,7 @@
 - Contentor `placeholder-caddy-1` (`caddy:2.10-alpine`, `restart: unless-stopped`) publica 80/443 (TCP) e 443/UDP; `www` → redirecção 308 para o domínio principal.
 - HTTPS automático: o Caddy tenta emitir o certificado e reenvia com backoff até a delegação `.ao` ficar pública. Ver estado: `docker compose logs -f` na pasta acima.
 - Actualizar a página: editar `deploy/placeholder/site/index.html`, copiar com `scp` e não é preciso reiniciar.
+- **03/11/2026:** a página passou a identificar o produtor do software (Versão de Negócios, Lda, NIF, responsável legal e telefone, fornecidos pelo responsável), pedido para o processo da AGT. Sem qualquer afirmação de certificação. Verificado: `https://vninvoice.co.ao` responde 200 com o ficheiro do repositório, `www` redirecciona (301) e o certificado Let's Encrypt é válido de 01/11/2026 a 30/01/2027 (renovação automática pelo Caddy).
 
 ## Estrutura
 
@@ -52,7 +53,7 @@
 
 ## Pendente
 
-1. Delegação de `vninvoice.co.ao` no registo `.ao` ainda não publicada a 01/11/2026 (domínio do próprio dia); os nameservers da Interweb já respondem com o IP do VPS. Verificar com `dig +short vninvoice.co.ao @8.8.8.8`. O HTTPS (Caddy/Let's Encrypt) só pode ser emitido depois da delegação.
+1. ~~Delegação de `vninvoice.co.ao`~~ ✅ publicada; o Caddy emitiu o certificado a 01/11/2026 (confirmado a 03/11/2026 em 8.8.8.8 e 1.1.1.1).
 2. `Dockerfile`, `compose.production.yaml` e Caddyfile (Fase 8; a app ainda não tem base de dados).
 3. Backups da BD com cópia **fora** do servidor (Contabo Object Storage ou outro) e teste de restauro.
 4. Monitorização (uptime, disco, certificados).

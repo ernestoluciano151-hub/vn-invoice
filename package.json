@@ -23,6 +23,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "auth:schema": "auth generate --config src/modules/identity/auth.ts --output prisma/schema.prisma",
+    "push:keys": "node scripts/push-keys.mjs",
     "support:setup": "node scripts/chatwoot-setup.mjs",
     "support:prepare": "docker compose -p vn-invoice-chatwoot -f compose.chatwoot.yaml run --rm rails bundle exec rails db:chatwoot_prepare",
     "support:up": "docker compose -p vn-invoice-chatwoot -f compose.chatwoot.yaml up -d",
@@ -40,7 +41,8 @@
     "qrcode": "1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "resend": "6.37.0"
+    "resend": "6.37.0",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
@@ -49,6 +51,7 @@
     "@types/qrcode": "1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "auth": "1.7.15",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",

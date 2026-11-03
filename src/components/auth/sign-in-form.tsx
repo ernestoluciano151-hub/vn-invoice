@@ -35,8 +35,9 @@ export function SignInForm({ returnTo, captchaConfig }: { returnTo: string; capt
       password,
       fetchOptions: captcha.fetchOptions,
     });
-    captcha.reset();
     if (failure) {
+      // O token é de uso único: depois de uma recusa, pede-se outro. Com sucesso, o formulário sai da página.
+      captcha.reset();
       setLoading(false);
       setError(authErrorMessage(failure));
       return;

@@ -50,9 +50,12 @@ export function SignUpForm({
       ...({ consents } as Record<string, unknown>),
       fetchOptions: captcha.fetchOptions,
     });
-    captcha.reset();
     setLoading(false);
-    if (failure) return setError(authErrorMessage(failure));
+    if (failure) {
+      // O token é de uso único: depois de uma recusa, pede-se outro. Com sucesso, o formulário sai da página.
+      captcha.reset();
+      return setError(authErrorMessage(failure));
+    }
     setSentTo(email.trim());
   }
 

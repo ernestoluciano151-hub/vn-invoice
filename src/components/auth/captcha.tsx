@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 /**
  * Cloudflare Turnstile no browser (renderização explícita, documentação oficial).
@@ -41,39 +41,48 @@ export type CaptchaConfig = { siteKey: string } | null;
 
 export function useCaptcha(config: CaptchaConfig) {
   const siteKey = config?.siteKey ?? null;
-  const containerRef = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!siteKey) return;
-    let cancelled = false;
-    loadScript()
-      .then(() => {
-        if (cancelled || !containerRef.current || !window.turnstile) return;
-        widgetId.current = window.turnstile.render(containerRef.current, {
-          sitekey: siteKey,
-          theme: "light",
-          size: "flexible",
-          callback: (value: string) => {
-            setFailed(false);
-            setToken(value);
-          },
-          "error-callback": () => {
-            setToken(null);
-            setFailed(true);
-          },
-          "expired-callback": () => setToken(null),
+  // O widget vive com o elemento (ref com limpeza, React 19), não com o formulário: quando o formulário troca
+  // os campos por um aviso, o elemento sai e o widget é removido com ele (sem isso, o Turnstile avisa).
+  const attach = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!siteKey || !container) return;
+      let cancelled = false;
+      let id: string | null = null;
+      loadScript()
+        .then(() => {
+          if (cancelled || !window.turnstile) return;
+          id = window.turnstile.render(container, {
+            sitekey: siteKey,
+            theme: "light",
+            size: "flexible",
+            callback: (value: string) => {
+              setFailed(false);
+              setToken(value);
+            },
+            "error-callback": () => {
+              setToken(null);
+              setFailed(true);
+            },
+            "expired-callback": () => setToken(null),
+          });
+          widgetId.current = id;
+        })
+        .catch(() => {
+          if (!cancelled) setFailed(true);
         });
-      })
-      .catch(() => setFailed(true));
-    return () => {
-      cancelled = true;
-      if (widgetId.current) window.turnstile?.remove(widgetId.current);
-      widgetId.current = null;
-    };
-  }, [siteKey]);
+      return () => {
+        cancelled = true;
+        if (id) window.turnstile?.remove(id);
+        if (widgetId.current === id) widgetId.current = null;
+        setToken(null);
+      };
+    },
+    [siteKey],
+  );
 
   const reset = useCallback(() => {
     setToken(null);
@@ -82,7 +91,7 @@ export function useCaptcha(config: CaptchaConfig) {
 
   const element = siteKey ? (
     <div>
-      <div ref={containerRef} className="min-h-[65px]" />
+      <div ref={attach} className="min-h-[65px]" />
       {failed && (
         <p role="alert" className="mt-1 text-[11px] text-danger-ink">
           A verificação de segurança não carregou. Verifique a ligação à internet e recarregue a página.

@@ -2,7 +2,8 @@
 // npm run test:e2e (lê .env.local). A conta criada é apagada no fim.
 import { expect, test } from "@playwright/test";
 import { createEmailVerificationToken } from "better-auth/api";
-import { canRun, newTestAccount, removeTestAccount, secret } from "./helpers.ts";
+import { E2E_BASE_URL } from "./env.ts";
+import { canRun, captchaEnabled, newTestAccount, removeTestAccount, secret, waitForCaptcha } from "./helpers.ts";
 
 test.describe("conta", () => {
   test.skip(!canRun, "sem BETTER_AUTH_SECRET ou DATABASE_URL");
@@ -25,6 +26,7 @@ test.describe("conta", () => {
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByLabel("Senha", { exact: true }).fill(password);
       await page.getByLabel("Repita a senha").fill(password);
+      await waitForCaptcha(page);
       await page.getByRole("button", { name: "Criar conta" }).click();
       await expect(page.getByText("Veja o seu email")).toBeVisible();
     });
@@ -33,6 +35,7 @@ test.describe("conta", () => {
       await page.goto("/entrar");
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByLabel("Senha", { exact: true }).fill(password);
+      await waitForCaptcha(page);
       await page.getByRole("button", { name: "Entrar", exact: true }).click();
       await expect(page).toHaveURL(/\/entrar/);
       await expect(page.getByRole("alert")).toBeVisible();
@@ -56,15 +59,26 @@ test.describe("conta", () => {
       await page.goto("/entrar");
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByLabel("Senha", { exact: true }).fill(password);
+      await waitForCaptcha(page);
       await page.getByRole("button", { name: "Entrar", exact: true }).click();
       await expect(page).toHaveURL(/\/app\//);
       await expect(page.getByText(company).first()).toBeVisible();
+    });
+
+    // Só com o Turnstile ligado: o servidor recusa um envio sem token, mesmo com email e senha certos.
+    if (captchaEnabled) await test.step("sem token do Turnstile, o servidor recusa", async () => {
+      const response = await page.request.post("/api/auth/sign-in/email", {
+        data: { email, password },
+        headers: { origin: E2E_BASE_URL },
+      });
+      expect(response.status()).toBe(400);
     });
 
     await test.step("pedido de nova senha", async () => {
       await context.clearCookies();
       await page.goto("/recuperar-senha");
       await page.getByLabel("Email", { exact: true }).fill(email);
+      await waitForCaptcha(page);
       await page.getByRole("button", { name: "Enviar link" }).click();
       await expect(page.getByText("Veja o seu email")).toBeVisible();
     });

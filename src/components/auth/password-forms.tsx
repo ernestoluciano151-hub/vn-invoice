@@ -33,10 +33,13 @@ export function RequestPasswordResetForm({ emailReady, captchaConfig }: { emailR
       redirectTo: "/nova-senha",
       fetchOptions: captcha.fetchOptions,
     });
-    captcha.reset();
     setLoading(false);
     // Só limites de tentativas e a verificação de segurança aparecem como erro: nunca se revela se o email tem conta.
-    if (failure?.status === 429 || failure?.status === 400 || failure?.status === 403) return setError(authErrorMessage(failure));
+    if (failure?.status === 429 || failure?.status === 400 || failure?.status === 403) {
+      // O token é de uso único: depois de uma recusa, pede-se outro. Com sucesso, o formulário sai da página.
+      captcha.reset();
+      return setError(authErrorMessage(failure));
+    }
     setDone(true);
   }
 

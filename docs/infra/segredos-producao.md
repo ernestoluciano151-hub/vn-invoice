@@ -36,6 +36,10 @@ A chave foi rodada a 03/11/2026 e ninguém a leu desde então. Para a pôr em pr
 4. Confirma só o tamanho, nunca o conteúdo: `wc -c /srv/vn-invoice/secrets/turnstile_secret_key`.
 5. Limpa a área de transferência do Mac (copiar outro texto qualquer).
 
+Para ter a certeza de que não se copiou a site key (24 caracteres, também começa por `0x4AA`), compara-se o ficheiro com ela, que é pública: `grep -qx '<site key>' ficheiro && echo ERRADO`. A secret key tem cerca de 35 caracteres.
+
+**Estado:** a 03/11/2026 o responsável copiou a chave secreta para `/srv/vn-invoice/secrets/turnstile_secret_key` (ficheiro 600, dono `deploy`). A primeira tentativa ficou com outro texto e a segunda com a site key; ambas foram substituídas. A prova final é o registo e o login a aceitarem o desafio no primeiro deploy (Fase 8).
+
 O mesmo procedimento serve para os outros segredos da tabela.
 
 ## No `compose.production.yaml` (Fase 8)

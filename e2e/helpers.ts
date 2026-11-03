@@ -15,6 +15,15 @@ export const secret = process.env.BETTER_AUTH_SECRET;
 export const databaseUrl = e2eDatabaseUrl();
 export const canRun = Boolean(secret && databaseUrl);
 
+/** Turnstile ligado no .env.local (em desenvolvimento, só com as chaves de teste oficiais da Cloudflare). */
+export const captchaEnabled = process.env.TURNSTILE_ENABLED === "true";
+
+/** Com o Turnstile ligado, espera pelo token do widget antes de enviar (sem ele, o formulário recusa). */
+export async function waitForCaptcha(page: Page) {
+  if (!captchaEnabled) return;
+  await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 15_000 });
+}
+
 export type TestAccount = { email: string; password: string; name: string; company: string };
 
 export function newTestAccount(prefix: string): TestAccount {
@@ -33,6 +42,7 @@ export async function registerWithCompany(page: Page, account: TestAccount) {
   await page.getByLabel("Email", { exact: true }).fill(account.email);
   await page.getByLabel("Senha", { exact: true }).fill(account.password);
   await page.getByLabel("Repita a senha").fill(account.password);
+  await waitForCaptcha(page);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page.getByText("Veja o seu email")).toBeVisible();
 

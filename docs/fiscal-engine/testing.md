@@ -27,7 +27,8 @@ Testes em `tests/fiscal-engine/` com `node:test`. Duas categorias sempre separad
 | 18 | Regras expiradas/suspensas | T | ✅ não aplicadas (todos os estados não activos) |
 | 19 | Precisão e arredondamentos | T | ✅ via equivalência + testes existentes |
 | 20 | Compatibilidade com schemas oficiais | T | payload AGT (existente) e XSD SAF-T (quando obtido) |
-| — | Equivalência com o cálculo actual | T | ✅ `tests/fiscal-engine/equivalence.test.ts` — casos-armadilha + 2 000 documentos aleatórios (semente fixa): valores idênticos |
+| — | Equivalência com o cálculo actual | T | ✅ `tests/fiscal-engine/equivalence.test.ts` — casos-armadilha + 2 000 documentos aleatórios (semente fixa): valores idênticos entre o motor, a fachada `calculate.ts` (M2) e a cópia congelada do cálculo anterior |
+| — | Totais na emissão (M2) | T | ✅ `tests/fiscal-engine/issuance.test.ts` — o servidor chega aos totais do editor; regra inactiva ou desconhecida não emite; totais adulterados ou em falta são recusados; recibos. Integração: `business-data.int.ts` (recusa sem gastar número) |
 | — | Determinismo | T | ✅ `tests/fiscal-engine/engine.test.ts` |
 
 Nenhum teste simula respostas oficiais da AGT como reais.

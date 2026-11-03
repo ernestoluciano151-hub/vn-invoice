@@ -5,7 +5,7 @@ Cada passo só avança se o anterior não tiver falhas críticas e a suite compl
 | Passo | Conteúdo | Muda comportamento? | Critério de saída |
 |---|---|---|---|
 | ✅ M1 (29/10/2026) | Criar `src/modules/fiscal-engine/domain` (tipos, catálogo em memória, rounding, calculate, validate, explain) com **apenas** a regra "não sujeito/sem imposto" activa | Não | Testes de equivalência: resultados idênticos aos de `invoicing/domain/calculate.ts` em todos os casos existentes |
-| M2 — **aguarda autorização** | `invoicing/domain/calculate.ts` passa a fachada do motor; UI inalterada | Não (equivalência provada em 2 000 documentos) | 68+ testes verdes; verificação visual |
+| ✅ M2 (03/11/2026, autorizado pelo responsável) | `invoicing/domain/calculate.ts` passa a fachada do motor (`calculateFiscalDocument` com o catálogo das taxas do editor); UI inalterada. Na emissão, o servidor recalcula os totais com o motor e o catálogo real (`fiscal-engine/issuance.ts`) e só congela se baterem com os que a pessoa viu; senão recusa sem gastar número | Não (equivalência provada em 2 000 documentos contra uma cópia congelada do cálculo anterior, `tests/fiscal-engine/reference/legacy-calculate.ts`) | Suite completa verde; e2e de emissão verde |
 | M3 | Fonte única de tipos documentais (D-1) consumida por invoicing e AGT | Não | Teste que compara listas falha se divergirem |
 | M4 | Validação fiscal sai de `validate.ts` para o motor (D-5) | Não (mesmas mensagens) | Testes de validação inalterados |
 | M5 | Desconto global ([ARQ]) | Sim, funcionalidade nova | Testes de rateio e resíduo; `settlementAmount` coerente |

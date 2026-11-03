@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DataReady } from "@/components/layout/data-ready";
 import { connection } from "next/server";
 import { InvoiceEditor } from "@/components/invoicing/invoice-editor";
 import { ReceiptEditor } from "@/components/payments/receipt-editor";
@@ -26,7 +27,7 @@ export default async function NewInvoicePage({
   await connection();
   const { tipo, documento } = await searchParams;
   // O recibo tem formulário próprio (?tipo=recibo&documento=<id da factura>).
-  if (tipo === "recibo") return <ReceiptEditor today={todayInLuanda()} forDocumentId={typeof documento === "string" ? documento : undefined} />;
+  if (tipo === "recibo") return <DataReady><ReceiptEditor today={todayInLuanda()} forDocumentId={typeof documento === "string" ? documento : undefined} /></DataReady>;
   const initialType = (typeof tipo === "string" && TYPE_PARAM[tipo]) || "invoice";
-  return <InvoiceEditor today={todayInLuanda()} agtEnvironment={currentAgtEnvironment()} initialType={initialType} />;
+  return <DataReady><InvoiceEditor today={todayInLuanda()} agtEnvironment={currentAgtEnvironment()} initialType={initialType} /></DataReady>;
 }

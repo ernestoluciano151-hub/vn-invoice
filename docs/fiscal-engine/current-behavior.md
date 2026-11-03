@@ -2,6 +2,8 @@
 
 > 29/10/2026 · Fonte: `src/modules/invoicing/domain/calculate.ts`, `money.ts`, `config/tax-rates.ts`, `validate.ts`.
 > O novo núcleo (`src/modules/fiscal-engine/`) tem de reproduzir **exactamente** estes resultados (testes em `tests/fiscal-engine/equivalence.test.ts`).
+>
+> **03/11/2026 (M2):** `calculate.ts` é agora uma fachada do motor. O cálculo descrito aqui ficou congelado em `tests/fiscal-engine/reference/legacy-calculate.ts`, que é a referência da equivalência; os consumidores abaixo não mudaram.
 
 ## Funcionalidades que usam o cálculo
 

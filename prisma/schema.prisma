@@ -36,17 +36,20 @@ model AuditLog {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  members       Member[]
-  invitations   Invitation[]
+  id                      String                   @id
+  name                    String
+  email                   String
+  emailVerified           Boolean                  @default(false)
+  image                   String?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  sessions                Session[]
+  accounts                Account[]
+  members                 Member[]
+  invitations             Invitation[]
+  twoFactorEnabled        Boolean?                 @default(false)
+  twofactors              TwoFactor[]
+  communicationPreference CommunicationPreference?
 
   @@unique([email])
   @@map("user")
@@ -102,14 +105,20 @@ model Verification {
 }
 
 model Organization {
-  id          String       @id
-  name        String
-  slug        String
-  logo        String?
-  createdAt   DateTime
-  metadata    String?
-  members     Member[]
-  invitations Invitation[]
+  id            String          @id
+  name          String
+  slug          String
+  logo          String?
+  createdAt     DateTime
+  metadata      String?
+  members       Member[]
+  invitations   Invitation[]
+  profile       CompanyProfile?
+  customers     Customer[]
+  items         CatalogItem[]
+  documents     Document[]
+  deletedDrafts DeletedDraft[]
+  documentPdfs  DocumentPdf[]
 
   @@unique([slug])
   @@map("organization")
@@ -154,4 +163,189 @@ model RateLimit {
 
   @@unique([key])
   @@map("rateLimit")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tabelas de negócio (Fase 3). Todas têm `tenant_id` e só se lêem através de `tenantDb` (extensão
+// de isolamento, src/modules/tenancy). `data` guarda o registo do domínio tal como era guardado no
+// navegador; as colunas ao lado são as que a base de dados precisa de garantir (unicidade, imutabilidade).
+// ---------------------------------------------------------------------------------------------
+
+/// Dados da empresa emitente. O NIF é único em todo o VN INVOICE (uma empresa, uma conta).
+model CompanyProfile {
+  tenantId  String       @id @map("tenant_id")
+  name      String
+  /// Nulo até ser indicado nas Configurações.
+  taxId     String?      @unique @map("tax_id")
+  data      Json
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("company_profile")
+}
+
+model Customer {
+  tenantId  String       @map("tenant_id")
+  id        String
+  name      String
+  taxId     String       @map("tax_id")
+  data      Json
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, id])
+  @@index([tenantId, name])
+  @@map("customer")
+}
+
+model CatalogItem {
+  tenantId  String       @map("tenant_id")
+  id        String
+  code      String
+  name      String
+  data      Json
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("catalog_item")
+}
+
+/// Documento comercial. Depois de numerado, os campos fiscais não mudam e a linha não se apaga
+/// (trigger `document_guard`); a numeração é única por série dentro da empresa.
+model Document {
+  tenantId  String       @map("tenant_id")
+  id        String
+  type      String
+  status    String
+  series    String?
+  sequence  Int?
+  number    String?
+  data      Json
+  issuedAt  DateTime?    @map("issued_at") @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  pdf       DocumentPdf?
+
+  @@id([tenantId, id])
+  @@unique([tenantId, series, sequence])
+  @@index([tenantId, status])
+  @@map("document")
+}
+
+/// PDF original de um documento emitido, guardado na emissão. Nunca muda nem se apaga (trigger
+/// `document_pdf_guard`); a base confirma o SHA-256, o tamanho e o tipo do conteúdo.
+model DocumentPdf {
+  tenantId        String       @map("tenant_id")
+  id              String       @default(uuid()) @db.Uuid
+  documentId      String       @map("document_id")
+  content         Bytes
+  sha256          String       @db.Char(64)
+  sizeBytes       Int          @map("size_bytes")
+  mimeType        String       @default("application/pdf") @map("mime_type")
+  /// Versão do modelo que desenhou o ficheiro (ex.: "a4-v1").
+  templateVersion String       @map("template_version")
+  /// Data e hora da emissão do documento.
+  issuedAt        DateTime     @map("issued_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Quem emitiu (ou, nos emitidos antes do arquivo, quem pediu o primeiro PDF).
+  createdBy       String?      @map("created_by")
+  tenant          Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  document        Document     @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, documentId])
+  @@map("document_pdf")
+}
+
+/// Rascunho apagado: o conteúdo sai, o motivo fica.
+model DeletedDraft {
+  tenantId   String       @map("tenant_id")
+  id         String
+  documentId String       @map("document_id")
+  data       Json
+  at         DateTime     @db.Timestamptz(3)
+  tenant     Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, id])
+  @@map("deleted_draft")
+}
+
+/// Preferências de comunicação por conta (Fase 2, doc. 05 §6). O pedido de newsletter só vale depois da
+/// dupla confirmação por email (Fase 7). Fonte única para o Brevo e o Listmonk, que ainda não existem.
+model CommunicationPreference {
+  userId     String   @id @map("user_id")
+  commercial Boolean  @default(false)
+  newsletter Boolean  @default(false)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("communication_preferences")
+}
+
+/// Prova de cada consentimento dado ou retirado. Só de acrescentar (trigger).
+model ConsentEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id")
+  /// "commercial" ou "newsletter".
+  purpose     String
+  value       Boolean
+  /// "sign_up" ou "preferences".
+  source      String
+  textVersion String   @map("text_version")
+  /// IP em hash (como na auditoria).
+  ip          String?
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([userId, occurredAt])
+  @@map("consent_events")
+}
+
+/// Fila dos emails transaccionais (doc. 05 §1): cada envio fica registado antes de sair e é tentado de novo
+/// se o Resend falhar. O assunto e o corpo (com o link) apagam-se quando o email sai ou deixa de valer.
+model EmailOutbox {
+  id              String    @id @default(uuid()) @db.Uuid
+  /// "verification", "password_reset", "password_changed", "invitation" ou "document".
+  kind            String
+  toAddress       String    @map("to_address")
+  subject         String?
+  html            String?
+  text            String?
+  /// "pending", "sending", "sent" ou "failed".
+  status          String    @default("pending")
+  attempts        Int       @default(0)
+  nextAttemptAt   DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// Motivo curto da última falha, sem links nem dados pessoais.
+  lastError       String?   @map("last_error")
+  providerId      String?   @map("provider_id")
+  /// Envio de um documento: empresa e PDF anexado (lido do arquivo no momento do envio).
+  tenantId        String?   @map("tenant_id")
+  attachmentPdfId String?   @map("attachment_pdf_id") @db.Uuid
+  attachmentName  String?   @map("attachment_name")
+  replyTo         String?   @map("reply_to")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt          DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@map("email_outbox")
 }

@@ -1,7 +1,14 @@
 // Matriz de permissões da empresa: tem de coincidir com docs/authorization.md §3.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROLE_PERMISSIONS, STATEMENTS, TENANT_ROLES, can, isTenantRole } from "../../src/modules/authorization/domain/permissions.ts";
+import {
+  ROLE_PERMISSIONS,
+  STATEMENTS,
+  TENANT_ROLES,
+  can,
+  isInvitableRole,
+  isTenantRole,
+} from "../../src/modules/authorization/domain/permissions.ts";
 
 // Linha a linha da tabela do documento: [recurso.acção, owner, admin, operator, accountant]
 const MATRIX: [string, boolean, boolean, boolean, boolean][] = [
@@ -59,4 +66,12 @@ test("papéis desconhecidos não são aceites", () => {
   assert.equal(isTenantRole("PLATFORM_ADMIN"), false);
   assert.equal(isTenantRole(undefined), false);
   assert.deepEqual(Object.keys(ROLE_PERMISSIONS).sort(), [...TENANT_ROLES].sort());
+});
+
+test("um convite nunca dá o papel de proprietário nem o «member» genérico", () => {
+  assert.equal(isInvitableRole("admin"), true);
+  assert.equal(isInvitableRole("operator"), true);
+  assert.equal(isInvitableRole("accountant"), true);
+  assert.equal(isInvitableRole("owner"), false);
+  assert.equal(isInvitableRole("member"), false);
 });

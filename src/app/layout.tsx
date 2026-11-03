@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0b1120", width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // A CSP usa um nonce por pedido (src/proxy.ts): as páginas têm de ser geradas no pedido, não no build.
+  await connection();
   return (
     <html lang="pt-AO" className={`${inter.variable} ${jakarta.variable}`}>
       <body className="liquid-mesh min-h-dvh antialiased">{children}</body>

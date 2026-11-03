@@ -1,9 +1,11 @@
-// Equivalência: o novo Fiscal Engine tem de produzir EXACTAMENTE os mesmos valores
-// que o cálculo actual (src/modules/invoicing/domain/calculate.ts) para as mesmas entradas.
+// Equivalência: o Fiscal Engine e a fachada que o usa desde a M2 (src/modules/invoicing/domain/calculate.ts)
+// têm de produzir EXACTAMENTE os mesmos valores que o cálculo anterior, guardado como cópia congelada em
+// tests/fiscal-engine/reference/legacy-calculate.ts.
 // Taxas de 10%, 14% e 0% isento usadas aqui são FICTÍCIAS (só exercitam a aritmética).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculateDocument as legacyCalculate } from "../../src/modules/invoicing/domain/calculate.ts";
+import { calculateDocument as legacyCalculate } from "./reference/legacy-calculate.ts";
+import { calculateDocument as facadeCalculate } from "../../src/modules/invoicing/domain/calculate.ts";
 import { CONFIGURED_TAX_RATES, NO_TAX, type TaxRate } from "../../src/modules/invoicing/config/tax-rates.ts";
 import { calculateFiscalDocument } from "../../src/modules/fiscal-engine/domain/calculate.ts";
 import { ROUNDING_V1 } from "../../src/modules/fiscal-engine/domain/rounding.ts";
@@ -40,6 +42,8 @@ function compare(lines: LineInput[], rates: readonly TaxRate[], label: string) {
     legacy.taxes.map((t) => ({ label: t.label, ratePercent: t.ratePercent, base: t.base, tax: t.tax })),
     `${label}: quadro de impostos difere`,
   );
+  // A fachada (o que a UI e o servidor usam) dá o mesmo objecto, campo a campo, que o cálculo anterior.
+  assert.deepEqual(facadeCalculate(lines, rates), legacy, `${label}: fachada difere do cálculo anterior`);
   return engine;
 }
 

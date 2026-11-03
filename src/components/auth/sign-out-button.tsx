@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { authClient } from "@/modules/identity/auth-client";
+import { resetChat } from "@/components/support/chatwoot";
 
 /** Termina a sessão no servidor e volta à página de entrada. */
 export function SignOutButton({ className }: { className?: string }) {
@@ -20,6 +21,7 @@ export function SignOutButton({ className }: { className?: string }) {
       setLoading(false);
       return setFailed(true);
     }
+    resetChat();
     router.replace("/entrar");
     router.refresh();
   }

@@ -26,6 +26,19 @@
 - **Migração do localStorage:** importador explícito, pedido pelo utilizador, com relatório. Os dados locais não são apagados.
 - **Saída:** migrações reproduzíveis do zero; suite de isolamento verde; os 161 testes actuais continuam verdes.
 
+**Estado a 02/11/2026 (em curso):**
+
+| Item | Estado |
+|---|---|
+| PostgreSQL 17 em Docker (`compose.dev.yaml`, OrbStack) e Prisma 7.10.1 | ✅ Feito |
+| Migrações `init`, `two_factor` e `audit_log_append_only` (só acrescentam) | ✅ Feito, aplicadas do zero na base de testes |
+| `audit_log` só de acrescentar: um trigger recusa `UPDATE`, `DELETE` e `TRUNCATE` | ✅ Feito e testado |
+| Extensão de isolamento (`scopedToTenant`, `tenantDb`) com a regra pura `scopeQueryArgs` | ✅ Feito; hoje cobre a `audit_log`, a única tabela de negócio que já existe |
+| Suite de acesso cruzado (`npm run test:integration`, base `vninvoice_test` separada) | ✅ Feita: leitura, escrita, actualização e eliminação na base; rotas do Better Auth |
+| Contexto do pedido (`requireTenantContext`) | ✅ Feito: sessão, empresa activa e papel lidos no servidor em cada pedido |
+| Tabelas de negócio (clientes, artigos, documentos) e chaves únicas com `tenant_id` | ⏳ Por fazer: cada tabela nova entra em `TENANT_SCOPED_MODELS` e na suite |
+| Importador do localStorage | ⏳ Por fazer |
+
 ## Fase 2 · Autenticação e empresas
 - Better Auth com o adaptador Prisma e os plugins `organization`, `admin`, `twoFactor`, `captcha` (Turnstile) e `nextCookies`.
 - Limite de tentativas guardado na base de dados.
@@ -39,12 +52,51 @@
   - Turnstile validado no servidor (teste com validação simulada identificada);
   - nenhum segredo no bundle do cliente (verificado).
 
+**Estado a 03/11/2026 (em curso):**
+
+| Item | Estado |
+|---|---|
+| Better Auth 1.7.15 com Prisma, `organization`, `twoFactor`, `captcha` e `nextCookies` | ✅ Feito |
+| Plugin `admin` (equipa da plataforma) | ⏳ Fase 6, com o backoffice |
+| Limite de tentativas na base de dados (login, registo, recuperação, verificação, códigos 2FA) | ✅ Feito |
+| Resend: confirmação, nova senha, senha alterada e convite | ✅ Feito e testado com entrega real |
+| Fila `email_outbox` com novas tentativas | ✅ Feito: até 5 tentativas (1, 5, 15 e 60 min), chave de idempotência do Resend, desiste quando o link expira, apaga o corpo depois do envio; processador a cada 60 s no servidor (`EMAIL_OUTBOX_WORKER`) |
+| `proxy.ts` e validação da sessão em cada página | ✅ Feito |
+| Criação de empresa, papéis `owner`, `admin`, `operator` e `accountant` | ✅ Feito; um convite nunca dá `owner` |
+| Convites de 7 dias (D-09 ainda proposta) e página `/convite/[id]` | ✅ Feito |
+| NIF único por empresa | ✅ Feito: `UNIQUE` em `company_profile.tax_id`, com mensagem clara na UI |
+| Consentimentos no registo | ✅ Feito: caixas por marcar no registo e em «A minha conta», com prova só de acrescentar (`consent_events`). Um «sim» só vale para as versões do texto aceites (`ACCEPTED_CONSENT_VERSIONS`); se o texto mudar, deixa de contar e «A minha conta» pede para renovar. Textos provisórios até J-05, J-06 e J-08 (perguntas no doc. 06); nada vai para o Brevo nem para o Listmonk |
+| Turnstile no registo, login e nova senha | ✅ Feito, desligado por omissão (`TURNSTILE_ENABLED`); widget de produção criado e chave secreta rodada (D-16). A aplicação lê os segredos de ficheiros (`<NOME>_FILE`, Docker secrets); a cópia da chave para o servidor é feita pelo responsável (`docs/infra/segredos-producao.md`) |
+| 2FA por aplicação autenticadora, com códigos de recuperação e bloqueio após 5 erros | ✅ Feito (opcional para clientes) |
+| Auditoria de login, falhas, saída, senha, 2FA, empresas e convites (IP em hash) | ✅ Feito |
+| Terminar sessão, menu da conta e página «A minha conta» | ✅ Feito |
+| e2e com Playwright | ✅ Feito: `@playwright/test` 1.64.1, `npm run test:e2e` (conta, consentimentos, documentos, relatórios, suporte, CSP). Desde 03/11/2026 correm num servidor próprio (porta 3200, pasta `.next-e2e`) e numa base descartável `*_e2e`, recriada antes de cada execução: a base de desenvolvimento deixou de receber dados de teste |
+| Verificação automática de segredos no bundle | ✅ Feito: `npm run check:client-secrets` depois de `npm run build` (valores das variáveis secretas e formatos de chaves) |
+| Código QR no 2FA (D-15) | ✅ Feito |
+
 ## Fase 3 · Facturação no servidor
 - Documentos, clientes, artigos e configurações passam para o Postgres, com as mesmas regras de domínio.
 - Numeração com bloqueio de série e `UNIQUE (tenant_id, series_id, number)`; documentos emitidos imutáveis (sem `UPDATE` nem `DELETE` nos campos fiscais).
 - PDF e envio por email (Resend).
 - A emissão fiscal continua bloqueada até à Fase 9.
 - **Saída:** 10 emissões concorrentes dão 10 números distintos; o teste de imutabilidade e o teste de equivalência do Fiscal Engine passam.
+
+**Estado a 03/11/2026 (em curso):**
+
+| Item | Estado |
+|---|---|
+| Tabelas `company_profile`, `customer`, `catalog_item`, `document`, `deleted_draft` com `tenant_id` e extensão de isolamento | ✅ Feito |
+| Server Actions com sessão, empresa activa do servidor e permissão em cada pedido | ✅ Feito |
+| Numeração atribuída pelo servidor sob bloqueio da série e `UNIQUE (tenant_id, series, sequence)` | ✅ Feito; 10 emissões concorrentes dão 1 a 10 |
+| Imutabilidade dos emitidos por trigger (sem apagar, sem mudar número, datas, totais ou empresa; anular só uma vez) | ✅ Feito e testado |
+| Importação, a pedido, dos dados guardados no browser (só rascunhos e pró-formas válidas) | ✅ Feito |
+| Totais recalculados no servidor na emissão | ✅ Feito (M2, autorizada a 03/11/2026): o servidor recalcula com o Fiscal Engine e o catálogo real e só congela se baterem com os que a pessoa viu; senão recusa sem gastar número. Testado (unidade, integração e e2e) |
+| Autor real no histórico dos documentos: o servidor carimba cada evento novo com o nome de quem tem a sessão | ✅ Feito e testado (integração e e2e) |
+| PDF original na emissão: tabela `document_pdf` (BYTEA), SHA-256 conferido pela base, sem substituição nem apagamento (triggers), descarga com o mesmo SHA-256 e auditoria | ✅ Feito e testado; modelo `a4-v1` com React-PDF |
+| Envio por email com o PDF original anexado, pela fila `email_outbox` (Resend), com auditoria e evento «Enviado» no histórico | ✅ Feito e testado (e2e com endereço de teste do Resend) |
+| Cópias de segurança e teste de recuperação (`npm run db:backup`, `npm run db:restore-check`): SHA-256 da cópia, contagens, cada PDF conferido, triggers presentes | ✅ Feito; cópia adulterada recusada. Cópias cifradas fora do servidor ficam para a Fase 8 |
+| PDF do recibo | ✅ Feito e testado: modelo próprio `a4-recibo-v1` com os totais congelados de cada documento pago, arquivado na emissão como os outros originais, descarga e envio por email |
+| Relatórios de gestão (resumo, documentos, IVA por taxa, clientes, em aberto) e exportação CSV auditada, só sobre os totais congelados | ✅ Feito e testado (unidade, integração e e2e). O SAF-T (AO) continua à espera dos requisitos oficiais |
 
 ## Fase 4 · Planos, subscrições e quotas
 - Catálogo versionado (doc. 04 §8), contratos com retrato congelado, contador mensal e trial.
@@ -75,6 +127,8 @@
 
 ## Fase 7 · Suporte e comunicação
 - Chatwoot: widget com identidade HMAC, caixa de email, indicadores no backoffice.
+
+**Estado a 03/11/2026 (adiantado):** Chatwoot 4.19.1 (edição comunitária) local em Docker (`compose.chatwoot.yaml`, `npm run support:*`), só em 127.0.0.1:3100. Página «Ajuda e suporte» com o widget, identidade assinada no servidor (HMAC-SHA256), atributos por lista fechada, interruptor `CHATWOOT_ENABLED` e estado real quando desligado ou sem resposta; a conversa sai do browser ao terminar a sessão. Testes e2e apagam os contactos que criam no Chatwoot local e ficam de fora quando ele está desligado. **Produção preparada, por instalar:** `deploy/chatwoot/` (Caddy com HTTPS, `FORCE_SSL`, SMTP do Resend, segredos fora do Git) e procedimento em `docs/infra/chatwoot-producao.md`; a CSP já autoriza a origem do Chatwoot quando ligado. Falta: o servidor auxiliar (D-05), a caixa `suporte@` (adiada pelo responsável) e os indicadores no backoffice (dependem da Fase 6).
 - Centro de consentimento e preferências; Brevo (eventos e webhooks de saída); Listmonk mais tarde (D-10).
 - **Saída:** a saída numa ferramenta propaga-se às outras; um contacto sem consentimento nunca chega ao Brevo ou ao Listmonk (teste).
 
@@ -82,6 +136,7 @@
 - Sentry com limpeza de dados (teste do `beforeSend`) e Umami.
 - Monitorização externa e página de estado.
 - Dockerfile, `compose.production.yaml`, Caddy, backups cifrados fora do servidor com restauro testado.
+- **Adiantado a 03/11/2026:** Content Security Policy com nonce por pedido (`src/proxy.ts`, `src/lib/security/csp.ts`), testada em e2e sem violações; segredos por ficheiro (`<NOME>_FILE`, lidos no arranque em `instrumentation.ts`).
 - Segundo servidor (D-05).
 - **Saída:** checklist de produção (`docs/deployment.md` §6 actualizado); restauro testado; termos e privacidade publicados (J-08).
 

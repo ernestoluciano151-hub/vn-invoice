@@ -136,6 +136,11 @@ export function aging(docs: readonly StoredDocument[], today: string): AgingBuck
   return acc.map((b) => ({ ...b, amount: b.amount.toFixed(2) }));
 }
 
+/** O mesmo cliente em documentos diferentes: pelo NIF quando existe, senão pela ficha. */
+export function customerKey(c: { id: string; taxId: string }): string {
+  return c.taxId.trim() ? `nif:${c.taxId.trim().toUpperCase()}` : `id:${c.id}`;
+}
+
 /** `firstDocumentId`: o documento em aberto que vence primeiro (o recibo abre a partir dele). */
 export type Debtor = { key: string; name: string; open: string; overdue: string; documents: number; share: string; firstDocumentId: string };
 
@@ -148,7 +153,7 @@ export function topDebtors(docs: readonly StoredDocument[], today: string, limit
     if (!c || !isIssued(d) || !SETTLEABLE_TYPES.includes(d.type)) continue;
     const open = new Money(settlement(d, docs).open);
     if (!open.gt(0)) continue;
-    const key = c.taxId.trim() ? `nif:${c.taxId.trim().toUpperCase()}` : `id:${c.id}`;
+    const key = customerKey(c);
     const row = by.get(key) ?? { name: c.name, open: ZERO, overdue: ZERO, documents: 0, first: d };
     row.open = row.open.plus(open);
     if (d.draft.dueDate < row.first.draft.dueDate) row.first = d;

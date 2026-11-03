@@ -7,6 +7,7 @@ import { Field, GlassInput } from "@/components/ui/field";
 import { authClient } from "@/modules/identity/auth-client";
 import { authErrorMessage, looksLikeEmail, MIN_PASSWORD_LENGTH, passwordProblem } from "@/modules/identity/messages";
 import { AuthForm, AuthNotice } from "./auth-form";
+import { useCaptcha, type CaptchaConfig } from "./captcha";
 
 const BACK_TO_SIGN_IN = (
   <Link href="/entrar" className="font-bold text-primary hover:underline">
@@ -14,7 +15,8 @@ const BACK_TO_SIGN_IN = (
   </Link>
 );
 
-export function RequestPasswordResetForm({ emailReady }: { emailReady: boolean }) {
+export function RequestPasswordResetForm({ emailReady, captchaConfig }: { emailReady: boolean; captchaConfig: CaptchaConfig }) {
+  const captcha = useCaptcha(captchaConfig);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,12 +25,18 @@ export function RequestPasswordResetForm({ emailReady }: { emailReady: boolean }
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!looksLikeEmail(email)) return setError("Este email não parece válido.");
+    if (captcha.waiting) return setError("Espere pela verificação de segurança e tente outra vez.");
     setLoading(true);
     setError(null);
-    const { error: failure } = await authClient.requestPasswordReset({ email: email.trim(), redirectTo: "/nova-senha" });
+    const { error: failure } = await authClient.requestPasswordReset({
+      email: email.trim(),
+      redirectTo: "/nova-senha",
+      fetchOptions: captcha.fetchOptions,
+    });
+    captcha.reset();
     setLoading(false);
-    // Só limites de tentativas aparecem como erro: nunca se revela se o email tem conta.
-    if (failure?.status === 429) return setError(authErrorMessage(failure));
+    // Só limites de tentativas e a verificação de segurança aparecem como erro: nunca se revela se o email tem conta.
+    if (failure?.status === 429 || failure?.status === 400 || failure?.status === 403) return setError(authErrorMessage(failure));
     setDone(true);
   }
 
@@ -65,6 +73,7 @@ export function RequestPasswordResetForm({ emailReady }: { emailReady: boolean }
           <GlassInput id={id} type="email" autoComplete="email" icon={<Mail className="size-4" />} value={email} onChange={(e) => setEmail(e.target.value)} />
         )}
       </Field>
+      {captcha.element}
     </AuthForm>
   );
 }

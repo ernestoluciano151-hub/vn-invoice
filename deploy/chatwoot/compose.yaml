@@ -1,0 +1,88 @@
+# Chatwoot de produção no servidor auxiliar (D-05), separado da facturação. Preparado a 03/11/2026, ainda
+# não instalado: o servidor auxiliar não existe. Baseado no docker-compose.production.yaml oficial
+# (github.com/chatwoot/chatwoot, guia «Docker» em developers.chatwoot.com), com o Caddy no lugar do Nginx
+# para o HTTPS. Procedimento: docs/infra/chatwoot-producao.md.
+#
+# Só o Caddy publica portas (80/443): portas publicadas por contentores contornam o UFW.
+# Os segredos ficam em ./secrets/chatwoot.env (600, fora do Git e da imagem); o domínio em .env (CHATWOOT_DOMAIN).
+x-chatwoot: &chatwoot
+  image: chatwoot/chatwoot:v4.19.1-ce
+  env_file: ./secrets/chatwoot.env
+  volumes:
+    - chatwoot_storage:/app/storage
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CHATWOOT_DOMAIN: ${CHATWOOT_DOMAIN:?defina CHATWOOT_DOMAIN no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - rails
+
+  rails:
+    <<: *chatwoot
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    restart: unless-stopped
+
+  sidekiq:
+    <<: *chatwoot
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    env_file: ./secrets/chatwoot.env
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: postgres
+    volumes:
+      - chatwoot_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    env_file: ./secrets/chatwoot.env
+    command: ["sh", "-c", 'redis-server --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - chatwoot_redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  chatwoot_storage:
+  chatwoot_pg:
+  chatwoot_redis:
+  caddy_data:
+  caddy_config:

@@ -5,6 +5,13 @@
 export const TENANT_ROLES = ["owner", "admin", "operator", "accountant"] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
 
+/** Papéis que um convite pode dar: o proprietário é único e não se convida. */
+export const INVITABLE_ROLES = ["admin", "operator", "accountant"] as const satisfies readonly TenantRole[];
+
+export function isInvitableRole(value: unknown): value is (typeof INVITABLE_ROLES)[number] {
+  return typeof value === "string" && (INVITABLE_ROLES as readonly string[]).includes(value);
+}
+
 /** Nomes dos papéis na interface (docs/authorization.md §2). */
 export const TENANT_ROLE_LABELS: Record<TenantRole, string> = {
   owner: "Proprietário",
@@ -60,6 +67,9 @@ export const ROLE_PERMISSIONS: Record<TenantRole, RolePermissions> = {
     report: ["view", "export"],
   },
 };
+
+/** Resposta quando o papel não permite a operação (acções do servidor). */
+export const NOT_ALLOWED = "O seu papel nesta empresa não permite esta operação.";
 
 export function isTenantRole(value: unknown): value is TenantRole {
   return typeof value === "string" && (TENANT_ROLES as readonly string[]).includes(value);

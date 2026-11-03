@@ -1,0 +1,99 @@
+/**
+ * Gravação de documentos no Postgres (infraestrutura). Recebe sempre o cliente preso à empresa activa
+ * (`scopedToTenant`), dentro de uma transacção. A numeração lê-se depois de um bloqueio por empresa e série;
+ * a unicidade e a imutabilidade dos documentos numerados são garantidas também pela base de dados.
+ */
+import type { Prisma } from "../../generated/prisma/client.ts";
+import type { scopedToTenant } from "../tenancy/tenant-client.ts";
+import { NOT_ALLOWED, type Action } from "../authorization/domain/permissions.ts";
+import { EMPTY_COMPANY, isCompanySettings } from "../company/domain/company-form.ts";
+import type { CompanySettings } from "../company/types.ts";
+import { seriesFor } from "./domain/lifecycle.ts";
+import { assignNumber, documentChangeErrors, followRenumber, issuanceTotalsFor, requiredDocumentPermission, withServerHistory } from "./domain/persistence.ts";
+import { companyIssueErrors } from "./domain/snapshot.ts";
+import { isStoredDocument, type StoredDocument } from "./stored.ts";
+import { archiveOriginalPdf, hasArchivablePdf } from "./pdf/archive.ts";
+
+type TenantClient = ReturnType<typeof scopedToTenant>;
+export type TenantTx = Parameters<Parameters<TenantClient["$transaction"]>[0]>[0];
+
+export type DocumentWriter = {
+  tenantId: string;
+  /** Quem tem a sessão: autor dos eventos novos do histórico e de quem emite o PDF original. */
+  userId: string;
+  userName: string;
+  can: (resource: "invoice" | "payment", action: Action<"invoice"> | Action<"payment">) => boolean;
+};
+
+/** Recusa com uma frase para a pessoa (regra de domínio ou permissão). */
+export class Refused extends Error {
+  override name = "Refused";
+}
+
+export function documentColumns(doc: StoredDocument) {
+  return {
+    type: doc.type,
+    status: doc.status,
+    series: doc.series,
+    sequence: doc.sequence,
+    number: doc.number,
+    issuedAt: doc.issuedAt ? new Date(doc.issuedAt) : null,
+    data: doc as unknown as Prisma.InputJsonValue,
+  };
+}
+
+/**
+ * Grava um documento com as regras de domínio. Na emissão, o número é atribuído aqui, lido sob bloqueio:
+ * devolve o documento tal como ficou gravado (o número pode ser outro do que o browser calculou).
+ */
+export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: StoredDocument, today: string): Promise<StoredDocument> {
+  const row = await tx.document.findFirst({ where: { id: input.id } });
+  const before = row && isStoredDocument(row.data) ? row.data : undefined;
+  let doc = withServerHistory(before, input, ctx.userName);
+  const need = requiredDocumentPermission(before, doc);
+  if (!ctx.can(need.resource, need.action)) throw new Refused(NOT_ALLOWED);
+
+  let seriesDocs: StoredDocument[] = [];
+  let companyErrors: string[] = [];
+  if (before?.status === "draft" && doc.status === "issued") {
+    const series = seriesFor(doc.type, doc.draft.issueDate);
+    // Uma emissão de cada vez por empresa e série: o número seguinte só se lê depois do bloqueio.
+    await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`${ctx.tenantId}:${series}`}))`;
+    seriesDocs = (await tx.document.findMany({ where: { series } })).map((r) => r.data).filter(isStoredDocument);
+    doc = assignNumber(doc, seriesDocs);
+    const profile = await tx.companyProfile.findFirst();
+    const company: CompanySettings = profile && isCompanySettings(profile.data) ? profile.data : EMPTY_COMPANY;
+    companyErrors = companyIssueErrors({ ...EMPTY_COMPANY, ...company, documents: { ...EMPTY_COMPANY.documents, ...company.documents } });
+  }
+  const errors = documentChangeErrors(before, doc, { seriesDocs, today, companyErrors });
+  if (errors.length) throw new Refused(errors[0]);
+  if (before?.status === "draft" && doc.status === "issued") {
+    // Os totais congelados são os do servidor (Fiscal Engine), nunca os que o browser enviou.
+    const frozen = issuanceTotalsFor(doc);
+    if (!frozen.ok) throw new Refused(frozen.error);
+    doc = { ...doc, totals: frozen.totals };
+  }
+
+  const columns = documentColumns(doc);
+  if (row) await tx.document.updateMany({ where: { id: doc.id }, data: columns });
+  else await tx.document.create({ data: { tenantId: ctx.tenantId, id: doc.id, ...columns } });
+  // O PDF original nasce na emissão, na mesma transacção: sem ele, a emissão não fica gravada.
+  if (before?.status === "draft" && doc.status === "issued" && hasArchivablePdf(doc)) {
+    await archiveOriginalPdf(tx, ctx.tenantId, doc, ctx.userId);
+  }
+  return doc;
+}
+
+/** Grava vários documentos na mesma transacção; os ligados acompanham um número reatribuído. */
+export async function writeDocuments(tx: TenantTx, ctx: DocumentWriter, docs: readonly StoredDocument[], today: string): Promise<StoredDocument[]> {
+  const saved: StoredDocument[] = [];
+  const renamed: { id: string; from: string; to: string; at: string }[] = [];
+  for (const input of docs) {
+    const doc = await writeDocument(tx, ctx, renamed.reduce(followRenumber, input), today);
+    if (input.number && doc.number && input.number !== doc.number) {
+      renamed.push({ id: doc.id, from: input.number, to: doc.number, at: doc.issuedAt ?? doc.updatedAt });
+    }
+    saved.push(doc);
+  }
+  return saved;
+}

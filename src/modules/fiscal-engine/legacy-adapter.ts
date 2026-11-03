@@ -1,12 +1,12 @@
 /**
  * Ponte entre o modelo antigo (TaxRate / LineInput de invoicing) e o Fiscal Engine.
- * Usada nos testes de equivalência e, depois de autorizada, na migração (passo M2).
+ * Usada pela fachada `invoicing/domain/calculate.ts` (passo M2, 03/11/2026) e pelos testes de equivalência.
  */
 import type { TaxRate } from "../invoicing/config/tax-rates.ts";
-import type { LineInput } from "../invoicing/domain/calculate.ts";
+import type { DocumentTotals, LineInput } from "../invoicing/domain/calculate.ts";
 import { NO_TAX } from "../invoicing/config/tax-rates.ts";
 import { RULE_UNCONFIGURED } from "./catalog/catalog-v1.ts";
-import type { FiscalLineInput, FiscalRule } from "./domain/types.ts";
+import type { FiscalLineInput, FiscalResult, FiscalRule } from "./domain/types.ts";
 
 const TREATMENT = { none: "unconfigured", standard: "subject", exempt: "exempt" } as const;
 
@@ -63,5 +63,27 @@ export function lineFromLegacy(line: LineInput, key: string): FiscalLineInput {
     unitPrice: line.unitPrice,
     discountPercent: line.discountPercent,
     ruleId: legacyRuleId(line.taxRateId),
+  };
+}
+
+/**
+ * Resultado do motor → totais no formato guardado nos documentos (`DocumentTotals`). O quadro de
+ * impostos sai pela ordem do motor (a da primeira linha de cada regra) e sem a regra «sem imposto».
+ */
+export function documentTotalsFromResult(result: FiscalResult, taxRateIdOf: (ruleId: string) => string): DocumentTotals {
+  return {
+    lines: result.lines.map((l) => ({ gross: l.gross, discount: l.discount, base: l.base, tax: l.tax, total: l.total })),
+    subtotal: result.totals.subtotal,
+    discountTotal: result.totals.discount,
+    netTotal: result.totals.net,
+    taxTotal: result.totals.tax,
+    total: result.totals.total,
+    taxes: result.byCategory.map((c) => ({
+      taxRateId: taxRateIdOf(c.ruleId),
+      label: c.label,
+      ratePercent: c.ratePercent,
+      base: c.base,
+      tax: c.taxAmount,
+    })),
   };
 }

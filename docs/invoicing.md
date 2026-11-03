@@ -135,7 +135,8 @@ Criar, editar (rascunho), duplicar, emitir, consultar, pesquisar (número, clien
 ## 7. PDF e integridade
 
 - Modelo A4 com logótipo, dados fiscais da empresa e do cliente, linhas, resumo de impostos, totais e condições.
-- Gerado na emissão, guardado em storage privado, com checksum. O ficheiro de um documento emitido nunca é regenerado com conteúdo diferente.
+- Gerado na emissão, na mesma transacção (D-17, 03/11/2026): React-PDF no servidor, modelo `a4-v1`, guardado na tabela `document_pdf` do Postgres (BYTEA) com `tenant_id`, documento, SHA-256, tamanho, tipo MIME, versão do modelo e data de emissão. A base confere o SHA-256 e o tamanho e recusa `UPDATE`, `DELETE` e `TRUNCATE`: o ficheiro de um documento emitido nunca é regenerado nem substituído. A descarga confere o SHA-256 antes de entregar e envia-o no cabeçalho `Repr-Digest`; cada descarga fica na auditoria. Os emitidos antes do arquivo ficam arquivados no primeiro pedido.
+- Rascunhos: desenhados na hora, com a marca, e nunca guardados. Recibo: PDF ainda por fazer (imprime-se da página).
 - Rascunhos têm marca de água "RASCUNHO — SEM VALOR FISCAL".
 - Campos `hash` e `previous_hash` reservados em `documents` para encadeamento de integridade por série. **O algoritmo, o conteúdo a assinar e a apresentação no documento não são definidos aqui** — dependem dos requisitos oficiais aplicáveis, que serão implementados quando disponíveis. Até lá não se afirma conformidade.
 

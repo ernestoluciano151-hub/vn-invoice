@@ -5,7 +5,8 @@ import type { EmailContent } from "./templates.ts";
  * Envio de emails transaccionais (Resend, doc. 05 §1). Sem chave ou remetente, o envio falha
  * com erro claro: nunca finge que enviou.
  */
-export type EmailMessage = EmailContent & { to: string; idempotencyKey?: string };
+export type EmailAttachment = { filename: string; content: Buffer; contentType: string };
+export type EmailMessage = EmailContent & { to: string; idempotencyKey?: string; replyTo?: string; attachments?: EmailAttachment[] };
 
 export interface EmailSender {
   send(message: EmailMessage): Promise<{ id: string }>;
@@ -17,7 +18,16 @@ export class EmailNotConfiguredError extends Error {
 
 export class EmailSendError extends Error {
   override name = "EmailSendError";
+  /** Recusa que não muda com novas tentativas (ex.: endereço inválido). */
+  readonly permanent: boolean;
+  constructor(message: string, permanent = false) {
+    super(message);
+    this.permanent = permanent;
+  }
 }
+
+/** Erros do Resend que repetir não resolve. */
+const PERMANENT_RESEND_ERRORS = new Set(["validation_error", "invalid_from_address", "invalid_to_address"]);
 
 type Env = Record<string, string | undefined>;
 
@@ -45,12 +55,14 @@ export function createEmailSender(config: EmailConfig): EmailSender {
   }
   const resend = new Resend(config.apiKey);
   return {
-    async send({ to, subject, html, text, idempotencyKey }) {
+    async send({ to, subject, html, text, idempotencyKey, replyTo, attachments }) {
       const { data, error } = await resend.emails.send(
-        { from: config.from, to, subject, html, text },
+        { from: config.from, to, subject, html, text, ...(replyTo ? { replyTo } : {}), ...(attachments?.length ? { attachments } : {}) },
         idempotencyKey ? { idempotencyKey } : undefined,
       );
-      if (error || !data) throw new EmailSendError(`O Resend recusou o envio: ${error?.name ?? "sem resposta"}.`);
+      if (error || !data) {
+        throw new EmailSendError(`O Resend recusou o envio: ${error?.name ?? "sem resposta"}.`, PERMANENT_RESEND_ERRORS.has(error?.name ?? ""));
+      }
       return { id: data.id };
     },
   };

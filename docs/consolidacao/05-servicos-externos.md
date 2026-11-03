@@ -11,7 +11,8 @@
 | Região de envio | `eu-west-1` (Irlanda). **Nota:** os dados de conta e os registos ficam nos EUA, segundo a documentação do Resend → J-07 |
 | Interface | `EmailSender.send({ template, to, data, idempotencyKey })` em `src/modules/communications` |
 | Modelos | Verificação, recuperação, aviso de senha alterada, convite, avisos de trial (15/7/3/1), referência de pagamento, pagamento confirmado, subscrição a expirar ou expirada, documento enviado ao cliente |
-| Fiabilidade | Fila na base de dados (`email_outbox`) com novas tentativas e chave de idempotência; nada se envia dentro da transacção de negócio |
+| Fiabilidade | Fila na base de dados (`email_outbox`) com novas tentativas e chave de idempotência; nada se envia dentro da transacção de negócio. **Feito 03/11/2026:** envio imediato e, se falhar, até 5 tentativas (1, 5, 15 e 60 min) feitas por um processador no servidor a cada 60 s (`EMAIL_OUTBOX_WORKER=false` desliga-o). Desiste quando o link já expirou (verificação e nova senha 1 h, convite 7 dias) ou numa recusa definitiva do Resend. Depois do envio ou da desistência, o assunto e o corpo (com o link) são apagados; fica o tipo, o destinatário, o estado e o id do Resend
+| Documentos aos clientes (03/11/2026) | Botão «Enviar por email» nos documentos emitidos (permissão `invoice:send`). A mensagem entra na mesma fila (tipo `document`, válida 7 dias) com o **PDF original** anexado: a fila guarda só a referência (`attachment_pdf_id`, chave estrangeira para `document_pdf`) e confere o SHA-256 antes de enviar. Responder vai para o email da empresa (`reply_to`). Máximo 5 envios por documento e hora; auditoria `document.emailed` com o destinatário em hash; evento «Enviado» no histórico. Texto neutro, sem afirmar validação pela AGT |
 | Registo | `communication_log`: tipo, modelo, destinatário (com hash em relatórios), estado devolvido, data. Sem o corpo completo de documentos |
 | Webhooks | Bounce e queixa → marcam o endereço e suspendem os envios não essenciais |
 | Segredos | `RESEND_API_KEY` só no servidor |
@@ -25,6 +26,7 @@
 | Regras oficiais | Token válido 300 s e de **uso único**. Verificar `hostname` (e `action`, se usada). Opcional: `remoteip` e `idempotency_key` |
 | Segredos | `TURNSTILE_SECRET_KEY` só no servidor; a *site key* é pública |
 | Testes | Validação simulada nos testes automáticos (identificada como teste); chaves de teste oficiais da Cloudflare em desenvolvimento |
+| Estado (03/11/2026) | Implementado no registo, login e nova senha, **desligado por omissão** (`TURNSTILE_ENABLED`). Widget de produção «VN INVOICE produção» criado na Cloudflare (D-16); chave secreta rodada; as chaves vão só para os segredos do servidor de produção, copiadas pelo responsável (procedimento em `docs/infra/segredos-producao.md`; a app lê `TURNSTILE_SECRET_KEY_FILE`). A CSP autoriza `https://challenges.cloudflare.com` em `script-src` e `frame-src`, como pede a documentação da Cloudflare. Os testes de integração enviam o token de teste oficial `XXXX.DUMMY.TOKEN.XXXX` |
 
 ## 3. Chatwoot (suporte)
 
@@ -36,6 +38,7 @@
 | Atributos enviados | ID interno da empresa, nome da empresa, plano, estado da subscrição, papel do utilizador. **Nunca** dados de documentos, NIF de clientes finais, chaves ou tokens |
 | Ligação ao backoffice | Leitura de relatórios e do estado da conta pela API (token só no servidor); ligação para a conversa a partir da ficha da empresa |
 | Equipas e regras de distribuição | Geridas no Chatwoot. Não se duplicam no backoffice |
+| Estado (03/11/2026) | **Desenvolvimento:** Chatwoot 4.19.1 edição comunitária em Docker (`compose.chatwoot.yaml`, a partir do `docker-compose.production.yaml` oficial), em 127.0.0.1:3100, Postgres (pgvector pg16) e Redis 7 próprios sem portas abertas, registo público desligado (`ENABLE_ACCOUNT_SIGNUP=false`), telemetria desligada. Segredos gerados por `npm run support:setup` em `.env.chatwoot.local` (ignorado pelo Git). Conta de administrador criada pelo responsável na página de instalação. **Na app:** página «Ajuda e suporte» carrega o SDK (`/packs/js/sdk.js`) só com `CHATWOOT_ENABLED=true`; `setUser` com o id interno e `identifier_hash` (HMAC-SHA256 com a chave da caixa, calculado no servidor; `CHATWOOT_HMAC_SECRET` nunca vai ao browser); `setCustomAttributes` só com `empresa_id`, `empresa` e `papel`; `reset()` ao terminar a sessão. **Produção:** servidor auxiliar (D-05), HTTPS obrigatório (a configuração recusa http). Ficheiros preparados em `deploy/chatwoot/` (compose a partir do oficial, Caddy com HTTPS automático e WebSockets, `FORCE_SSL=true`, SMTP do Resend `smtp.resend.com:587` com chave própria, segredos em `./secrets/chatwoot.env` fora do Git) e procedimento em `docs/infra/chatwoot-producao.md`. A CSP da app autoriza a origem do Chatwoot (script, iframe, ligações) só quando ligado. Por fazer: o servidor auxiliar, o domínio do suporte (por decidir), a caixa `suporte@` (adiada pelo responsável) e os indicadores no backoffice (Fase 6) |
 
 ## 4. Brevo (comercial)
 
@@ -215,7 +218,7 @@ BETTER_AUTH_SECRET, BETTER_AUTH_URL
 DATABASE_URL
 RESEND_API_KEY, EMAIL_FROM, RESEND_WEBHOOK_SECRET
 TURNSTILE_SITE_KEY (pública), TURNSTILE_SECRET_KEY
-CHATWOOT_BASE_URL, CHATWOOT_WEBSITE_TOKEN (pública), CHATWOOT_HMAC_SECRET, CHATWOOT_API_TOKEN
+CHATWOOT_ENABLED, CHATWOOT_BASE_URL, CHATWOOT_WEBSITE_TOKEN (pública), CHATWOOT_HMAC_SECRET, CHATWOOT_API_TOKEN (backoffice, mais tarde)
 BREVO_API_KEY, BREVO_WEBHOOK_SECRET
 LISTMONK_URL, LISTMONK_API_USER, LISTMONK_API_TOKEN
 SENTRY_DSN, SENTRY_AUTH_TOKEN (só no build)
@@ -225,4 +228,4 @@ EASYPAY_WIDGET_API_KEY, EASYPAY_WIDGET_CLIENT_ID, EASYPAY_WEBHOOK_SECRET (se exi
 *_ENABLED para cada integração
 ```
 
-Vão para o `.env.example` vazias, quando cada fase começar. Em produção ficam em Docker secrets, nunca na imagem.
+Vão para o `.env.example` vazias, quando cada fase começar. Em produção ficam em Docker secrets, nunca na imagem: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`, `CHATWOOT_HMAC_SECRET` e os segredos da EasyPay aceitam `<NOME>_FILE` (`docs/infra/segredos-producao.md`).

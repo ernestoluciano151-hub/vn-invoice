@@ -1,5 +1,5 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { createPrismaClient } from "./prisma-factory";
 
 /**
  * Um só cliente Prisma por processo (Prisma 7, adaptador pg). Em desenvolvimento o HMR recarrega
@@ -11,7 +11,7 @@ const globalForPrisma = globalThis as unknown as { vnPrisma?: PrismaClient };
 function createPrisma(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não está definida.");
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  return createPrismaClient(connectionString);
 }
 
 export const prisma = globalForPrisma.vnPrisma ?? createPrisma();

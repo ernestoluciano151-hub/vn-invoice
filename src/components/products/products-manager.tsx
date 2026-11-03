@@ -201,12 +201,13 @@ export function ProductsManager({ today }: { today: string }) {
         vatRegime={company.vatRegime}
         existingCodes={new Set(items.filter((i) => editing === "new" || i.id !== (editing as CatalogItem | null)?.id).map((i) => i.code.toLowerCase()))}
         onClose={() => setEditing(null)}
-        onSave={(item) => {
-          if (upsert(item)) {
+        onSave={async (item) => {
+          const saved = await upsert(item);
+          if (saved.ok) {
             toast({ tone: "success", title: editing === "new" ? "Item criado" : "Item actualizado", description: `${item.name} (${item.code})` });
             setEditing(null);
           } else {
-            toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+            toast({ tone: "error", title: "Não foi possível guardar", description: saved.error });
           }
         }}
       />
@@ -214,9 +215,12 @@ export function ProductsManager({ today }: { today: string }) {
       <ConfirmDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
-        onConfirm={() => {
-          if (toDelete) remove(toDelete.id);
+        onConfirm={async () => {
+          const target = toDelete;
           setToDelete(null);
+          if (!target) return;
+          const removed = await remove(target.id);
+          if (!removed.ok) toast({ tone: "error", title: "Não foi possível remover", description: removed.error });
         }}
         title="Remover item"
         confirmLabel="Remover"

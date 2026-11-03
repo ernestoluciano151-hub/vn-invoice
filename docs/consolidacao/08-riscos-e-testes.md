@@ -34,6 +34,8 @@
 | R-23 | Dependência de fornecedores (custos, preços, encerramento) | M | M | Interfaces (`EmailSender`, `MarketingSync`, …); dados na nossa base | Trocar o fornecedor no teste de contrato da interface |
 | R-24 | Segredos no frontend, nos logs ou na imagem Docker | B | A | Variáveis só no servidor; Docker secrets; revisão do bundle | Verificação automática do bundle por padrões de chaves |
 | R-25 | Afirmar no produto algo não verdadeiro (certificação, pagamento, validação AGT) | B | A | Regra n.º 2 das instruções; revisão de textos | Revisão de textos por fase |
+| R-26 | Um pedido para activar uma empresa alheia deixa a sessão sem empresa (comportamento do Better Auth, que recusa com 403) e a pessoa iria parar a «Criar empresa» | M | B | `restoreActiveTenant` repõe no servidor a primeira empresa de que a pessoa é membro | `tests/integration/cross-tenant-auth.int.ts` |
+| R-27 | Um link antigo de nova senha continuar válido depois de a senha mudar | M | A | Ao mudar a senha, todos os links de recuperação da conta são apagados | Verificado à mão (02/11/2026); falta teste automático |
 
 ## 2. Testes obrigatórios por área
 
@@ -49,5 +51,33 @@
 | Comunicação | Consentimento, saída, propagação, registo de envios, separação entre transaccional e marketing |
 | Privacidade | `beforeSend` do Sentry; atributos enviados ao Chatwoot e ao Brevo; URLs do Umami sem IDs |
 | Infraestrutura | Restauro de backup; só o proxy publica portas; segredos fora da imagem |
+
+### Estado a 03/11/2026
+
+| Teste | Onde | Comando |
+|---|---|---|
+| Isolamento entre empresas (clientes, artigos, documentos, perfil) e NIF único | `tests/integration/business-data.int.ts` | `npm run test:integration` |
+| 10 emissões concorrentes dão 10 números seguidos; número repetido recusado | idem | idem |
+| Imutabilidade dos emitidos (trigger), anular só uma vez, sem `TRUNCATE` | idem | idem |
+| Fila de emails: novas tentativas, recusa definitiva, link expirado, dois processadores sem envio duplicado | `tests/integration/email-outbox.int.ts` | idem |
+| Consentimentos (só um «sim» explícito conta; eventos só de acrescentar; um «sim» a um texto que mudou deixa de contar até ser renovado) | `tests/communications/consent.test.ts` | `npm test` |
+| Renovação do consentimento na página: aviso, caixa por marcar, novo evento com a versão actual | `e2e/consent.spec.ts` | `npm run test:e2e` |
+| Registo, email por confirmar, confirmação, empresa, entrada, nova senha | `e2e/account.spec.ts` | `npm run test:e2e` |
+| Nenhum segredo no código do browser | `scripts/check-client-secrets.mjs` | `npm run build && npm run check:client-secrets` |
+| PDF original: arquivado na emissão, SHA-256 conferido pela base, sem substituição nem apagamento (UPDATE, DELETE, TRUNCATE), anular mantém o original, isolamento, anexo da fila conferido | `tests/integration/document-pdf.int.ts`, `tests/documents/pdf.test.ts` | `npm run test:integration`, `npm test` |
+| Emitir pela página, descarregar o original duas vezes (mesmo SHA-256), enviar por email com anexo, autor real no histórico | `e2e/documents.spec.ts` | `npm run test:e2e` |
+| Cópia de segurança e recuperação: SHA-256 da cópia, restauro numa base temporária, contagens, cada PDF conferido, triggers presentes; cópia adulterada recusada | `scripts/db-backup.mjs`, `scripts/db-restore-check.mjs` | `npm run db:backup && npm run db:restore-check` |
+| Relatórios: Σ retratos = facturado e recebido do painel, IVA por taxa = IVA facturado, sem recálculo, NC negativa, anulados fora, período validado, CSV protegido contra fórmulas | `tests/documents/reports.test.ts` | `npm test` |
+| Relatórios lidos da base: só a empresa activa, sem rascunhos | `tests/integration/reports.int.ts` | `npm run test:integration` |
+| Relatórios na página: pró-forma à parte, CSV com auditoria, período inválido, operador sem acesso (página e CSV) | `e2e/reports.spec.ts` | `npm run test:e2e` |
+| Suporte: HMAC-SHA256 (vector RFC 4231), atributos só da lista fechada, configuração (desligado por omissão, https em produção) | `tests/support/support.test.ts` | `npm test` |
+| Totais na emissão (M2): o servidor chega aos totais do editor, regra inactiva ou desconhecida não emite, totais adulterados ou em falta recusados sem gastar número; fachada = cálculo anterior congelado em 2 000 documentos | `tests/fiscal-engine/issuance.test.ts`, `tests/fiscal-engine/equivalence.test.ts`, `tests/integration/business-data.int.ts` | `npm test`, `npm run test:integration` |
+| PDF do recibo: modelo próprio com os totais congelados de cada documento pago; arquivado com SHA-256; outra empresa não vê | `tests/documents/pdf.test.ts`, `tests/integration/document-pdf.int.ts` | `npm test`, `npm run test:integration` |
+| Segredos por ficheiro (`<NOME>_FILE`): lidos e sem quebra de linha, os dois definidos ou ficheiro vazio recusados sem mostrar o valor | `tests/secret-files.test.ts` | `npm test` |
+| CSP: nonce por pedido, sem `unsafe-inline`/`unsafe-eval` nos scripts em produção, terceiros só quando ligados | `tests/security-csp.test.ts` | `npm test` |
+| CSP no browser: nonce nos scripts do Next.js, nonce diferente por pedido, nenhuma violação nas páginas principais (com o widget do Chatwoot), controlo com uma imagem bloqueada | `e2e/csp.spec.ts` | `npm run test:e2e` |
+| Suporte com o Chatwoot local (caixa com validação de identidade obrigatória): widget identificado e verificado por HMAC, contacto só com nome e os três atributos (sem email), mensagem escrita no widget chega à caixa, identidade forjada recusada (401, sem contacto criado), a chave HMAC não aparece na página, ao terminar a sessão a conversa identificada sai do browser | `e2e/support.spec.ts` (precisa de `CHATWOOT_ENABLED=true`; fica de fora se o Chatwoot local não responder; apaga no fim os contactos que criou) | `npm run support:up && npm run test:e2e` |
+
+**Isolamento dos e2e (03/11/2026):** servidor próprio na porta 3200 e base descartável `*_e2e`, recriada antes de cada execução (`scripts/prepare-e2e-db.mjs`, recusa tudo o que não seja local); a base de desenvolvimento não recebe dados de teste.
 
 **Em todas as fases:** lint, typecheck e testes **executados**, com os resultados reais no relatório. Testes a passar não significam conformidade nem homologação.

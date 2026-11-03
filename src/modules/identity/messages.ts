@@ -14,6 +14,21 @@ const BY_CODE: Record<string, string> = {
   TOO_MANY_REQUESTS: "Fez muitas tentativas seguidas. Espere um pouco e tente outra vez.",
   ORGANIZATION_ALREADY_EXISTS: "Já existe uma empresa com este endereço. Escolha outro nome.",
   ORGANIZATION_SLUG_ALREADY_TAKEN: "Já existe uma empresa com este endereço. Escolha outro nome.",
+  INVALID_PASSWORD: "A senha não está certa.",
+  // Turnstile
+  VERIFICATION_FAILED: "Não conseguimos confirmar que é uma pessoa. Tente outra vez.",
+  MISSING_RESPONSE: "Espere pela verificação de segurança e tente outra vez.",
+  // Verificação em dois passos
+  INVALID_CODE: "O código não está certo. Confirme na aplicação autenticadora e tente outra vez.",
+  INVALID_BACKUP_CODE: "Este código de recuperação não é válido ou já foi usado.",
+  ACCOUNT_TEMPORARILY_LOCKED: "Demasiados códigos errados seguidos. Por segurança, espere 15 minutos e tente outra vez.",
+  INVALID_TWO_FACTOR_COOKIE: "O tempo para confirmar o código acabou. Entre outra vez com o email e a senha.",
+  TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "Demasiadas tentativas. Entre outra vez com o email e a senha.",
+  // Convites
+  INVITATION_NOT_FOUND: "Este convite não existe, já foi usado ou expirou.",
+  YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION: "Este convite foi enviado para outro email. Entre com a conta desse email.",
+  EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION: "Confirme primeiro o seu email e depois volte a este convite.",
+  ROLE_NOT_INVITABLE: "Esse papel não pode ser dado por convite.",
 };
 
 export type AuthErrorLike = { code?: string | null; status?: number | null; message?: string | null } | null | undefined;

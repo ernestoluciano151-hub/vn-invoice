@@ -27,10 +27,31 @@ export type TenantContext = {
   role: TenantRole;
 };
 
+type CurrentSession = NonNullable<Awaited<ReturnType<typeof getSession>>>;
+
+/**
+ * Sessão sem empresa activa mas com empresa: repõe a primeira de que é membro. Acontece, por exemplo,
+ * quando o Better Auth limpa a empresa activa depois de um pedido para uma empresa alheia (recusado).
+ */
+export async function restoreActiveTenant(session: CurrentSession): Promise<string | null> {
+  if (session.session.activeOrganizationId) return session.session.activeOrganizationId;
+  const membership = await prisma.member.findFirst({
+    where: { userId: session.user.id },
+    orderBy: { createdAt: "asc" },
+    select: { organizationId: true },
+  });
+  if (!membership) return null;
+  await prisma.session.update({
+    where: { id: session.session.id },
+    data: { activeOrganizationId: membership.organizationId },
+  });
+  return membership.organizationId;
+}
+
 /** Para as páginas da área de cliente: exige sessão, empresa activa e um papel conhecido. */
 export async function requireTenantContext(): Promise<TenantContext> {
   const session = await requireSession();
-  const tenantId = session.session.activeOrganizationId;
+  const tenantId = await restoreActiveTenant(session);
   if (!tenantId) redirect("/criar-empresa");
 
   // O papel é lido da base de dados a cada pedido: uma mudança de papel vale de imediato.

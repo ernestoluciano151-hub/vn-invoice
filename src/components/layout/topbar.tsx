@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Bell, Plus, Search, Wallet } from "lucide-react";
+import { Bell, Plus, Search, ShieldCheck, Wallet } from "lucide-react";
+import Link from "next/link";
 import { GlassButton, GlassLinkButton } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
 import { EmptyState, InDevelopmentState } from "@/components/ui/states";
@@ -94,14 +95,22 @@ function UserMenu() {
         </button>
       )}
     >
-      {() => (
+      {(close) => (
         <div className="p-2">
           <p className="font-display text-sm font-bold">{account.userName}</p>
           <p className="truncate text-xs text-ink-subtle">{account.userEmail}</p>
           <p className="mt-1 text-xs text-ink-subtle">
             {account.roleLabel} · {account.tenantName}
           </p>
-          <div className="mt-3 border-t border-white/50 pt-2">
+          <div className="mt-3 flex flex-col gap-0.5 border-t border-white/50 pt-2">
+            <Link
+              href="/app/conta"
+              onClick={close}
+              className="focus-ring inline-flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-ink-muted hover:bg-white/70 hover:text-ink"
+            >
+              <ShieldCheck aria-hidden className="size-4" />
+              A minha conta e segurança
+            </Link>
             <SignOutButton className="w-full rounded-xl px-2.5 py-2 text-xs text-ink-muted hover:bg-red-50/70 hover:text-danger-ink" />
           </div>
         </div>

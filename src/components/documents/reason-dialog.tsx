@@ -22,7 +22,7 @@ export function ReasonDialog({
   open: boolean;
   onClose: () => void;
   /** Devolve false se a acção falhou (o diálogo fica aberto). */
-  onConfirm: (reason: string) => boolean;
+  onConfirm: (reason: string) => Promise<boolean>;
   title: string;
   description: ReactNode;
   confirmLabel: string;
@@ -30,6 +30,7 @@ export function ReasonDialog({
 }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
 
   // O <dialog> só abre depois de montar, por isso o foco vai para o campo a seguir.
@@ -45,14 +46,17 @@ export function ReasonDialog({
     onClose();
   }
 
-  function confirm() {
+  async function confirm() {
     const invalid = validateReason(reason);
     if (invalid) {
       setError(invalid);
       field.current?.focus();
       return;
     }
-    if (onConfirm(reason.trim())) {
+    setBusy(true);
+    const done = await onConfirm(reason.trim());
+    setBusy(false);
+    if (done) {
       setReason("");
       setError(null);
     }
@@ -67,7 +71,7 @@ export function ReasonDialog({
       footer={
         <>
           <GlassButton onClick={close}>Voltar</GlassButton>
-          <GlassButton variant="dark" onClick={confirm}>
+          <GlassButton variant="dark" onClick={confirm} loading={busy}>
             {confirmLabel}
           </GlassButton>
         </>

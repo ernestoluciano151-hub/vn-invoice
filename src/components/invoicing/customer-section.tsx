@@ -26,7 +26,7 @@ export function CustomerSection({
   customers: Customer[];
   onSelect: (c: Customer | null) => void;
   /** Grava na lista de clientes; false se o armazenamento falhar. */
-  onSaveCustomer: (c: Customer) => boolean;
+  onSaveCustomer: (c: Customer) => Promise<boolean>;
   error?: string;
   /** Nota de crédito/débito: o cliente é o do documento de origem. */
   locked?: boolean;
@@ -231,8 +231,8 @@ export function CustomerSection({
         target={editing}
         existingTaxIds={existingTaxIds}
         onClose={() => setEditing(null)}
-        onSave={(c) => {
-          if (!onSaveCustomer(c)) return;
+        onSave={async (c) => {
+          if (!(await onSaveCustomer(c))) return;
           onSelect(c);
           setEditing(null);
         }}

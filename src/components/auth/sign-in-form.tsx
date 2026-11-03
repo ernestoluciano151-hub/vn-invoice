@@ -8,9 +8,11 @@ import { Field, GlassInput } from "@/components/ui/field";
 import { authClient } from "@/modules/identity/auth-client";
 import { authErrorMessage, looksLikeEmail } from "@/modules/identity/messages";
 import { AuthForm } from "./auth-form";
+import { useCaptcha, type CaptchaConfig } from "./captcha";
 
-export function SignInForm({ returnTo }: { returnTo: string }) {
+export function SignInForm({ returnTo, captchaConfig }: { returnTo: string; captchaConfig: CaptchaConfig }) {
   const router = useRouter();
+  const captcha = useCaptcha(captchaConfig);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,12 +24,26 @@ export function SignInForm({ returnTo }: { returnTo: string }) {
       setError("Escreva o seu email e a senha.");
       return;
     }
+    if (captcha.waiting) {
+      setError("Espere pela verificação de segurança e tente outra vez.");
+      return;
+    }
     setLoading(true);
     setError(null);
-    const { error: failure } = await authClient.signIn.email({ email: email.trim(), password });
-    setLoading(false);
+    const { data, error: failure } = await authClient.signIn.email({
+      email: email.trim(),
+      password,
+      fetchOptions: captcha.fetchOptions,
+    });
+    captcha.reset();
     if (failure) {
+      setLoading(false);
       setError(authErrorMessage(failure));
+      return;
+    }
+    // Conta com verificação em dois passos: falta o código da aplicação autenticadora.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      router.push(`/entrar/dois-passos?voltar=${encodeURIComponent(returnTo)}`);
       return;
     }
     router.push(returnTo);
@@ -80,6 +96,7 @@ export function SignInForm({ returnTo }: { returnTo: string }) {
       <Link href="/recuperar-senha" className="-mt-2 self-end text-xs font-semibold text-primary hover:underline">
         Esqueceu a senha?
       </Link>
+      {captcha.element}
     </AuthForm>
   );
 }

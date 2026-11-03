@@ -9,11 +9,13 @@ import {
   Ban,
   Check,
   Copy,
+  Download,
   FileMinus2,
   FileOutput,
   FilePlus2,
   History,
   Link2,
+  Mail,
   Pencil,
   Printer,
   Scale,
@@ -22,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
-import { GlassButton, GlassLinkButton } from "@/components/ui/button";
+import { GlassButton, GlassLinkButton, buttonClasses } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -54,6 +56,7 @@ import { useDocuments } from "./use-documents";
 import { DocumentPaper } from "./document-paper";
 import { ReceiptPaper } from "./receipt-paper";
 import { ReasonDialog } from "./reason-dialog";
+import { SendDocumentDialog } from "./send-document-dialog";
 import { documentTotals, formatDateTime, paperData } from "./document-view";
 
 const EVENT_LABEL: Record<DocumentEvent["action"], string> = {
@@ -90,11 +93,11 @@ const LINK_LABEL: Record<DocumentLink["relation"], string> = {
 /** Ligações que apontam para o documento «pai»: se este rascunho for apagado, o pai deixa de apontar para ele. */
 const PARENT_RELATIONS: DocumentLink["relation"][] = ["converted_from", "adjusts"];
 
-type Dialog = "delete" | "cancel" | "cancelReceipt" | "accept" | "refuse" | "convert" | null;
+type Dialog = "delete" | "cancel" | "cancelReceipt" | "accept" | "refuse" | "convert" | "send" | null;
 
 export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const hydrated = useHydrated();
-  const { documents, upsert, saveAll, removeDraft } = useDocuments();
+  const { documents, upsert, saveAll, removeDraft, reload } = useDocuments();
   const { company } = useCompanySettings();
   const [dialog, setDialog] = useState<Dialog>(null);
   const toast = useToast();
@@ -135,50 +138,54 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const fiscalActions = adjustable || canPay;
   const now = () => new Date().toISOString();
 
-  function storageFailed() {
-    toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+  function storageFailed(error: string) {
+    toast({ tone: "error", title: "Não foi possível guardar", description: error });
   }
 
-  function save(next: StoredDocument, title: string): boolean {
-    if (!upsert(next)) {
-      storageFailed();
+  async function save(next: StoredDocument, title: string): Promise<boolean> {
+    const saved = await upsert(next);
+    if (!saved.ok) {
+      storageFailed(saved.error);
       return false;
     }
     toast({ tone: "success", title });
     return true;
   }
 
-  function respond(response: "accepted" | "refused") {
+  async function respond(response: "accepted" | "refused") {
     const r = respondToProforma(doc!, response, now());
     setDialog(null);
     if (!r.ok) return toast({ tone: "error", title: "Não foi possível actualizar", description: r.reasons[0] });
-    save(r.value, response === "accepted" ? "Pró-forma marcada como aceite" : "Pró-forma marcada como recusada");
+    await save(r.value, response === "accepted" ? "Pró-forma marcada como aceite" : "Pró-forma marcada como recusada");
   }
 
-  function convert() {
+  async function convert() {
     const r = convertProformaToInvoice(doc!, localId("doc"), now(), today);
     setDialog(null);
     if (!r.ok) return toast({ tone: "error", title: "Não foi possível converter", description: r.reasons[0] });
-    if (!saveAll([r.value.proforma, r.value.invoice])) return storageFailed();
+    const saved = await saveAll([r.value.proforma, r.value.invoice]);
+    if (!saved.ok) return storageFailed(saved.error);
     toast({ tone: "success", title: "Rascunho de factura criado", description: "Reveja os dados antes de emitir." });
     router.push(`/app/invoices/${r.value.invoice.id}/edit`);
   }
 
-  function adjust(kind: AdjustmentKind) {
+  async function adjust(kind: AdjustmentKind) {
     const r = createAdjustment(doc!, kind, localId("doc"), now(), today, documents, () => localId("line"));
     if (!r.ok) return toast({ tone: "error", title: "Não foi possível criar", description: r.reasons[0] });
-    if (!saveAll([r.value.origin, r.value.adjustment])) return storageFailed();
+    const saved = await saveAll([r.value.origin, r.value.adjustment]);
+    if (!saved.ok) return storageFailed(saved.error);
     router.push(`/app/invoices/${r.value.adjustment.id}/edit`);
   }
 
-  function voidReceipt(reason: string): boolean {
+  async function voidReceipt(reason: string): Promise<boolean> {
     const r = cancelReceipt(doc!, reason, now(), documents);
     if (!r.ok) {
       toast({ tone: "error", title: "Não foi possível anular", description: r.reasons[0] });
       return false;
     }
-    if (!saveAll([r.value.receipt, ...r.value.settled])) {
-      storageFailed();
+    const saved = await saveAll([r.value.receipt, ...r.value.settled]);
+    if (!saved.ok) {
+      storageFailed(saved.error);
       return false;
     }
     setDialog(null);
@@ -186,25 +193,26 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
     return true;
   }
 
-  function duplicate() {
+  async function duplicate() {
     const copy = cloneDocument(doc!, localId("doc"), now(), today);
-    if (!upsert(copy)) return storageFailed();
+    const saved = await upsert(copy);
+    if (!saved.ok) return storageFailed(saved.error);
     toast({ tone: "success", title: "Cópia criada", description: "Abrimos o novo rascunho, com a data de hoje." });
     router.push(`/app/invoices/${copy.id}/edit`);
   }
 
-  function cancel(reason: string): boolean {
+  async function cancel(reason: string): Promise<boolean> {
     const r = cancelDocument(doc!, reason, now());
     if (!r.ok) {
       toast({ tone: "error", title: "Não foi possível anular", description: r.reasons[0] });
       return false;
     }
-    if (!save(r.value, `${type.shortLabel} ${doc!.number} anulada`)) return false;
+    if (!(await save(r.value, `${type.shortLabel} ${doc!.number} anulada`))) return false;
     setDialog(null);
     return true;
   }
 
-  function remove(reason: string): boolean {
+  async function remove(reason: string): Promise<boolean> {
     const at = now();
     const r = deleteDraft(doc!, reason, at, localId("deleted"));
     if (!r.ok) {
@@ -217,8 +225,9 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
       .map((l) => documents.find((d) => d.id === l.id))
       .filter((d) => d !== undefined)
       .map((p) => detachLink(p, doc!.id, at, `Rascunho de ${type.shortLabel.toLowerCase()} apagado: ${r.value.reason}`));
-    if (!removeDraft(r.value) || !saveAll(parents)) {
-      storageFailed();
+    const removed = await removeDraft(r.value, parents);
+    if (!removed.ok) {
+      storageFailed(removed.error);
       return false;
     }
     setDialog(null);
@@ -259,6 +268,17 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
               <GlassButton onClick={() => window.print()}>
                 <Printer aria-hidden className="size-4" />
                 Imprimir
+              </GlassButton>
+            )}
+            {/* Rota do servidor (não é uma página): ligação normal, abre o PDF noutro separador. */}
+            <a href={`/api/documents/${doc.id}/pdf`} target="_blank" rel="noopener" className={buttonClasses("glass", "md")}>
+              <Download aria-hidden className="size-4" />
+              {isDraft ? "PDF do rascunho" : "PDF"}
+            </a>
+            {doc.status === "issued" && (
+              <GlassButton onClick={() => setDialog("send")}>
+                <Mail aria-hidden className="size-4" />
+                Enviar por email
               </GlassButton>
             )}
             {canDuplicate && (
@@ -483,6 +503,22 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
         description="O recibo continua guardado, marcado como anulado e com o motivo. Os documentos que ele pagava voltam a ficar em aberto e o histórico deles regista a anulação."
         confirmLabel="Anular recibo"
         placeholder="Ex.: valor lançado no cliente errado"
+      />
+      <SendDocumentDialog
+        open={dialog === "send"}
+        onClose={() => setDialog(null)}
+        onSent={(r) => {
+          setDialog(null);
+          toast({
+            tone: "success",
+            title: r.status === "sent" ? `Enviado para ${r.to}` : "Fica na fila de envio",
+            description: r.status === "sent" ? undefined : "O email sai assim que o serviço responder. Não precisa de enviar de novo.",
+          });
+          void reload();
+        }}
+        documentId={doc.id}
+        title={`${type.label.toLowerCase()} ${doc.number ?? ""}`.trim()}
+        defaultTo={doc.draft.customer?.email ?? ""}
       />
       <ReasonDialog
         open={dialog === "delete"}

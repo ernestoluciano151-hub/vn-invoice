@@ -31,7 +31,7 @@ O produto tem três superfícies:
 | Newsletters | **Listmonk** | Fase 7, depois do Brevo (D-10) |
 | Erros e desempenho | **Sentry** (cloud) | Fase 8 |
 | Estatísticas | **Umami** (instalação própria). O Plausible fica só como alternativa | Fase 8 |
-| Testes | `node:test` (actual). Playwright para e2e na Fase 2 | Em uso / Fase 2 |
+| Testes | `node:test` (domínio e integração). Playwright 1.64.1 para e2e | Em uso |
 | Infraestrutura | Contabo VPS · Ubuntu 24.04 · Docker Compose · Caddy (HTTPS) | Servidor pronto, app por publicar |
 
 Nenhuma tecnologia nova entra sem: (a) leitura da documentação oficial, (b) registo na matriz (doc. 02) e (c) aprovação.
@@ -85,6 +85,7 @@ Regras:
   2. cliente Prisma com extensão que injecta e exige `tenant_id`;
   3. chaves únicas compostas com `tenant_id`.
 - **Teste obrigatório:** suite de acesso cruzado, em que a empresa B nunca obtém dados da empresa A, em leitura, escrita, actualização e eliminação.
+- **Implementado (02/11/2026):** a barreira 2 é `scopedToTenant(prisma, tenantId)` (`src/modules/tenancy/tenant-client.ts`), usada através de `tenantDb(ctx.tenantId)`. Junta o `tenantId` a todas as operações dos modelos em `TENANT_SCOPED_MODELS`, recusa um `tenantId` diferente vindo do código e recusa operações sem regra. O cliente base fica para o Better Auth e para a plataforma. SQL directo (`$queryRaw`) não passa pela extensão e não deve ser usado em tabelas de negócio.
 - **Enterprise:** condições individuais vivem em registos do próprio tenant (contrato e versão de plano privada). Nunca há partilha de tabelas de configuração entre tenants.
 - **Equipa da plataforma:** é outra classe de utilizador (doc. 03). Não é membro de empresas e passa por guardas próprias.
 
@@ -108,6 +109,24 @@ Regras próprias por cima do Better Auth (não duplicam o que ele faz):
 - **NIF único entre empresas activas**, com um só trial por NIF (doc. 04).
 - Domínios de email descartáveis recusados no registo.
 - Ao mudar a senha, todas as sessões terminam e chega um email de aviso.
+
+**Implementado (02/11/2026)**, em `src/modules/identity/auth.ts`:
+- **Ao mudar a senha**, terminam as sessões, chega o aviso e os outros links de nova senha da conta deixam de valer (R-27).
+- **Convites:** só dão `admin`, `operator` ou `accountant`, e o mesmo vale ao mudar o papel de um membro (`isInvitableRole`). A página `/convite/[id]` mostra a empresa, quem convidou, o papel e o prazo. Quem não tem conta regista-se e volta ao convite depois de confirmar o email.
+- **Auditoria:** um hook `after` do Better Auth traduz cada pedido num evento (`describeAuthEvent`, função pura e testada). Ficam registados:
+  - login, falha de login e pedido do segundo passo;
+  - saída;
+  - nova senha e email confirmado;
+  - activação e desactivação do 2FA;
+  - criação, alteração e troca de empresa;
+  - convites, entradas, mudanças de papel e saídas de membros.
+  O IP e o email das falhas ficam em hash HMAC, com uma chave derivada do `BETTER_AUTH_SECRET`. Os metadados perdem qualquer campo com nome de segredo.
+- **Turnstile:** `loadTurnstileConfig`. Desligado sem `TURNSTILE_ENABLED=true`. Ligado sem chaves, a app não arranca. As chaves de teste da Cloudflare são recusadas em produção. Com chaves reais, o domínio do token é verificado.
+- **2FA:**
+  - página «A minha conta» (`/app/conta`), com activação por senha, chave para a aplicação autenticadora e 10 códigos de recuperação;
+  - segundo passo do login em `/entrar/dois-passos`, com a opção «confiar neste dispositivo» durante 30 dias;
+  - bloqueio de 15 minutos após 5 códigos errados.
+- **Empresa activa:** se o Better Auth a limpar (pedido recusado para uma empresa alheia), `restoreActiveTenant` repõe no servidor a primeira empresa de que a pessoa é membro (R-26).
 
 ## 7. Infraestrutura
 

@@ -126,10 +126,11 @@ function ReceiptForm({
   for (const id of invalidInputs) errors.allocations[id] = "Valor inválido.";
   const total = (preview?.payment?.allocations ?? []).reduce((s, a) => s.plus(a.amount), ZERO);
 
-  function persist(): StoredDocument | null {
+  async function persist(): Promise<StoredDocument | null> {
     const next = buildDoc(new Date().toISOString());
-    if (!next || !upsert(next)) {
-      toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+    const saved = next ? await upsert(next) : null;
+    if (!next || !saved?.ok) {
+      toast({ tone: "error", title: "Não foi possível guardar", description: saved && !saved.ok ? saved.error : "Escolha o cliente." });
       return null;
     }
     if (!docId) {
@@ -139,12 +140,12 @@ function ReceiptForm({
     return next;
   }
 
-  function save() {
+  async function save() {
     if (!customer) {
       setShowErrors(true);
       return;
     }
-    if (persist()) toast({ tone: "success", title: "Rascunho de recibo guardado", description: "Encontra-o em Pagamentos e na lista de documentos." });
+    if (await persist()) toast({ tone: "success", title: "Rascunho de recibo guardado", description: "Encontra-o em Pagamentos e na lista de documentos." });
   }
 
   function issue() {
@@ -157,17 +158,21 @@ function ReceiptForm({
     setDialog(reasons.length ? { kind: "blocked", reasons } : { kind: "confirm" });
   }
 
-  function confirmIssue() {
-    const saved = persist();
+  async function confirmIssue() {
+    const saved = await persist();
     if (!saved) return;
     const now = new Date().toISOString();
     const r = issueDocument(saved, { all: documents, today, now, companyErrors: companyIssueErrors(company), company: companySnapshot(company), totals: receiptTotals(saved.payment) });
     if (!r.ok) return setDialog({ kind: "blocked", reasons: r.reasons });
-    if (!saveAll(afterIssue(r.value, documents, now))) {
-      toast({ tone: "error", title: "Não foi possível emitir", description: "O armazenamento do navegador não está disponível." });
+    const issued = await saveAll(afterIssue(r.value, documents, now));
+    if (!issued.ok) {
+      setDialog(null);
+      toast({ tone: "error", title: "Não foi possível emitir", description: issued.error });
       return;
     }
-    toast({ tone: "success", title: `Recibo ${r.value.number} emitido` });
+    // O número final é o que o servidor atribuiu.
+    const number = issued.value.find((d) => d.id === r.value.id)?.number ?? r.value.number;
+    toast({ tone: "success", title: `Recibo ${number} emitido` });
     router.push(`/app/invoices/${r.value.id}`);
   }
 

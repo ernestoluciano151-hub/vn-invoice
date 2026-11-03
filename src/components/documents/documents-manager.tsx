@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FilePlus2, FileText, Search } from "lucide-react";
@@ -83,15 +83,11 @@ type Row = { doc: StoredDocument; status: DisplayStatus; payment: SettlementView
 
 export function DocumentsManager({ today }: { today: string }) {
   const hydrated = useHydrated();
-  const { documents, deletedDrafts, migrateLegacyDraft } = useDocuments();
+  const { documents, deletedDrafts } = useDocuments();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<"all" | DocumentTypeCode>("all");
   const router = useRouter();
-
-  useEffect(() => {
-    if (hydrated) migrateLegacyDraft();
-  }, [hydrated, migrateLegacyDraft]);
 
   const rows = useMemo<Row[]>(
     () =>

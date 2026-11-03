@@ -48,11 +48,34 @@
 | J-03 | Selo: sujeito passivo e menção de isenção no recibo | Recibos | B4, B5 | PENDENTE |
 | J-04 | Prazo de conservação dos documentos e dados; quem responde quando o subscritor deixa de pagar ou elimina a conta | Retenção, eliminação de contas | B6, P-LEG-02 | PENDENTE |
 | J-05 | Protecção de dados pessoais (Lei n.º 22/11, confirmar a versão em vigor): registo ou notificação à Agência de Protecção de Dados, bases legais, direitos dos titulares | Lançamento | (novo) | PENDENTE |
-| J-06 | Consentimento para marketing (Brevo, Listmonk): requisitos de recolha, prova e saída | Fase 7 | (novo) | PENDENTE |
+| J-06 | Consentimento para marketing (Brevo, Listmonk): requisitos de recolha, prova e saída. **Nota de pesquisa (03/11/2026, não é parecer):** a Lei n.º 22/11 pede consentimento livre, específico, expresso e informado (art. 5.º a)); para publicidade por email, consentimento expresso, comunicação à APD, saída gratuita a qualquer momento e lista de oposições (art. 19.º); informação ao titular na recolha (art. 25.º). Os textos do registo e de «A minha conta» foram reescritos nesse sentido (`CONSENT_TEXT_VERSION` 2026-11-03-lei-22-11-rev1) e continuam **provisórios** (perguntas em §3.1; mudar um texto pede de novo o consentimento) até ao parecer, à identificação do responsável pelo tratamento (J-08) e à comunicação à APD (J-05). Nada é enviado ao Brevo ou ao Listmonk antes disso | Fase 7 | (novo) | PENDENTE |
 | J-07 | Transferência internacional de dados: servidor Contabo (UE); Resend (dados de conta nos EUA); Brevo (UE); Sentry; Cloudflare; Chatwoot Cloud, se escolhido. Precisa de autorização? Que cláusulas? | Escolha de fornecedores e regiões | (novo) | PENDENTE |
 | J-08 | Termos de serviço, política de privacidade, contrato de subcontratação de dados (o VN INVOICE trata dados dos clientes das empresas por conta delas) | Lançamento | (novo) | PENDENTE |
 | J-09 | Guarda e uso da chave privada AGT de cada contribuinte por um SaaS: mandato ou contrato necessário | Integração AGT | P-AGT-09 | PENDENTE |
 | J-10 | Acesso assistido do suporte ao conteúdo de uma empresa: forma do consentimento e registo | Backoffice (D-07) | (novo) | PENDENTE |
+
+### 3.1 Perguntas ao jurista sobre consentimentos e privacidade (J-05, J-06, J-08)
+
+Preparadas a 03/11/2026 para enviar com os textos actuais (`src/modules/communications/domain/consent.ts`, versão `2026-11-03-lei-22-11-rev1`). Nenhuma resposta recebida. O que já está feito na app: caixas por finalidade, por marcar; prova só de acrescentar (finalidade, sim ou não, origem, versão do texto, data, IP em hash); saída a qualquer momento em «A minha conta»; um «sim» só vale para versões do texto aceites e, quando o texto muda, deixa de contar até a pessoa o renovar.
+
+**J-05 · Protecção de dados**
+- Qual é a versão em vigor da Lei n.º 22/11 e há regulamentação posterior aplicável a um SaaS?
+- O VN INVOICE tem de notificar ou pedir autorização à Agência de Protecção de Dados antes de começar? Para que tratamentos (contas, facturação dos subscritores, marketing, suporte)?
+- Que base legal usamos para cada tratamento (contrato, obrigação legal, consentimento, interesse legítimo, se existir na lei angolana)?
+- Prazos e forma de resposta aos pedidos de acesso, rectificação, oposição e eliminação.
+
+**J-06 · Consentimento para marketing**
+- Os dois textos (ofertas e newsletter) cumprem o «livre, específico, expresso e informado»? Que mudanças pede?
+- A informação junto das caixas chega para o art. 25.º ou falta identificar o responsável, a finalidade, os destinatários (Brevo, Listmonk) e a transferência para fora de Angola?
+- A prova que guardamos chega? Falta alguma coisa (por exemplo, o texto integral em vez da versão, o user-agent)?
+- Quando um texto muda, que mudanças obrigam a pedir de novo o consentimento e quais permitem manter o anterior? (Hoje qualquer mudança obriga; uma versão antiga só volta a valer com a sua confirmação, em `ACCEPTED_CONSENT_VERSIONS`.)
+- A «lista de oposições» do art. 19.º é a nossa lista de supressão (quem retirou) ou um registo público a consultar antes de enviar?
+- Por quanto tempo guardamos a prova depois de a pessoa retirar o consentimento ou apagar a conta?
+
+**J-08 · Termos, privacidade e subcontratação**
+- Quem é o responsável pelo tratamento (identificação legal da empresa titular do VN INVOICE) e que contacto aparece nos textos?
+- Os dados dos clientes finais das empresas subscritoras: o VN INVOICE é subcontratante delas? Que contrato de subcontratação é preciso e o que tem de dizer?
+- A política de privacidade e os termos de serviço têm de estar publicados antes da primeira conta real?
 
 ## 4. Pendências técnicas AGT e do motor fiscal
 

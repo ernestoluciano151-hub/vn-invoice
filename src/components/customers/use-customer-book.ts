@@ -1,15 +1,24 @@
 "use client";
 
-import { createLocalCollection } from "@/lib/use-local-collection";
+import { useCallback } from "react";
+import { loadCustomers, removeCustomer, saveCustomer } from "@/app/app/data-actions";
+import { createServerStore } from "@/lib/use-server-store";
 import type { Customer } from "@/modules/customers/types";
 
-const useCustomers = createLocalCollection<Customer>(
-  "vn-invoice:customers:v1",
-  (v): v is Customer => typeof v === "object" && v !== null && typeof (v as Customer).id === "string" && typeof (v as Customer).name === "string",
-);
+const store = createServerStore<Customer[]>(loadCustomers, []);
 
-/** Clientes guardados neste navegador até à base de dados (Fase 3). */
+/** Clientes da empresa activa, guardados no servidor. */
 export function useCustomerBook() {
-  const { records, upsert, remove } = useCustomers();
-  return { customers: records, upsert, remove };
+  const { data: customers, status, error } = store.useStore();
+  const upsert = useCallback(async (customer: Customer) => {
+    const result = await saveCustomer(customer);
+    if (result.ok) store.update((all) => [...all.filter((c) => c.id !== customer.id), customer]);
+    return result;
+  }, []);
+  const remove = useCallback(async (id: string) => {
+    const result = await removeCustomer(id);
+    if (result.ok) store.update((all) => all.filter((c) => c.id !== id));
+    return result;
+  }, []);
+  return { customers, upsert, remove, loaded: status === "ready", loadError: status === "error" ? error : undefined };
 }

@@ -1,52 +1,54 @@
 "use client";
 
 import { useCallback } from "react";
-import { createLocalCollection } from "@/lib/use-local-collection";
-import { isDeletedDraftRecord, isStoredDocument, type DeletedDraftRecord, type StoredDocument } from "@/modules/documents/stored";
-import { newDocument } from "@/modules/documents/domain/lifecycle";
-import { localId } from "@/lib/id";
-import type { InvoiceDraft } from "@/modules/invoicing/domain/draft";
+import { deleteDraft, loadDocuments, saveDocuments, type DocumentsSnapshot } from "@/app/app/data-actions";
+import { createServerStore } from "@/lib/use-server-store";
+import type { DeletedDraftRecord, StoredDocument } from "@/modules/documents/stored";
 
-const useDocumentCollection = createLocalCollection<StoredDocument>("vn-invoice:documents:v1", isStoredDocument);
-const useDeletedDrafts = createLocalCollection<DeletedDraftRecord>("vn-invoice:documents-deleted:v1", isDeletedDraftRecord);
+const store = createServerStore<DocumentsSnapshot>(loadDocuments, { documents: [], deletedDrafts: [] });
 
-/** Rascunho único da versão anterior do editor. */
-const LEGACY_DRAFT_KEY = "vn-invoice:draft:v1";
-
-function parseLegacyDraft(raw: string | null): { savedAt: string; draft: InvoiceDraft } | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as { savedAt?: unknown; draft?: InvoiceDraft };
-    return typeof v?.savedAt === "string" && v.draft && Array.isArray(v.draft.lines) ? { savedAt: v.savedAt, draft: v.draft } : null;
-  } catch {
-    return null;
-  }
+function merge(all: StoredDocument[], changed: StoredDocument[]): StoredDocument[] {
+  const ids = new Set(changed.map((d) => d.id));
+  return [...all.filter((d) => !ids.has(d.id)), ...changed];
 }
 
-/** Documentos e registo de rascunhos apagados (neste navegador até à Fase 3). */
+/** Documentos e registo de rascunhos apagados da empresa activa, guardados no servidor. */
 export function useDocuments() {
-  const { records, upsert, remove } = useDocumentCollection();
-  const deleted = useDeletedDrafts();
+  const { data, status, error } = store.useStore();
 
-  /** Grava vários documentos de uma vez (ex.: pró-forma convertida + factura nova). */
-  const saveAll = useCallback((docs: StoredDocument[]) => docs.every((d) => upsert(d)), [upsert]);
+  /** Grava vários documentos de uma vez (ex.: pró-forma convertida + factura nova): ou todos, ou nenhum. */
+  const saveAll = useCallback(async (docs: StoredDocument[]) => {
+    const result = await saveDocuments(docs);
+    // O servidor devolve os documentos como ficaram gravados (na emissão, com o número que atribuiu).
+    if (result.ok) store.update((s) => ({ ...s, documents: merge(s.documents, result.value) }));
+    // Recusado (ex.: número tomado por outra emissão): volta a ler o estado real.
+    else void store.refresh();
+    return result;
+  }, []);
 
-  /** Apaga um rascunho e guarda o registo com o motivo. */
-  const removeDraft = useCallback(
-    (record: DeletedDraftRecord) => deleted.upsert(record) && remove(record.documentId),
-    [deleted, remove],
-  );
+  const upsert = useCallback((doc: StoredDocument) => saveAll([doc]), [saveAll]);
 
-  /** Passa o rascunho da versão anterior (se existir) para a lista de documentos, uma só vez. */
-  const migrateLegacyDraft = useCallback(() => {
-    try {
-      const legacy = parseLegacyDraft(window.localStorage.getItem(LEGACY_DRAFT_KEY));
-      if (!legacy) return;
-      if (upsert(newDocument(localId("doc"), legacy.draft, legacy.savedAt))) window.localStorage.removeItem(LEGACY_DRAFT_KEY);
-    } catch {
-      /* armazenamento indisponível */
-    }
-  }, [upsert]);
+  /** Apaga um rascunho, guarda o registo com o motivo e actualiza os documentos ligados. */
+  const removeDraft = useCallback(async (record: DeletedDraftRecord, related: StoredDocument[]) => {
+    const result = await deleteDraft(record, related);
+    if (result.ok) {
+      store.update((s) => ({
+        documents: merge(s.documents.filter((d) => d.id !== record.documentId), result.value.related),
+        deletedDrafts: [...s.deletedDrafts, result.value.record],
+      }));
+    } else void store.refresh();
+    return result;
+  }, []);
 
-  return { documents: records, upsert, saveAll, removeDraft, deletedDrafts: deleted.records, migrateLegacyDraft };
+  return {
+    documents: data.documents,
+    deletedDrafts: data.deletedDrafts,
+    upsert,
+    saveAll,
+    removeDraft,
+    /** Volta a ler do servidor (ex.: depois de um envio, que acrescenta ao histórico). */
+    reload: store.refresh,
+    loaded: status === "ready",
+    loadError: status === "error" ? error : undefined,
+  };
 }

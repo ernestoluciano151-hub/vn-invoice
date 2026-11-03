@@ -182,7 +182,7 @@ function EditorBody({
   }
 
   /** Grava o rascunho; devolve o documento guardado ou null. */
-  function persistDraft(): StoredDocument | null {
+  async function persistDraft(): Promise<StoredDocument | null> {
     const now = new Date().toISOString();
     const existing = docId ? documents.find((d) => d.id === docId) : undefined;
     let next: StoredDocument;
@@ -196,8 +196,9 @@ function EditorBody({
     } else {
       next = newDocument(localId("doc"), draft, now);
     }
-    if (!upsert(next)) {
-      toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+    const saved = await upsert(next);
+    if (!saved.ok) {
+      toast({ tone: "error", title: "Não foi possível guardar", description: saved.error });
       return null;
     }
     if (!docId) {
@@ -208,8 +209,8 @@ function EditorBody({
     return next;
   }
 
-  function handleSaveDraft() {
-    if (persistDraft()) toast({ tone: "success", title: "Rascunho guardado", description: "Encontra-o na lista de documentos." });
+  async function handleSaveDraft() {
+    if (await persistDraft()) toast({ tone: "success", title: "Rascunho guardado", description: "Encontra-o na lista de documentos." });
   }
 
   function focusFirstError() {
@@ -232,9 +233,9 @@ function EditorBody({
     setDialog(reasons.length ? { kind: "blocked", reasons } : { kind: "confirm" });
   }
 
-  function confirmIssue() {
+  async function confirmIssue() {
     setIssuing(true);
-    const saved = persistDraft();
+    const saved = await persistDraft();
     if (!saved) {
       setIssuing(false);
       return;
@@ -254,12 +255,16 @@ function EditorBody({
       return;
     }
     // Grava o documento e o que muda nos relacionados (origem da nota, adiantamentos).
-    if (!saveAll(afterIssue(r.value, documents, now))) {
+    const issued = await saveAll(afterIssue(r.value, documents, now));
+    if (!issued.ok) {
       setIssuing(false);
-      toast({ tone: "error", title: "Não foi possível emitir", description: "O armazenamento do navegador não está disponível." });
+      setDialog(null);
+      toast({ tone: "error", title: "Não foi possível emitir", description: issued.error });
       return;
     }
-    toast({ tone: "success", title: `${type.shortLabel} ${r.value.number} emitida` });
+    // O número final é o que o servidor atribuiu.
+    const number = issued.value.find((d) => d.id === r.value.id)?.number ?? r.value.number;
+    toast({ tone: "success", title: `${type.shortLabel} ${number} emitida` });
     router.push(`/app/invoices/${r.value.id}`);
   }
 
@@ -302,14 +307,14 @@ function EditorBody({
             customer={draft.customer}
             customers={customers}
             onSelect={selectCustomer}
-            onSaveCustomer={(c) => {
-              const ok = saveCustomer(c);
+            onSaveCustomer={async (c) => {
+              const saved = await saveCustomer(c);
               toast(
-                ok
+                saved.ok
                   ? { tone: "success", title: "Cliente guardado", description: c.name }
-                  : { tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." },
+                  : { tone: "error", title: "Não foi possível guardar", description: saved.error },
               );
-              return ok;
+              return saved.ok;
             }}
             error={shownErrors.customer}
             locked={Boolean(draft.origin)}
@@ -425,8 +430,8 @@ function EditorBody({
             {companyIncomplete ? (
               <GlassButton
                 variant="accent"
-                onClick={() => {
-                  if (!persistDraft()) return;
+                onClick={async () => {
+                  if (!(await persistDraft())) return;
                   setDialog(null);
                   router.push("/app/settings");
                 }}

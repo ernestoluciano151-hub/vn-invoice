@@ -1,23 +1,24 @@
 "use client";
 
 import { useCallback } from "react";
-import { createLocalCollection } from "@/lib/use-local-collection";
+import { loadCompany, saveCompany } from "@/app/app/data-actions";
+import { createServerStore } from "@/lib/use-server-store";
 import { EMPTY_COMPANY } from "@/modules/company/domain/company-form";
 import type { CompanySettings } from "@/modules/company/types";
 
-const useStore = createLocalCollection<CompanySettings>(
-  "vn-invoice:company:v1",
-  (v): v is CompanySettings => typeof v === "object" && v !== null && (v as CompanySettings).id === "company",
-);
+const store = createServerStore<CompanySettings | null>(loadCompany, null);
 
-/** Configurações da empresa guardadas neste navegador até à base de dados (Fase 3). */
+/** Configurações da empresa activa, guardadas no servidor. */
 export function useCompanySettings() {
-  const { records, upsert } = useStore();
-  const saved = records[0];
+  const { data: saved, status, error } = store.useStore();
   // Preenche campos novos com os valores por omissão (registos gravados antes de existirem).
   const company: CompanySettings = saved
     ? { ...EMPTY_COMPANY, ...saved, documents: { ...EMPTY_COMPANY.documents, ...saved.documents } }
     : EMPTY_COMPANY;
-  const save = useCallback((next: CompanySettings) => upsert(next), [upsert]);
-  return { company, isConfigured: Boolean(saved?.name), save };
+  const save = useCallback(async (next: CompanySettings) => {
+    const result = await saveCompany(next);
+    if (result.ok) store.update(() => next);
+    return result;
+  }, []);
+  return { company, isConfigured: Boolean(saved?.name), save, loaded: status === "ready", loadError: status === "error" ? error : undefined };
 }

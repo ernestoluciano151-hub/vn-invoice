@@ -1,14 +1,25 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { CONSENT_NOTICE, CONSENT_PURPOSES, CONSENT_TEXTS, type ConsentChoices } from "@/modules/communications/domain/consent";
 import Link from "next/link";
 import { Lock, Mail, User } from "lucide-react";
 import { Field, GlassInput } from "@/components/ui/field";
 import { authClient } from "@/modules/identity/auth-client";
 import { authErrorMessage, looksLikeEmail, MIN_PASSWORD_LENGTH, passwordProblem } from "@/modules/identity/messages";
 import { AuthForm, AuthNotice } from "./auth-form";
+import { useCaptcha, type CaptchaConfig } from "./captcha";
 
-export function SignUpForm({ emailReady }: { emailReady: boolean }) {
+export function SignUpForm({
+  afterVerification,
+  emailReady,
+  captchaConfig,
+}: {
+  afterVerification: string;
+  emailReady: boolean;
+  captchaConfig: CaptchaConfig;
+}) {
+  const captcha = useCaptcha(captchaConfig);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -16,6 +27,8 @@ export function SignUpForm({ emailReady }: { emailReady: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  // Caixas por marcar: só um «sim» explícito conta (doc. 05 §6).
+  const [consents, setConsents] = useState<ConsentChoices>({ commercial: false, newsletter: false });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,6 +36,7 @@ export function SignUpForm({ emailReady }: { emailReady: boolean }) {
     if (!looksLikeEmail(email)) return setError("Este email não parece válido.");
     const problem = passwordProblem(password, confirmation);
     if (problem) return setError(problem);
+    if (captcha.waiting) return setError("Espere pela verificação de segurança e tente outra vez.");
 
     setLoading(true);
     setError(null);
@@ -30,9 +44,13 @@ export function SignUpForm({ emailReady }: { emailReady: boolean }) {
       name: name.trim(),
       email: email.trim(),
       password,
-      // Depois de confirmar o email, a pessoa entra e cria a empresa.
-      callbackURL: "/criar-empresa",
+      // Depois de confirmar o email, a pessoa entra e cria a empresa (ou volta ao convite).
+      callbackURL: afterVerification,
+      // Campo nosso, lido no servidor depois do registo (o Better Auth ignora-o).
+      ...({ consents } as Record<string, unknown>),
+      fetchOptions: captcha.fetchOptions,
     });
+    captcha.reset();
     setLoading(false);
     if (failure) return setError(authErrorMessage(failure));
     setSentTo(email.trim());
@@ -109,6 +127,22 @@ export function SignUpForm({ emailReady }: { emailReady: boolean }) {
           />
         )}
       </Field>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-xs font-semibold text-ink-muted">Comunicações (opcional)</legend>
+        {CONSENT_PURPOSES.map((purpose) => (
+          <label key={purpose} className="flex items-start gap-2 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              checked={consents[purpose]}
+              onChange={(e) => setConsents((c) => ({ ...c, [purpose]: e.target.checked }))}
+              className="mt-0.5 size-4 accent-blue-600"
+            />
+            <span>{CONSENT_TEXTS[purpose]}</span>
+          </label>
+        ))}
+        <p className="text-[11px] leading-relaxed text-ink-subtle">{CONSENT_NOTICE}</p>
+      </fieldset>
+      {captcha.element}
     </AuthForm>
   );
 }

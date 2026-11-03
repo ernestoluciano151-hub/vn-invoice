@@ -43,12 +43,31 @@ export function passwordChangedEmail(input: { name: string }): EmailContent {
 
 export function invitationEmail(input: { inviterName: string; companyName: string; url: string }): EmailContent {
   return build({
-    subject: `${input.inviterName} convidou-o para ${input.companyName} no ${PRODUCT}`,
+    subject: `Convite para a empresa ${input.companyName} no ${PRODUCT}`,
     paragraphs: [
-      `${input.inviterName} convidou-o para trabalhar na empresa ${input.companyName} no ${PRODUCT}.`,
+      `${input.inviterName} enviou-lhe um convite para trabalhar na empresa ${input.companyName} no ${PRODUCT}.`,
       "O convite é válido durante 7 dias. Se não esperava este convite, pode ignorar esta mensagem.",
     ],
     action: { label: "Aceitar convite", url: input.url },
+  });
+}
+
+/**
+ * Envio de um documento ao cliente da empresa, com o PDF original em anexo. A mensagem opcional é escrita
+ * por quem envia e vai como texto (escapada); o assunto não aceita quebras de linha.
+ */
+export function documentEmail(input: { companyName: string; documentLabel: string; number: string; total: string; message?: string }): EmailContent {
+  const oneLine = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
+  const company = oneLine(input.companyName) || "a empresa";
+  const label = oneLine(input.documentLabel);
+  const message = input.message?.trim();
+  return build({
+    subject: `${label} ${oneLine(input.number)} de ${company}`,
+    paragraphs: [
+      `Segue em anexo o documento ${label} ${oneLine(input.number)}, de ${company}, no valor de ${input.total}.`,
+      ...(message ? [message] : []),
+      `Este email foi enviado por ${company} através do ${PRODUCT}. Para qualquer questão sobre o documento, responda a esta mensagem.`,
+    ],
   });
 }
 

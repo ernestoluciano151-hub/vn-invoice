@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-e2e/
 /out/
 
 # production
@@ -50,3 +51,12 @@ secrets/
 
 # cliente Prisma gerado (npm run db:generate)
 /src/generated/
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# cópias de segurança locais (nunca no Git)
+/backups/

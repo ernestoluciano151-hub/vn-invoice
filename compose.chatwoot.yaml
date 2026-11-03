@@ -1,0 +1,74 @@
+# Chatwoot local para desenvolvimento do suporte (D-05: em produção vai para o servidor auxiliar Contabo).
+# Baseado no docker-compose.production.yaml oficial (github.com/chatwoot/chatwoot, guia «Docker» em
+# developers.chatwoot.com), com três mudanças: versão fixa da edição comunitária, porta 3100 (a 3000 é do
+# Next) e Postgres e Redis sem portas abertas no computador. Só escuta em 127.0.0.1.
+#   npm run support:setup   gera .env.chatwoot.local (segredos aleatórios, ignorado pelo Git)
+#   npm run support:prepare primeira preparação da base (db:chatwoot_prepare)
+#   npm run support:up      liga; a conta de administrador cria-se em http://localhost:3100 (página de instalação)
+#   npm run support:down    desliga (os dados ficam nos volumes)
+# Nunca usar dados de clientes reais aqui.
+x-chatwoot: &chatwoot
+  image: chatwoot/chatwoot:v4.19.1-ce
+  env_file: .env.chatwoot.local
+  volumes:
+    - chatwoot_storage:/app/storage
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  rails:
+    <<: *chatwoot
+    ports:
+      - "127.0.0.1:3100:3000"
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    restart: unless-stopped
+
+  sidekiq:
+    <<: *chatwoot
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    env_file: .env.chatwoot.local
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: postgres
+    volumes:
+      - chatwoot_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    env_file: .env.chatwoot.local
+    command: ["sh", "-c", 'redis-server --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - chatwoot_redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  chatwoot_storage:
+  chatwoot_pg:
+  chatwoot_redis:

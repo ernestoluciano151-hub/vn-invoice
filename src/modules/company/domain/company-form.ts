@@ -18,6 +18,11 @@ export type DocumentPrefsValues = CompanySettings["documents"] & { notes: string
 
 export type FormErrors = Record<string, string | undefined>;
 
+export function isCompanySettings(v: unknown): v is CompanySettings {
+  const c = v as Partial<CompanySettings>;
+  return typeof v === "object" && v !== null && c.id === "company" && typeof c.name === "string" && typeof c.taxId === "string";
+}
+
 export const EMPTY_COMPANY: CompanySettings = {
   id: "company",
   name: "",

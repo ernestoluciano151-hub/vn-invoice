@@ -104,9 +104,11 @@ export function SettingsManager({ today }: { today: string }) {
   const { company, save } = useCompanySettings();
   const toast = useToast();
 
-  const persist = (next: CompanySettings, title: string) => {
-    if (save(next)) toast({ tone: "success", title });
-    else toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+  const persist = async (next: CompanySettings, title: string) => {
+    const saved = await save(next);
+    if (saved.ok) toast({ tone: "success", title });
+    else toast({ tone: "error", title: "Não foi possível guardar", description: saved.error });
+    return saved.ok;
   };
 
   function onTabKey(e: KeyboardEvent<HTMLButtonElement>, index: number) {

@@ -215,12 +215,13 @@ export function CustomersManager() {
         target={editing}
         existingTaxIds={existingTaxIds}
         onClose={() => setEditing(null)}
-        onSave={(customer) => {
-          if (upsert(customer)) {
+        onSave={async (customer) => {
+          const saved = await upsert(customer);
+          if (saved.ok) {
             toast({ tone: "success", title: editing === "new" ? "Cliente criado" : "Cliente actualizado", description: customer.name });
             setEditing(null);
           } else {
-            toast({ tone: "error", title: "Não foi possível guardar", description: "O armazenamento do navegador não está disponível." });
+            toast({ tone: "error", title: "Não foi possível guardar", description: saved.error });
           }
         }}
       />
@@ -228,9 +229,12 @@ export function CustomersManager() {
       <ConfirmDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
-        onConfirm={() => {
-          if (toDelete) remove(toDelete.id);
+        onConfirm={async () => {
+          const target = toDelete;
           setToDelete(null);
+          if (!target) return;
+          const removed = await remove(target.id);
+          if (!removed.ok) toast({ tone: "error", title: "Não foi possível remover", description: removed.error });
         }}
         title="Remover cliente"
         confirmLabel="Remover"

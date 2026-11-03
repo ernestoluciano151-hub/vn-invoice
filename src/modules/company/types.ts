@@ -57,6 +57,8 @@ export type CompanySettings = {
     paymentMethodId: PaymentMethodId;
   };
   bankAccounts: BankAccount[];
+  /** Texto que já aparece escrito ao enviar um documento por email; pode mudar-se antes de cada envio. */
+  emailMessages?: { documents?: string; receipts?: string };
   /** Taxa de IVA sugerida ao criar um item (regra activa do Fiscal Engine). */
   defaultTaxRuleId: string;
   updatedAt: string;

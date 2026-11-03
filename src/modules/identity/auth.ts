@@ -10,6 +10,8 @@ import { hashIdentifier, hashIp, type AuditEntry } from "@/modules/audit/domain/
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { ac, roles } from "@/modules/authorization/access";
 import { isInvitableRole } from "@/modules/authorization/domain/permissions";
+import { canInviteAnother, SEAT_LIMIT_REACHED } from "@/modules/tenancy/domain/seats";
+import { seatLimit, seatUsage } from "@/modules/tenancy/seats";
 import { emailOutbox } from "@/lib/server/email-outbox";
 import type { EmailKind } from "@/modules/communications/email/outbox-policy";
 import type { EmailMessage } from "@/modules/communications/email/sender";
@@ -205,11 +207,18 @@ export const auth = betterAuth({
           "invitation",
         );
       },
+      // Segunda barreira do limite de utilizadores, ao aceitar um convite (a primeira está no convite).
+      membershipLimit: async () => seatLimit(),
       organizationHooks: {
         // O proprietário é único; um convite só dá um dos papéis da matriz, nunca o «member» por omissão.
         beforeCreateInvitation: async ({ invitation }) => {
           if (!isInvitableRole(invitation.role)) {
             throw new APIError("BAD_REQUEST", { message: "Papel não permitido num convite.", code: "ROLE_NOT_INVITABLE" });
+          }
+          // Membros e convites pendentes contam para o limite do plano (doc. 04 §4). Vale também para quem
+          // chama a API directamente, sem passar pelas Configurações.
+          if (!canInviteAnother(await seatUsage(prisma, invitation.organizationId))) {
+            throw new APIError("FORBIDDEN", { message: "Limite de utilizadores atingido.", code: SEAT_LIMIT_REACHED });
           }
         },
         beforeUpdateMemberRole: async ({ newRole }) => {

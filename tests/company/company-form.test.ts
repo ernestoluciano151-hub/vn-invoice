@@ -1,8 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  EMAIL_MESSAGE_MAX,
   EMPTY_COMPANY,
   applyDocumentPrefs,
+  applyEmailMessages,
+  defaultEmailMessage,
+  emailMessageValues,
+  validateEmailMessages,
   applyProfile,
   documentPrefsValues,
   isAllowedDefaultTax,
@@ -71,4 +76,21 @@ test("regime de IVA: aviso (sem bloquear) ao escolher IVA 14% fora do regime ger
   assert.equal(vatRegimeWarning("general", "subject"), null);
   assert.equal(vatRegimeWarning("simplified", "exempt"), null);
   assert.equal(vatRegimeWarning("", "subject"), null);
+});
+
+test("mensagens de email: opcionais, até 1000 caracteres, separadas para documentos e recibos", () => {
+  assert.deepEqual(emailMessageValues(EMPTY_COMPANY), { documents: "", receipts: "" });
+  assert.deepEqual(validateEmailMessages({ documents: "", receipts: "" }), {});
+  assert.deepEqual(Object.keys(validateEmailMessages({ documents: "a".repeat(EMAIL_MESSAGE_MAX + 1), receipts: "ok" })), ["documents"]);
+  assert.deepEqual(validateEmailMessages({ documents: `  ${"a".repeat(EMAIL_MESSAGE_MAX)}  `, receipts: "" }), {});
+
+  const saved = applyEmailMessages(EMPTY_COMPANY, { documents: "  Obrigado pela preferência.  ", receipts: "" }, "2026-11-03T10:00:00.000Z");
+  assert.deepEqual(saved.emailMessages, { documents: "Obrigado pela preferência.", receipts: undefined });
+  assert.equal(saved.updatedAt, "2026-11-03T10:00:00.000Z");
+  assert.equal(defaultEmailMessage(saved, "document"), "Obrigado pela preferência.");
+  assert.equal(defaultEmailMessage(saved, "receipt"), "");
+
+  // Apagar os dois textos não deixa um objecto vazio guardado.
+  assert.equal(applyEmailMessages(saved, { documents: " ", receipts: "" }, "2026-11-03T11:00:00.000Z").emailMessages, undefined);
+  assert.equal(defaultEmailMessage({ ...EMPTY_COMPANY, emailMessages: { receipts: "Pagamento recebido." } }, "receipt"), "Pagamento recebido.");
 });

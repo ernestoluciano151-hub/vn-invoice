@@ -30,22 +30,23 @@ export type TenantContext = {
 type CurrentSession = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 
 /**
- * Sessão sem empresa activa mas com empresa: repõe a primeira de que é membro. Acontece, por exemplo,
- * quando o Better Auth limpa a empresa activa depois de um pedido para uma empresa alheia (recusado).
+ * Sessão sem empresa activa (ou com uma de que já não é membro) mas com empresa: repõe a primeira de que é
+ * membro. Acontece quando o Better Auth limpa a empresa activa depois de um pedido para uma empresa alheia
+ * (recusado) e quando a pessoa é retirada da equipa da empresa que tinha activa.
  */
 export async function restoreActiveTenant(session: CurrentSession): Promise<string | null> {
-  if (session.session.activeOrganizationId) return session.session.activeOrganizationId;
-  const membership = await prisma.member.findFirst({
+  const active = session.session.activeOrganizationId;
+  const memberships = await prisma.member.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "asc" },
     select: { organizationId: true },
   });
-  if (!membership) return null;
-  await prisma.session.update({
-    where: { id: session.session.id },
-    data: { activeOrganizationId: membership.organizationId },
-  });
-  return membership.organizationId;
+  if (active && memberships.some((m) => m.organizationId === active)) return active;
+  const next = memberships[0]?.organizationId ?? null;
+  if (next !== active) {
+    await prisma.session.update({ where: { id: session.session.id }, data: { activeOrganizationId: next } });
+  }
+  return next;
 }
 
 /** Para as páginas da área de cliente: exige sessão, empresa activa e um papel conhecido. */

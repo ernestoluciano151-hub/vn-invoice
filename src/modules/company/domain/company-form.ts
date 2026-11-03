@@ -136,6 +136,30 @@ export function applyDocumentPrefs(c: CompanySettings, v: DocumentPrefsValues, n
   };
 }
 
+/** O mesmo limite da mensagem escrita no momento do envio. */
+export const EMAIL_MESSAGE_MAX = 1000;
+
+export type EmailMessageValues = { documents: string; receipts: string };
+
+export function emailMessageValues(c: CompanySettings): EmailMessageValues {
+  return { documents: c.emailMessages?.documents ?? "", receipts: c.emailMessages?.receipts ?? "" };
+}
+
+export function validateEmailMessages(v: EmailMessageValues): FormErrors {
+  return clean({ documents: tooLong(v.documents, EMAIL_MESSAGE_MAX), receipts: tooLong(v.receipts, EMAIL_MESSAGE_MAX) });
+}
+
+export function applyEmailMessages(c: CompanySettings, v: EmailMessageValues, now: string): CompanySettings {
+  const documents = v.documents.trim() || undefined;
+  const receipts = v.receipts.trim() || undefined;
+  return { ...c, emailMessages: documents || receipts ? { documents, receipts } : undefined, updatedAt: now };
+}
+
+/** Texto que aparece já escrito ao enviar: o dos recibos para um recibo, o dos documentos para o resto. */
+export function defaultEmailMessage(c: CompanySettings, kind: "receipt" | "document"): string {
+  return (kind === "receipt" ? c.emailMessages?.receipts : c.emailMessages?.documents) ?? "";
+}
+
 /** A taxa predefinida tem de ser uma das regras activas oferecidas no cadastro de itens. */
 export function isAllowedDefaultTax(ruleId: string, date: IsoDate): boolean {
   return itemTaxOptions(date).some((r) => r.id === ruleId);

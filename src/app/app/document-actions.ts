@@ -8,6 +8,7 @@ import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenan
 import { hashIdentifier, hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { documentEmail } from "@/modules/communications/email/templates";
+import { EMAIL_MESSAGE_MAX } from "@/modules/company/domain/company-form";
 import { isEmailConfigured } from "@/modules/communications/email/sender";
 import { PdfIntegrityError, ensureOriginalPdf, hasArchivablePdf } from "@/modules/documents/pdf/archive";
 import { pdfFileName } from "@/modules/documents/pdf/render";
@@ -23,7 +24,7 @@ export type SendDocumentResult = { status: "sent" | "pending" | "failed"; to: st
 
 /** Envios do mesmo documento por hora: trava o uso da plataforma para spam com anexos. */
 const MAX_SENDS_PER_HOUR = 5;
-const MAX_MESSAGE_LENGTH = 1000;
+const MAX_MESSAGE_LENGTH = EMAIL_MESSAGE_MAX;
 
 /**
  * Envia o PDF original de um documento emitido ao cliente, pela fila dos emails (permissão `invoice:send`).

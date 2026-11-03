@@ -52,6 +52,7 @@ import { Money } from "@/modules/invoicing/domain/money";
 import type { DocumentEvent } from "@/modules/documents/types";
 import type { DocumentLink, StoredDocument } from "@/modules/documents/stored";
 import { useCompanySettings } from "@/components/settings/use-company-settings";
+import { defaultEmailMessage } from "@/modules/company/domain/company-form";
 import { useDocuments } from "./use-documents";
 import { DocumentPaper } from "./document-paper";
 import { ReceiptPaper } from "./receipt-paper";
@@ -519,6 +520,7 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
         documentId={doc.id}
         title={`${type.label.toLowerCase()} ${doc.number ?? ""}`.trim()}
         defaultTo={doc.draft.customer?.email ?? ""}
+        defaultMessage={defaultEmailMessage(company, isReceipt ? "receipt" : "document")}
       />
       <ReasonDialog
         open={dialog === "delete"}

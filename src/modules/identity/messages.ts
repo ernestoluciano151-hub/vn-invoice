@@ -29,6 +29,21 @@ const BY_CODE: Record<string, string> = {
   YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION: "Este convite foi enviado para outro email. Entre com a conta desse email.",
   EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION: "Confirme primeiro o seu email e depois volte a este convite.",
   ROLE_NOT_INVITABLE: "Esse papel não pode ser dado por convite.",
+  USER_LIMIT_REACHED: "Chegou ao limite de utilizadores do seu plano. Cancele um convite ou retire alguém da equipa para convidar outra pessoa.",
+  ORGANIZATION_MEMBERSHIP_LIMIT_REACHED: "Esta empresa já chegou ao limite de utilizadores do plano. Peça a quem o convidou para libertar um lugar.",
+  INVITATION_LIMIT_REACHED: "Esta empresa tem convites a mais por aceitar. Cancele algum antes de enviar outro.",
+  USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION: "Esta pessoa já faz parte da equipa.",
+  USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION: "Já existe um convite para este email. Pode reenviá-lo na lista de convites.",
+  YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION: "O seu papel nesta empresa não permite convidar pessoas.",
+  YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE: "Esse papel não pode ser dado por convite.",
+  YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION: "O seu papel nesta empresa não permite cancelar convites.",
+  // Equipa
+  MEMBER_NOT_FOUND: "Esta pessoa já não faz parte da equipa.",
+  ROLE_NOT_ASSIGNABLE: "Esse papel não pode ser dado.",
+  YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER: "Não pode mudar o papel desta pessoa.",
+  YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER: "Não pode retirar esta pessoa da equipa.",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER: "O proprietário não pode ser retirado da empresa.",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER: "A empresa não pode ficar sem proprietário.",
 };
 
 export type AuthErrorLike = { code?: string | null; status?: number | null; message?: string | null } | null | undefined;

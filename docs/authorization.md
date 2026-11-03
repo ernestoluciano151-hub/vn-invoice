@@ -73,6 +73,8 @@ Segundo eixo, independente do papel. Uma acção só passa se o papel a permitir
 
 ## 5. Limites do plano
 
+**Utilizadores (aplicado a 03/11/2026):** o gancho `beforeCreateInvitation` do Better Auth conta membros e convites pendentes dentro do prazo e recusa o convite que passaria o limite; ao aceitar, o `membershipLimit` volta a verificar. Vale também para quem chama a API directamente. A gestão está em Configurações › Utilizadores (`src/app/app/settings/team-actions.ts`): cada acção passa pela guarda da matriz (`user.view`, `user.invite`, `user.update_role`, `user.disable`) e depois pelo Better Auth, que impede mexer no proprietário e audita (`member.invited`, `member.invitation_cancelled`, `member.joined`, `member.role_changed`, `member.removed`). Ninguém se retira a si próprio por esse ecrã.
+
 Terceiro eixo: `plan_limits` verificado antes de criar utilizador, cliente, produto ou documento. Ao atingir 80% do limite, aviso na UI; ao atingir 100%, bloqueio da criação com sugestão de upgrade — nunca com perda de dados.
 
 ## 6. Implementação

@@ -19,9 +19,11 @@ import {
   LOGO_LIMITS,
   isCompanySettings,
   documentPrefsValues,
+  emailMessageValues,
   profileValues,
   validateCompanyProfile,
   validateDocumentPrefs,
+  validateEmailMessages,
 } from "@/modules/company/domain/company-form";
 import type { CompanySettings } from "@/modules/company/types";
 import { formFromCustomer, validateCustomerForm } from "@/modules/customers/domain/customer-form";
@@ -37,6 +39,10 @@ import type { CatalogItem } from "@/modules/products/types";
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const firstError = (errors: Record<string, string | undefined>) => Object.values(errors).find(Boolean);
 
+
+/** As mensagens de email são opcionais; quando vêm, só texto. */
+const isEmailMessages = (v: unknown) =>
+  v === undefined || (typeof v === "object" && v !== null && Object.values(v).every((m) => m === undefined || typeof m === "string"));
 
 const SAVE_FAILED = "Não foi possível guardar. Tente de novo dentro de momentos.";
 const NIF_TAKEN = "Este NIF já está registado noutra empresa do VN INVOICE. Se a empresa é sua, fale connosco para recuperar o acesso.";
@@ -67,7 +73,8 @@ export async function saveCompany(company: CompanySettings): Promise<ActionResul
   const full: CompanySettings = { ...EMPTY_COMPANY, ...company, documents: { ...EMPTY_COMPANY.documents, ...company.documents } };
   const profileError = full.name.trim() ? firstError(validateCompanyProfile(profileValues(full))) : undefined;
   const prefsError = firstError(validateDocumentPrefs(documentPrefsValues(full)));
-  if (profileError || prefsError) return failure(profileError ?? prefsError!);
+  const emailError = isEmailMessages(full.emailMessages) ? firstError(validateEmailMessages(emailMessageValues(full))) : SAVE_FAILED;
+  if (profileError || prefsError || emailError) return failure(profileError ?? prefsError ?? emailError!);
   // data URL em base64: ~4/3 do tamanho do ficheiro.
   if (full.logoDataUrl && full.logoDataUrl.length > Math.ceil(LOGO_LIMITS.maxBytes * 1.4)) return failure("O logótipo é demasiado grande.");
 

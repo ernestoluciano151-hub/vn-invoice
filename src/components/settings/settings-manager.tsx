@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { GlassCard, GlassPanel, SectionHeader } from "@/components/ui/glass-card";
 import { GlassButton } from "@/components/ui/button";
-import { Field, GlassInput, GlassSelect } from "@/components/ui/field";
+import { Field, GlassInput, GlassSelect, GlassTextarea } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
@@ -31,22 +31,29 @@ import { itemTaxOptions } from "@/modules/products/domain/item-form";
 import { BANK_ACCOUNT_KINDS, MAX_BANK_ACCOUNTS, VAT_REGIMES, type BankAccount, type CompanySettings } from "@/modules/company/types";
 import {
   LOGO_LIMITS,
+  EMAIL_MESSAGE_MAX,
   applyDocumentPrefs,
+  applyEmailMessages,
   applyProfile,
   documentPrefsValues,
+  emailMessageValues,
   isAllowedDefaultTax,
   profileValues,
   validateCompanyProfile,
   validateDocumentPrefs,
+  validateEmailMessages,
   validateLogo,
   type CompanyProfileValues,
   type DocumentPrefsValues,
+  type EmailMessageValues,
   type FormErrors,
 } from "@/modules/company/domain/company-form";
 import { useCustomerBook } from "@/components/customers/use-customer-book";
 import { useItemCatalog } from "@/components/products/use-item-catalog";
 import { NifLookup } from "@/components/taxpayer/nif-lookup";
 import { matchVatRegime } from "@/modules/taxpayer-lookup/domain/suggest";
+import { trialLimits } from "@/modules/plans/config/trial";
+import { TeamTab } from "./team-tab";
 import { useCompanySettings } from "./use-company-settings";
 
 /** Consulta oficial de NIF no Portal do Contribuinte (AGT). */
@@ -55,7 +62,9 @@ const NIF_LOOKUP_URL = "https://portaldocontribuinte.minfin.gov.ao/consultar-nif
 const TABS = [
   { id: "company", label: "Empresa", icon: Building2 },
   { id: "documents", label: "Documentos", icon: FileText },
+  { id: "email", label: "Email", icon: Mail },
   { id: "taxes", label: "Impostos", icon: Percent },
+  { id: "team", label: "Utilizadores", icon: Users },
   { id: "data", label: "Dados", icon: Download },
   { id: "more", label: "Mais", icon: ShieldCheck },
 ] as const;
@@ -93,9 +102,33 @@ const SETTINGS_FAQ: FaqItem[] = [
       "Não a coloque em nenhum campo do navegador. A ligação à AGT vai ser configurada de forma segura no servidor, para que as chaves nunca fiquem expostas.",
   },
   {
-    question: "Onde ficam guardadas as configurações?",
+    question: "Como convido alguém para a minha empresa?",
     answer:
-      "Por enquanto ficam neste navegador. Quando a sua conta passar a guardar os dados no servidor, vai poder vê-las em qualquer dispositivo.",
+      "Em Utilizadores escreva o email da pessoa, escolha o papel e carregue em Enviar convite. Ela recebe um email com um link que vale 7 dias e entra com esse mesmo email, criando conta se ainda não tiver. Só o proprietário e os administradores convidam.",
+  },
+  {
+    question: "Que papéis existem?",
+    answer:
+      "O proprietário criou a empresa e trata do plano. O administrador faz tudo o resto, incluindo gerir a equipa. O operador cria e emite facturas e regista pagamentos. O contabilista consulta, envia e descarrega documentos e exporta relatórios, sem alterar nada. Pode mudar o papel de alguém a qualquer momento e vale logo.",
+  },
+  {
+    question: "Quantas pessoas posso ter na equipa?",
+    answer:
+      `Depende do plano. Durante o período de experiência são ${trialLimits().users} lugares, contando consigo. Os convites por aceitar também ocupam lugar, por isso, se não precisar de um convite, cancele-o para libertar o lugar.`,
+  },
+  {
+    question: "O que acontece a quem retiro da equipa?",
+    answer:
+      "Deixa de entrar na empresa logo a seguir. Nada do que fez se perde: os documentos que emitiu continuam guardados, tal como estão.",
+  },
+  {
+    question: "Para que servem as mensagens de email?",
+    answer:
+      "São o texto que já aparece escrito quando envia um documento por email: um para facturas, notas e pró-formas e outro para recibos. Em cada envio pode mudá-lo ou apagá-lo. O email diz sempre o nome do documento, o número e o valor, e leva o PDF original em anexo.",
+  },
+  {
+    question: "Onde ficam guardadas as configurações?",
+    answer: "No servidor do VN INVOICE, ligadas à sua empresa. Vê as mesmas em qualquer dispositivo onde entrar.",
   },
 ];
 
@@ -153,6 +186,8 @@ export function SettingsManager({ today }: { today: string }) {
         {/* `key` reinicia o formulário quando os dados gravados mudam noutro separador. */}
         {tab === "company" && <CompanyTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Dados da empresa guardados")} />}
         {tab === "documents" && <DocumentsTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Preferências dos documentos guardadas")} />}
+        {tab === "email" && <EmailTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Mensagens de email guardadas")} />}
+        {tab === "team" && <TeamTab />}
         {tab === "taxes" && <TaxesTab company={company} today={today} onSave={(c) => persist(c, "Taxa predefinida guardada")} />}
         {tab === "data" && <DataTab />}
         {tab === "more" && <MoreTab />}
@@ -463,6 +498,65 @@ function DocumentsTab({ company, onSave }: { company: CompanySettings; onSave: (
   );
 }
 
+/* -------------------------------------------------------------------- Email */
+
+function EmailTab({ company, onSave }: { company: CompanySettings; onSave: (c: CompanySettings) => void }) {
+  const [values, setValues] = useState<EmailMessageValues>(() => emailMessageValues(company));
+  const [errors, setErrors] = useState<FormErrors>({});
+  const set = (k: keyof EmailMessageValues, v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs = validateEmailMessages(values);
+    setErrors(errs);
+    if (Object.keys(errs).length === 0) onSave(applyEmailMessages(company, values, new Date().toISOString()));
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <GlassCard className="flex flex-col gap-3.5">
+        <SectionHeader
+          icon={<Mail className="size-5" />}
+          title="Mensagens de email"
+          description="O texto que já aparece escrito quando envia um documento ao cliente. Em cada envio pode mudá-lo."
+        />
+        <Field label="Facturas, notas e pró-formas" error={errors.documents} hint="Por exemplo: obrigado pela preferência. Qualquer dúvida, estamos ao dispor.">
+          {(p) => (
+            <GlassTextarea
+              id={p.id}
+              aria-describedby={p.describedBy}
+              aria-invalid={p.invalid || undefined}
+              value={values.documents}
+              onChange={(e) => set("documents", e.target.value)}
+              maxLength={EMAIL_MESSAGE_MAX}
+            />
+          )}
+        </Field>
+        <Field label="Recibos" error={errors.receipts} hint="Por exemplo: confirmamos a recepção do seu pagamento. Muito obrigado.">
+          {(p) => (
+            <GlassTextarea
+              id={p.id}
+              aria-describedby={p.describedBy}
+              aria-invalid={p.invalid || undefined}
+              value={values.receipts}
+              onChange={(e) => set("receipts", e.target.value)}
+              maxLength={EMAIL_MESSAGE_MAX}
+            />
+          )}
+        </Field>
+        <p className="text-[11px] text-ink-subtle">
+          O email já diz o nome do documento, o número e o valor, e leva o PDF original em anexo. Se o cliente responder, a resposta chega ao email da empresa.
+        </p>
+      </GlassCard>
+      <div className="flex justify-end">
+        <GlassButton variant="accent" type="submit">
+          Guardar
+        </GlassButton>
+      </div>
+    </form>
+  );
+}
+
 /* ----------------------------------------------------------------- Impostos */
 
 function TaxesTab({ company, today, onSave }: { company: CompanySettings; today: string; onSave: (c: CompanySettings) => void }) {
@@ -568,8 +662,6 @@ function DataTab() {
 
 const COMING = [
   { icon: ShieldCheck, title: "Facturação electrónica", text: "Ligação segura à AGT para comunicar as facturas e pedir as séries de numeração." },
-  { icon: Users, title: "Utilizadores e perfis", text: "Convide colegas como Administrador, Colaborador ou Vendedor, cada um com o seu acesso." },
-  { icon: Mail, title: "Mensagens de email", text: "O texto que acompanha as facturas e os recibos que envia aos clientes." },
   { icon: CreditCard, title: "Pagamentos Multicaixa", text: "Referências de pagamento nas facturas para os clientes pagarem mais depressa." },
 ] as const;
 

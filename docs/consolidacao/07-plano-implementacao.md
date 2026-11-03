@@ -64,6 +64,7 @@
 | `proxy.ts` e validação da sessão em cada página | ✅ Feito |
 | Criação de empresa, papéis `owner`, `admin`, `operator` e `accountant` | ✅ Feito; um convite nunca dá `owner` |
 | Convites de 7 dias (D-09 ainda proposta) e página `/convite/[id]` | ✅ Feito |
+| Utilizadores e perfis em Configurações (convidar, reenviar, cancelar, mudar papel, retirar) | ✅ Feito a 03/11/2026 e testado (integração e e2e). Acções do servidor com a guarda da matriz, depois o Better Auth, que protege o proprietário e audita. Limite de utilizadores no gancho do convite e ao aceitar (`membershipLimit`): membros e convites pendentes contam, incluindo o proprietário; até às assinaturas (Fase 4) vale o do trial, lido do catálogo (PRO, D-08 ainda proposta). Quem é retirado volta à sua empresa, se tiver outra |
 | NIF único por empresa | ✅ Feito: `UNIQUE` em `company_profile.tax_id`, com mensagem clara na UI |
 | Consentimentos no registo | ✅ Feito: caixas por marcar no registo e em «A minha conta», com prova só de acrescentar (`consent_events`). Um «sim» só vale para as versões do texto aceites (`ACCEPTED_CONSENT_VERSIONS`); se o texto mudar, deixa de contar e «A minha conta» pede para renovar. Textos provisórios até J-05, J-06 e J-08 (perguntas no doc. 06); nada vai para o Brevo nem para o Listmonk |
 | Turnstile no registo, login e nova senha | ✅ Feito, desligado por omissão (`TURNSTILE_ENABLED`); widget de produção criado e chave secreta rodada (D-16). A aplicação lê os segredos de ficheiros (`<NOME>_FILE`, Docker secrets); a cópia da chave para o servidor é feita pelo responsável (`docs/infra/segredos-producao.md`) |
@@ -94,6 +95,7 @@
 | Autor real no histórico dos documentos: o servidor carimba cada evento novo com o nome de quem tem a sessão | ✅ Feito e testado (integração e e2e) |
 | PDF original na emissão: tabela `document_pdf` (BYTEA), SHA-256 conferido pela base, sem substituição nem apagamento (triggers), descarga com o mesmo SHA-256 e auditoria | ✅ Feito e testado; modelo `a4-v1` com React-PDF |
 | Envio por email com o PDF original anexado, pela fila `email_outbox` (Resend), com auditoria e evento «Enviado» no histórico | ✅ Feito e testado (e2e com endereço de teste do Resend) |
+| Mensagens de email da empresa (Configurações › Email): um texto para facturas, notas e pró-formas e outro para recibos, até 1000 caracteres, já escrito na janela de envio e alterável em cada envio | ✅ Feito a 03/11/2026 e testado (unidade e e2e) |
 | Cópias de segurança e teste de recuperação (`npm run db:backup`, `npm run db:restore-check`): SHA-256 da cópia, contagens, cada PDF conferido, triggers presentes | ✅ Feito; cópia adulterada recusada. Cópias cifradas fora do servidor ficam para a Fase 8 |
 | PDF do recibo | ✅ Feito e testado: modelo próprio `a4-recibo-v1` com os totais congelados de cada documento pago, arquivado na emissão como os outros originais, descarga e envio por email |
 | Relatórios de gestão (resumo, documentos, IVA por taxa, clientes, em aberto) e exportação CSV auditada, só sobre os totais congelados | ✅ Feito e testado (unidade, integração e e2e). O SAF-T (AO) continua à espera dos requisitos oficiais |

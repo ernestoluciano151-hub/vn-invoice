@@ -92,6 +92,7 @@ Notas que continuam em aberto:
 
 ### Utilizadores
 - Contam todos os membros activos e os convites pendentes, incluindo o proprietário.
+- **Aplicado desde 03/11/2026:** o servidor recusa o convite que passaria o limite (`USER_LIMIT_REACHED`, gancho `beforeCreateInvitation`) e volta a verificar ao aceitar (`membershipLimit` do Better Auth), para o caso de dois convites criados ao mesmo tempo. Sem assinaturas, vale para todas as empresas o limite do trial, lido do catálogo (`plans/config/trial.ts`, PRO, D-08 proposta). Reenviar um convite não ocupa outro lugar; cancelar liberta-o.
 - **Num downgrade com mais utilizadores do que o permitido:**
   - ninguém é removido;
   - os convites ficam bloqueados até o proprietário desactivar membros.

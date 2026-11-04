@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { getIP } from "better-auth/api";
-import { tenantAction } from "@/lib/server/tenant-action";
+import { PAUSED_PAGE, tenantAction } from "@/lib/server/tenant-action";
 import { hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { isCompanySettings, EMPTY_COMPANY } from "@/modules/company/domain/company-form";
@@ -22,10 +22,11 @@ import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
  * do arquivo existir ficam arquivados no primeiro pedido. Rascunho: desenhado na hora, com a marca
  * «sem valor fiscal», e nunca guardado. Cada entrega fica na auditoria.
  */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const guard = await tenantAction("invoice", "download");
-  if (!guard.ok) return plain(guard.error, 403);
+  // Conta pausada: em vez de um erro, a página com o estado da conta e o caminho para pagar.
+  if (!guard.ok) return guard.paused ? Response.redirect(new URL(PAUSED_PAGE, request.url), 303) : plain(guard.error, 403);
   const { db, tenantId, userId } = guard.value;
 
   const row = await db.document.findFirst({ where: { id } });

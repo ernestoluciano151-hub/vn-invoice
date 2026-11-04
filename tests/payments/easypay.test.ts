@@ -22,7 +22,8 @@ import { checkWidgetConfigRequest } from "../../src/modules/payments/http/widget
 
 const FULL_TEST_ENV = {
   EASYPAY_ENVIRONMENT: "test",
-  EASYPAY_TOKEN_URL: "https://login.example.test/oauth2/v2.0/token",
+  EASYPAY_TOKEN_URL: "https://login.example.test/oauth2/token",
+  EASYPAY_TOKEN_RESOURCE: "resource-fake",
   EASYPAY_CLIENT_ID: "client-fake",
   EASYPAY_CLIENT_SECRET: "secret-fake",
   EASYPAY_REF_METHOD: "REF_FAKE01",

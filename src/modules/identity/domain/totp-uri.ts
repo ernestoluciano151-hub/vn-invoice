@@ -7,7 +7,7 @@ export const TOTP_ISSUER = "VN INVOICE";
 
 const MAX_LENGTH = 512;
 
-export function isOwnTotpUri(value: unknown, accountEmail: string): value is string {
+export function isOwnTotpUri(value: unknown, accountEmail: string, issuer: string = TOTP_ISSUER): value is string {
   if (typeof value !== "string" || value.length > MAX_LENGTH || !accountEmail) return false;
   let url: URL;
   try {
@@ -23,7 +23,7 @@ export function isOwnTotpUri(value: unknown, accountEmail: string): value is str
   } catch {
     return false;
   }
-  if (label !== `${TOTP_ISSUER}:${accountEmail}`) return false;
-  if (url.searchParams.get("issuer") !== TOTP_ISSUER) return false;
+  if (label !== `${issuer}:${accountEmail}`) return false;
+  if (url.searchParams.get("issuer") !== issuer) return false;
   return /^[A-Z2-7]{16,}$/.test(url.searchParams.get("secret") ?? "");
 }

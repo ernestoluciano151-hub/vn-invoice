@@ -38,7 +38,7 @@
 | Atributos enviados | ID interno da empresa, nome da empresa, plano, estado da subscrição, papel do utilizador. **Nunca** dados de documentos, NIF de clientes finais, chaves ou tokens |
 | Ligação ao backoffice | Leitura de relatórios e do estado da conta pela API (token só no servidor); ligação para a conversa a partir da ficha da empresa |
 | Equipas e regras de distribuição | Geridas no Chatwoot. Não se duplicam no backoffice |
-| Estado (03/11/2026) | **Desenvolvimento:** Chatwoot 4.19.1 edição comunitária em Docker (`compose.chatwoot.yaml`, a partir do `docker-compose.production.yaml` oficial), em 127.0.0.1:3100, Postgres (pgvector pg16) e Redis 7 próprios sem portas abertas, registo público desligado (`ENABLE_ACCOUNT_SIGNUP=false`), telemetria desligada. Segredos gerados por `npm run support:setup` em `.env.chatwoot.local` (ignorado pelo Git). Conta de administrador criada pelo responsável na página de instalação. **Na app:** página «Ajuda e suporte» carrega o SDK (`/packs/js/sdk.js`) só com `CHATWOOT_ENABLED=true`; `setUser` com o id interno e `identifier_hash` (HMAC-SHA256 com a chave da caixa, calculado no servidor; `CHATWOOT_HMAC_SECRET` nunca vai ao browser); `setCustomAttributes` só com `empresa_id`, `empresa` e `papel`; `reset()` ao terminar a sessão. **Produção:** servidor auxiliar (D-05), HTTPS obrigatório (a configuração recusa http). Ficheiros preparados em `deploy/chatwoot/` (compose a partir do oficial, Caddy com HTTPS automático e WebSockets, `FORCE_SSL=true`, SMTP do Resend `smtp.resend.com:587` com chave própria, segredos em `./secrets/chatwoot.env` fora do Git) e procedimento em `docs/infra/chatwoot-producao.md`. A CSP da app autoriza a origem do Chatwoot (script, iframe, ligações) só quando ligado. Por fazer: o servidor auxiliar, o domínio do suporte (por decidir), a caixa `suporte@` (adiada pelo responsável) e os indicadores no backoffice (Fase 6) |
+| Estado (03/11/2026) | **Desenvolvimento:** Chatwoot 4.19.1 edição comunitária em Docker (`compose.chatwoot.yaml`, a partir do `docker-compose.production.yaml` oficial), em 127.0.0.1:3100, Postgres (pgvector pg16) e Redis 7 próprios sem portas abertas, registo público desligado (`ENABLE_ACCOUNT_SIGNUP=false`), telemetria desligada. Segredos gerados por `npm run support:setup` em `.env.chatwoot.local` (ignorado pelo Git). Conta de administrador criada pelo responsável na página de instalação. **Na app:** página «Ajuda e suporte» carrega o SDK (`/packs/js/sdk.js`) só com `CHATWOOT_ENABLED=true`; `setUser` com o id interno e `identifier_hash` (HMAC-SHA256 com a chave da caixa, calculado no servidor; `CHATWOOT_HMAC_SECRET` nunca vai ao browser); `setCustomAttributes` só com `empresa_id`, `empresa` e `papel`; `reset()` ao terminar a sessão. **Produção:** servidor auxiliar (D-05), HTTPS obrigatório (a configuração recusa http). Ficheiros preparados em `deploy/chatwoot/` (compose a partir do oficial, Caddy com HTTPS automático e WebSockets, `FORCE_SSL=true`, SMTP do Resend `smtp.resend.com:587` com chave própria, segredos em `./secrets/chatwoot.env` fora do Git) e procedimento em `docs/infra/chatwoot-producao.md`. A CSP da app autoriza a origem do Chatwoot (script, iframe, ligações) só quando ligado. Por fazer: o servidor auxiliar, o domínio do suporte (por decidir) e a caixa `suporte@` (adiada pelo responsável). **Indicadores no backoffice (05/11/2026):** página Suporte, pela API de relatórios (`/api/v2/accounts/{id}/reports/summary` e `/reports/conversations`, `Authorization: Bearer`); unidades confirmadas no código do Chatwoot 4.19.1 (datas e tempos em segundos; só um administrador do Chatwoot lê relatórios). Precisa de `CHATWOOT_ACCOUNT_ID` e `CHATWOOT_REPORTS_TOKEN` (secreto, Docker secret em produção), de um utilizador administrador do Chatwoot criado só para isto. Ainda não ligado nem ensaiado contra o Chatwoot real |
 
 ## 4. Brevo (comercial)
 
@@ -115,17 +115,25 @@ Um contacto só existe numa ferramenta de marketing se tiver o consentimento cor
 - Conta bancária de liquidação registada, mas ainda **pendente** de verificação.
 - Nada foi alterado no portal. Não foram vistas, copiadas nem criadas credenciais, aplicações ou webhooks.
 
+### Estado da conta (visto no portal a 04/11/2026, sessão aberta pelo responsável, só leitura)
+- Página de credenciais com `client_id` e um `client_secret` válido até 29/07/2027, e a chave do widget.
+- Aplicações «VN COMMERCE» e «VERSAO REF BCS» (Referência), cada uma com o separador Programador («Activar webhook» e a chave do método).
+- Lista de webhooks vazia. O formulário «Novo webhook» pede Adesão, Nome, URL, Método HTTP e Tipo (Transaccional).
+- A página de widgets diz que «chegam em breve».
+- **Estas credenciais são de produção** (o portal é o de produção). Criam cobranças reais, por isso **não se usam em desenvolvimento nem em testes**. Pedem-se à EasyPay as credenciais do ambiente de teste (E-03). Nada foi copiado nem alterado.
+
 ### Como funciona
 | Item | O que diz a documentação |
 |---|---|
 | Método | **REF**: referência paga no Multicaixa Express, ATM ou internet banking. Pagável no Express e no internet banking 5 minutos depois de criada |
 | Alternativa futura | **GPO**: o cliente aprova no app Multicaixa Express pelo número de telefone, em 60 s. Fica fora do âmbito inicial |
-| Autenticação | OAuth2 *client credentials* (Azure AD B2C); token válido 1 h, guardado em cache no servidor |
+| Autenticação | OAuth2 *client credentials* no Microsoft Entra: `POST https://login.microsoftonline.com/<tenant>/oauth2/token` com `grant_type`, `client_id`, `client_secret` e `resource`. Tenant de teste `appypaydev.onmicrosoft.com`, de produção `auth.appypay.co.ao`. Responde `access_token` e `expires_in` (3599 s); guardado em cache no servidor (verificado a 04/11/2026) |
 | Ambientes | Teste `https://gwy-api-tst.appypay.co.ao/v2.0`; produção `https://gwy-api.appypay.co.ao/v2.0`. **Em desenvolvimento só o de teste** |
 | Criar cobrança | `POST /charges` com `amount`, `currency: "AOA"`, `description`, `merchantTransactionId`, `paymentMethod` (`REF_<chave>` criada na conta do comerciante), `notify` opcional (SMS ou email ao cliente) |
 | Resposta | Número de referência, entidade e data-limite. A AppyPay gera a referência e o prazo (72 h por omissão) |
-| Consultar | `GET /charges/{id}` ou por `merchantTransactionId`. Estados: `Requested`, `Pending`, `Success`, `Failed`. Inclui `applicationFeeAmount` |
-| Webhook | Obrigatório para REF. Traz `id`, `merchantTransactionId`, `amount`, dados da referência e `responseStatus`. **A documentação não descreve assinatura** |
+| Consultar | `GET /charges/{id}` devolve `{payment: {...}}`; `GET /charges?merchantTransactionId=` devolve `{payments: [...]}`. Estados: `Requested`, `Pending`, `Success`, `Failed`. Inclui `applicationFeeAmount` |
+| Simular pagamento (só teste) | `/mocks/referenceProcessing` paga uma referência no ambiente de teste. Serve para o ensaio de ponta a ponta, nunca em produção |
+| Webhook | Obrigatório para REF. POST JSON com `id`, `merchantTransactionId`, `amount`, `reference` (número, entidade, NIB, terminal, data do pagamento) e `responseStatus` (`status`, `code`, `source`). **A documentação não descreve assinatura** (E-01) |
 | Reembolsos | Só existem para GPO e UMM, não para REF |
 
 ### As três peças: widget, API e webhooks
@@ -152,7 +160,7 @@ Como encaixam:
 | Configuração | Onde fica | Quem altera |
 |---|---|---|
 | Client ID e Client Secret da API (OAuth2) | Variáveis do servidor / Docker secrets | Técnico, no deploy |
-| Endereço do servidor de tokens (Azure AD B2C) e *scope* | Variáveis do servidor | Técnico |
+| Endereço do servidor de tokens (Microsoft Entra) e `resource` | Variáveis do servidor | Técnico |
 | Ambiente: teste ou produção | Variável do servidor; **produção só aceite no ambiente de produção** | Técnico |
 | API key e Client ID do widget | Variáveis do servidor; entregues à página de pagamento só quando ela abre | Técnico |
 | Segredo do webhook (se a EasyPay o fornecer, E-01) | Variáveis do servidor | Técnico |
@@ -163,8 +171,8 @@ Como encaixam:
 
 Os segredos **nunca** passam pelo backoffice nem pela base de dados: assim não aparecem em ecrãs, exportações ou cópias de segurança. O backoffice mostra só o estado de cada configuração («definido», «em falta», «ambiente de teste») e o último webhook recebido.
 
-URLs que nós damos à EasyPay ao configurar a conta (rotas nossas, por criar na Fase 5):
-- webhook: `https://vninvoice.co.ao/api/webhooks/easypay`;
+URLs que nós damos à EasyPay ao configurar a conta:
+- webhook (rota criada na Fase 5): `https://vninvoice.co.ao/api/webhooks/easypay` em produção; no ambiente de teste, `https://pagamentos-teste.vninvoice.co.ao/api/webhooks/easypay` (subdomínio no Contabo, decidido a 04/11/2026; falta o registo DNS e a configuração do Caddy);
 - regresso do widget (`data-redirect-uri`): `https://vninvoice.co.ao/app/pagamentos/retorno`.
 
 A página de pagamento precisa de autorizar o script do widget na política de segurança de conteúdos (CSP). Os outros domínios que o widget carrega só se conhecem no ambiente de teste; não se adivinham.
@@ -183,7 +191,34 @@ O sistema já recebe a configuração, sem contactar a EasyPay:
 | Variáveis vazias | `.env.example` (no Git) e `.env.local` (local, ignorado pelo Git) |
 | 17 testes | `tests/payments/easypay.test.ts` |
 
-Falta para a Fase 5 (precisa da base de dados e da autenticação): cliente HTTP da API com token em cache, webhook, tentativas de pagamento, activação, página de pagamento e ecrã de configuração no backoffice.
+### Decisões do responsável a 04/11/2026 (D-24 alterada, D-32, D-34)
+
+- **Só referência.** A referência gera-se quando o cliente escolhe o plano, no botão «Gerar referência», e vale **72 horas**; depois expira, e o pedido com ela. O widget e o Multicaixa Express ficam em espera («o que a EasyPay está a desenvolver não podemos incluir»).
+- **Nenhuma confirmação à mão.** Não há botão «Já paguei»: quando a referência é paga, o webhook (confirmado na API) activa o plano na hora; a página actualiza-se sozinha. A reconsulta de 5 em 5 minutos cobre um webhook perdido.
+- **Margem de 15 minutos** depois das 72 horas para confirmar um pagamento feito no último minuto (a AppyPay só aceita pagar dentro da validade da referência).
+- **Ensaio com valores reais** em vez do ambiente de teste (D-34): guia em `docs/infra/ensaio-pagamento-real.md`. As credenciais de produção ficam num `.env.production.local` que só o modo de produção lê.
+
+### Fase 5 implementada com fornecedor falso (04/11/2026)
+
+Escrita e testada **sem contactar a EasyPay**: os testes usam um fornecedor falso. Nada foi ensaiado com a API real, que precisa das credenciais de teste (E-03).
+
+| Peça | Ficheiro |
+|---|---|
+| Cliente da API: token com `resource`, em cache até 60 s antes do fim e partilhado por pedidos simultâneos; `POST /charges`, `GET /charges/{id}`, procura por `merchantTransactionId`; 30 s de limite; erros sem corpo de resposta nem segredos | `src/modules/payments/easypay/client.ts` |
+| Configuração: API e widget prontos em separado (`apiReady`, `widgetReady`); fora de produção, um token de produção é recusado | `src/modules/payments/easypay/config.ts` |
+| Webhook: até 16 KB, JSON, registado em `payment_events` só com um resumo (sem NIB nem telefone), resposta imediata e reconsulta depois da resposta | `src/modules/payments/easypay/webhook.ts`, `src/modules/payments/http/webhook-handler.ts`, `src/app/api/webhooks/easypay/route.ts` |
+| Tentativas de pagamento: uma por pedido de cada vez; o primeiro canal escolhido fica; valor e identificador do servidor; referência gerada uma vez | `src/modules/payments/store.ts`, tabela `payment_attempts` |
+| Decisão: só a API decide; uma pista do webhook só serve se for do nosso identificador; `Success` com o mesmo valor activa; valor diferente, pedido já fechado ou estado desconhecido vão para revisão | `settleAttempt` em `src/modules/payments/store.ts` |
+| Activação idempotente: contrato com `payment_id` único, tentativa bloqueada durante a decisão; compra e upgrade começam no pagamento (o trial acaba aí); renovação começa no fim do período e passa a vigorar nesse dia; conta suspensa continua suspensa | `src/modules/subscriptions/activation.ts` |
+| Reconsulta de 5 em 5 minutos das tentativas não vistas há 10 minutos; as de pedidos fora do prazo fecham como expiradas | `reconsultAttempts`, `src/instrumentation-node.ts` |
+| Protecções na base: tentativas sem apagar, sem voltar atrás, dados do fornecedor escritos uma vez; eventos só de acrescentar (42501) | `prisma/migrations/20261104120000_payment_attempts/` |
+| Página da subscrição: «Gerar referência» grava o pedido e gera a referência no mesmo clique (se a EasyPay falhar, o pedido é cancelado); entidade, referência, valor e prazo; a página volta a ler o estado de 15 em 15 segundos; cancelar deixa de ser possível depois de gerada a referência. Sem botão «Já paguei» nem widget (D-32) | `src/components/subscription/order-payment.tsx`, `src/app/app/subscription/actions.ts` |
+
+Testes: `tests/payments/easypay-client.test.ts` (9) e `tests/integration/payments.int.ts` (10).
+
+Falta: o Caddy do subdomínio no servidor (ficheiros prontos em `deploy/placeholder/`), as credenciais de produção postas pelo responsável e o ensaio com o plano START (D-34); ecrã de configuração no backoffice. O widget (E-10) fica em espera.
+
+**Conciliação diária (05/11/2026, desenvolvimento):** de hora a hora o servidor vê se a volta do dia já correu; a partir das 6h de Luanda compara cada cobrança dos últimos 30 dias com `GET /charges/{id}` e grava o resultado (`payment_reconciliation_runs` e `payment_reconciliation_items`, só de acrescentar). Não muda pagamentos nem activa planos: um pagamento que a EasyPay dá como pago e nós não continua a ser decidido pela reconsulta automática. Backoffice: `/backoffice/pagamentos/conciliacao`, com exportação CSV. Testes: `tests/payments/reconcile.test.ts` e `tests/integration/reconciliation.int.ts`. Limite: sem E-11, só as cobranças criadas pela app.
 
 ### Regras do VN INVOICE
 1. **Interface:** `EasyPayProvider` implementa `PaymentProvider` (`docs/payments.md`). O domínio não conhece a AppyPay.
@@ -198,16 +233,17 @@ Falta para a Fase 5 (precisa da base de dados e da autenticação): cliente HTTP
 ### Perguntas para a EasyPay antes da Fase 5
 | ID | Pergunta |
 |---|---|
-| E-01 | Como se autentica o webhook (assinatura, segredo partilhado, IPs de origem)? |
+| E-01 | Como se autentica o webhook (assinatura, segredo partilhado, IPs de origem)? **Sem resposta.** Enquanto não houver, o webhook só diz que cobrança reconsultar; um webhook forjado não activa nada nem estraga a tentativa (testado) |
 | E-02 | O webhook é reenviado se falhar? Quantas vezes e com que intervalo? |
-| E-03 | Credenciais e acesso ao ambiente de teste (`gwy-api-tst`) |
+| E-03 | Credenciais e acesso ao ambiente de teste (`gwy-api-tst`). **Não vai ser pedido** (responsável, 04/11/2026): o ensaio faz-se com valores reais (D-34) |
 | E-04 | Qual é a chave do método REF da nossa conta (`REF_<chave>`) e quem a cria? |
 | E-05 | Comissões por transacção e prazo de liquidação na conta bancária |
-| E-06 | Prazo máximo configurável de uma referência e se pode ser definido por cobrança |
+| E-06 ✅ | Prazo de uma referência. **Resolvido pelo responsável a 04/11/2026:** o pedido passa a valer as mesmas 72 horas da referência (D-24). O ensaio real confirma o prazo que a EasyPay devolve; se for diferente, a página mostra o mais cedo dos dois |
 | E-07 | Estado da verificação da conta bancária de liquidação (hoje «pendente») |
 | E-08 ✅ | As chaves do widget dão acesso à API? **Não** (resposta do responsável, 01/11/2026). Mesmo assim só chegam à página por uma rota protegida, nunca pelo bundle |
 | E-09 ✅ | O valor e o `merchantTransactionId` definidos por nós chegam iguais ao webhook? **Sim** (resposta do responsável, 01/11/2026). A reconsulta na API mantém-se |
 | E-10 | Os domínios que o widget carrega entram na CSP (confirmado). Falta a **lista exacta**, observada no ambiente de teste e posta em `EASYPAY_WIDGET_CSP_EXTRA`; e se há um widget de teste |
+| E-11 | Como se lista as cobranças da conta por data (parâmetros de `GET /charges` além de `merchantTransactionId`, paginação)? Sem isto, a conciliação diária compara só as cobranças criadas pela app; uma cobrança criada fora dela não aparece |
 
 A AppyPay também anuncia um serviço de «documentos fiscais». É informação do fornecedor, **não** uma fonte oficial da AGT, e não entra na arquitectura fiscal (`docs/agt/`).
 
@@ -224,8 +260,8 @@ LISTMONK_URL, LISTMONK_API_USER, LISTMONK_API_TOKEN
 SENTRY_DSN, SENTRY_AUTH_TOKEN (só no build)
 UMAMI_WEBSITE_ID (pública), UMAMI_URL
 PUSH_ENABLED, VAPID_PUBLIC_KEY (pública), VAPID_PRIVATE_KEY, VAPID_SUBJECT
-EASYPAY_ENV (test|production), EASYPAY_API_URL, EASYPAY_TOKEN_URL, EASYPAY_TOKEN_SCOPE, EASYPAY_CLIENT_ID, EASYPAY_CLIENT_SECRET
-EASYPAY_WIDGET_API_KEY, EASYPAY_WIDGET_CLIENT_ID, EASYPAY_WEBHOOK_SECRET (se existir)
+EASYPAY_ENVIRONMENT (disabled|test|production), EASYPAY_API_URL, EASYPAY_TOKEN_URL, EASYPAY_TOKEN_RESOURCE, EASYPAY_CLIENT_ID, EASYPAY_CLIENT_SECRET, EASYPAY_REF_METHOD
+EASYPAY_MERCHANT_NAME, EASYPAY_WIDGET_API_KEY, EASYPAY_WIDGET_CLIENT_ID, EASYPAY_WIDGET_REDIRECT_URI, EASYPAY_WIDGET_CSP_EXTRA, EASYPAY_WEBHOOK_SECRET (se existir)
 *_ENABLED para cada integração
 ```
 

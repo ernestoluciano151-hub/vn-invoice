@@ -22,7 +22,8 @@ export type TaxpayerInfo = {
   fetchedAt: string;
 };
 
-export type TaxpayerLookupErrorCode = "invalid" | "not_found" | "busy" | "unavailable";
+/** `not_allowed`: sem sessão, sem empresa, conta pausada ou papel sem fichas para preencher. */
+export type TaxpayerLookupErrorCode = "invalid" | "not_allowed" | "not_found" | "busy" | "unavailable";
 
 export type TaxpayerLookup =
   | { ok: true; taxpayer: TaxpayerInfo; cached: boolean }

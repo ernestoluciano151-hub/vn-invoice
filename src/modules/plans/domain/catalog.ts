@@ -24,6 +24,13 @@ export const ALLOWED_DURATIONS: Record<PlanCode, readonly Duration[]> = {
 
 export type PlanLimits = { users: number; documentsPerMonth: number };
 
+/** Limites válidos, tal como vêm da base de dados (JSON). */
+export function isPlanLimits(value: unknown): value is PlanLimits {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Partial<PlanLimits>;
+  return Number.isInteger(v.users) && (v.users ?? 0) >= 1 && Number.isInteger(v.documentsPerMonth) && (v.documentsPerMonth ?? 0) >= 1;
+}
+
 export type CatalogPlan = {
   code: PlanCode;
   name: string;

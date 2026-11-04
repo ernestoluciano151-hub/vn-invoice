@@ -40,6 +40,7 @@
 - Contentor `placeholder-caddy-1` (`caddy:2.10-alpine`, `restart: unless-stopped`) publica 80/443 (TCP) e 443/UDP; `www` → redirecção 308 para o domínio principal.
 - HTTPS automático: o Caddy tenta emitir o certificado e reenvia com backoff até a delegação `.ao` ficar pública. Ver estado: `docker compose logs -f` na pasta acima.
 - Actualizar a página: editar `deploy/placeholder/site/index.html`, copiar com `scp` e não é preciso reiniciar.
+- **04/11/2026:** registo DNS `pagamentos-teste` (A, 173.249.41.218) criado no interweb.ao para o webhook do ensaio de pagamentos (D-34). **Por aplicar no servidor:** o `Caddyfile` e o `compose.yaml` de `deploy/placeholder/` (site `pagamentos-teste` só com `POST /api/webhooks/easypay`, Caddy na rede do anfitrião, 443/UDP aberto no UFW). Comandos e reversão em `docs/infra/ensaio-pagamento-real.md` §1.
 - **03/11/2026:** a página passou a identificar o produtor do software (Versão de Negócios, Lda, NIF, responsável legal e telefone, fornecidos pelo responsável), pedido para o processo da AGT. Sem qualquer afirmação de certificação. Verificado: `https://vninvoice.co.ao` responde 200 com o ficheiro do repositório, `www` redirecciona (301) e o certificado Let's Encrypt é válido de 01/11/2026 a 30/01/2027 (renovação automática pelo Caddy).
 
 ## Estrutura

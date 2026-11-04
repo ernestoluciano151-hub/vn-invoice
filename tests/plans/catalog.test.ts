@@ -8,7 +8,7 @@ import {
   validateCatalog,
   type PlanCatalog,
 } from "../../src/modules/plans/domain/catalog.ts";
-import { DRAFT_PLAN_CATALOG } from "../../src/modules/plans/config/draft-catalog.ts";
+import { DRAFT_PLAN_CATALOG } from "../support/catalog-v1.ts";
 
 const plan = (code: string) => DRAFT_PLAN_CATALOG.plans.find((p) => p.code === code)!;
 

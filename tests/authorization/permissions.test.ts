@@ -22,6 +22,7 @@ const MATRIX: [string, boolean, boolean, boolean, boolean][] = [
   ["subscription.view", true, true, false, true],
   ["subscription.change_plan", true, false, false, false],
   ["subscription.pay", true, false, false, false],
+  ["subscription.close_account", true, false, false, false],
   ["customer.view", true, true, true, true],
   ["customer.create", true, true, true, false],
   ["customer.update", true, true, true, false],

@@ -1,14 +1,13 @@
 import type { PlanCatalog, PlanCode, PlanLimits } from "../domain/catalog.ts";
-import { DRAFT_PLAN_CATALOG } from "./draft-catalog.ts";
 
 /**
- * Limites do trial: os do PRO (proposta D-08, docs/consolidacao/04 §5). Até existirem assinaturas (Fase 4)
- * todas as empresas estão em trial, por isso são estes os limites aplicados. Os números vêm do catálogo,
- * nunca do código.
+ * Trial (D-08, decidido a 03/11/2026, docs/consolidacao/04 §5): 30 dias a contar da criação da empresa,
+ * com os limites do PRO. Os números dos limites vêm do catálogo na base de dados, nunca do código.
  */
 export const TRIAL_PLAN_CODE: PlanCode = "PRO";
+export const TRIAL_DAYS = 30;
 
-export function trialLimits(catalog: PlanCatalog = DRAFT_PLAN_CATALOG): PlanLimits {
+export function trialLimits(catalog: PlanCatalog): PlanLimits {
   const limits = catalog.plans.find((p) => p.code === TRIAL_PLAN_CODE)?.limits;
   if (!limits) throw new Error(`O catálogo não tem limites para ${TRIAL_PLAN_CODE}.`);
   return limits;

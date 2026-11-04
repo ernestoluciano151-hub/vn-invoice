@@ -19,15 +19,25 @@ export const EASYPAY_API_HOSTS = {
 } as const;
 
 export const EASYPAY_API_VERSION = "v2.0"; // [DOC]
+
+/**
+ * Servidores de tokens OAuth2 (Microsoft Entra), um por ambiente [DOC: «Get a token», lida a 04/11/2026].
+ * As credenciais de teste pedem-se ao gestor comercial; as do portal easypay.bancobcs.ao são de produção.
+ */
+export const EASYPAY_TOKEN_TENANTS = {
+  test: "appypaydev.onmicrosoft.com", // [DOC] «Token - TEST»
+  production: "auth.appypay.co.ao", // [DOC] «Token - PROD»
+} as const;
 export const EASYPAY_WIDGET_SCRIPT_URL = "https://widget.appypay.co.ao/main.js"; // [DOC]
 
 export type EasyPayConfig = {
   environment: EasyPayEnvironment;
   /** Base da API já com a versão, ex.: https://gwy-api-tst.appypay.co.ao/v2.0 */
   apiBaseUrl: string | null;
-  /** Endpoint OAuth2 (Azure AD B2C). Não está fixo no código: vem da conta (operação «Get Token»). */
+  /** Endpoint OAuth2 (Microsoft Entra, EASYPAY_TOKEN_TENANTS). Não está fixo no código: vem da conta (operação «Get Token»). */
   tokenUrl: string | null;
-  tokenScope: string | null;
+  /** Parâmetro `resource` do pedido de token (client credentials) [DOC]. */
+  tokenResource: string | null;
   /** Chave do método de referência criada no portal, ex.: REF_xxxx [DOC]. */
   refPaymentMethod: string | null;
   merchantName: string | null;
@@ -57,15 +67,11 @@ type Env = Record<string, string | undefined>;
 
 const ENVIRONMENTS: readonly EasyPayEnvironment[] = ["disabled", "test", "production"];
 
-const REQUIRED = [
-  "EASYPAY_TOKEN_URL",
-  "EASYPAY_CLIENT_ID",
-  "EASYPAY_CLIENT_SECRET",
-  "EASYPAY_REF_METHOD",
-  "EASYPAY_MERCHANT_NAME",
-  "EASYPAY_WIDGET_API_KEY",
-  "EASYPAY_WIDGET_CLIENT_ID",
-] as const;
+/** Para criar e consultar cobranças pela API (referências, reconsulta, conciliação). */
+const REQUIRED_API = ["EASYPAY_TOKEN_URL", "EASYPAY_TOKEN_RESOURCE", "EASYPAY_CLIENT_ID", "EASYPAY_CLIENT_SECRET", "EASYPAY_REF_METHOD"] as const;
+/** Para mostrar o widget na página de pagamento. */
+const REQUIRED_WIDGET = ["EASYPAY_MERCHANT_NAME", "EASYPAY_WIDGET_API_KEY", "EASYPAY_WIDGET_CLIENT_ID"] as const;
+const REQUIRED = [...REQUIRED_API, ...REQUIRED_WIDGET] as const;
 
 export function loadEasyPayConfig(env: Env): EasyPayConfig {
   const value = (name: string) => env[name]?.trim() || null;
@@ -93,7 +99,13 @@ export function loadEasyPayConfig(env: Env): EasyPayConfig {
   }
 
   const tokenUrl = value("EASYPAY_TOKEN_URL");
-  if (tokenUrl) httpsUrl(tokenUrl, "EASYPAY_TOKEN_URL");
+  if (tokenUrl) {
+    const url = httpsUrl(tokenUrl, "EASYPAY_TOKEN_URL");
+    // O ambiente de teste nunca pede tokens ao servidor de produção.
+    if (environment !== "production" && url.pathname.split("/").includes(EASYPAY_TOKEN_TENANTS.production)) {
+      throw new EasyPayConfigError("O servidor de tokens de produção da EasyPay só pode ser usado com EASYPAY_ENVIRONMENT=production.");
+    }
+  }
 
   const redirectUri = value("EASYPAY_WIDGET_REDIRECT_URI");
   if (redirectUri) httpsUrl(redirectUri, "EASYPAY_WIDGET_REDIRECT_URI");
@@ -114,7 +126,7 @@ export function loadEasyPayConfig(env: Env): EasyPayConfig {
     environment,
     apiBaseUrl,
     tokenUrl,
-    tokenScope: value("EASYPAY_TOKEN_SCOPE"),
+    tokenResource: value("EASYPAY_TOKEN_RESOURCE"),
     refPaymentMethod,
     merchantName: value("EASYPAY_MERCHANT_NAME"),
     widget: { scriptUrl: EASYPAY_WIDGET_SCRIPT_URL, cspExtraOrigins, redirectUri },
@@ -133,11 +145,26 @@ export function isEasyPayAvailable(config: EasyPayConfig): boolean {
   return config.environment !== "disabled" && config.missing.length === 0;
 }
 
+/**
+ * A API chega para gerar referências e reconsultar cobranças. Nunca sem ela: o widget sozinho não serve,
+ * porque nada se activa sem a reconsulta na API.
+ */
+export function isEasyPayApiReady(config: EasyPayConfig): boolean {
+  return config.environment !== "disabled" && !config.missing.some((name) => (REQUIRED_API as readonly string[]).includes(name));
+}
+
+/** O widget só aparece com a API pronta e as chaves dele definidas. */
+export function isEasyPayWidgetReady(config: EasyPayConfig): boolean {
+  return isEasyPayApiReady(config) && !config.missing.some((name) => (REQUIRED_WIDGET as readonly string[]).includes(name));
+}
+
 /** Estado seguro para o backoffice: só nomes de variáveis, nunca valores. */
 export function easyPayStatus(config: EasyPayConfig) {
   return {
     environment: config.environment,
     available: isEasyPayAvailable(config),
+    apiReady: isEasyPayApiReady(config),
+    widgetReady: isEasyPayWidgetReady(config),
     missing: config.missing,
     webhookSecretConfigured: config.secrets.webhookSecret !== null,
   };

@@ -17,6 +17,7 @@ import { calculateDocument } from "../../src/modules/invoicing/domain/calculate.
 import { documentTaxRates } from "../../src/modules/invoicing/config/document-tax-rates.ts";
 import { toLineInput } from "../../src/modules/invoicing/domain/validate.ts";
 import type { InvoiceDraft } from "../../src/modules/invoicing/domain/draft.ts";
+import { openEntitlements } from "../support/entitlements.ts";
 
 /** Os totais que o editor mostra e envia (a mesma fachada do Fiscal Engine, com as taxas activas). */
 const editorTotals = (d: StoredDocument) => calculateDocument(d.draft.lines.map(toLineInput), documentTaxRates(d.draft.issueDate, d.draft.issueDate));
@@ -48,7 +49,7 @@ const draft = (type: "proforma" | "invoice" = "proforma"): InvoiceDraft =>
   }) as unknown as InvoiceDraft;
 
 const asJson = (doc: StoredDocument) => documentColumns(doc).data;
-const fullAccess = (tenantId: string) => ({ tenantId, userId: "user-ana", userName: "Ana Teste", can: () => true });
+const fullAccess = (tenantId: string) => ({ tenantId, userId: "user-ana", userName: "Ana Teste", can: () => true, entitlements: openEntitlements() });
 
 async function rejectsWith(promise: Promise<unknown>, code: string) {
   await assert.rejects(promise, (error) => {
@@ -143,7 +144,7 @@ describe("tabelas de negócio", { skip: !url && "sem TEST_DATABASE_URL" }, () =>
     await a.document.create({ data: { tenantId: A, id: p.id, ...documentColumns(p) } });
     const r = issueDocument(p, { all: [], today: TODAY, now: NOW, companyErrors: [], company: companySnapshot(company(nifA)), totals: editorTotals(p) });
     assert.ok(r.ok);
-    await assert.rejects(a.$transaction((tx) => writeDocument(tx, { tenantId: A, userId: "user-ana", userName: "Ana Teste", can: () => false }, r.value, TODAY)), Refused);
+    await assert.rejects(a.$transaction((tx) => writeDocument(tx, { tenantId: A, userId: "user-ana", userName: "Ana Teste", can: () => false, entitlements: openEntitlements() }, r.value, TODAY)), Refused);
   });
 
   test("documento numerado: os dados fiscais não mudam e a linha não se apaga; a anulação passa uma vez", async () => {

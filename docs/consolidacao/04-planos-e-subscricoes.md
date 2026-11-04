@@ -61,7 +61,7 @@ Separadores **1 mês · 3 meses · 6 meses · 12 meses**, sem recarregar a pági
 | 6 meses | ESSENCIAL, PRO, MAX e ENTERPRISE, com a poupança de 5% indicada |
 | 12 meses | ESSENCIAL, PRO, MAX e ENTERPRISE, com a poupança de 10% indicada |
 
-**Já visível na app (01/11/2026):** `/app/subscription` mostra estes separadores e preços, só para consulta; os botões ficam desligados até aos pagamentos EasyPay (Fase 5). Os dados vêm de `src/modules/plans/config/draft-catalog.ts`, um rascunho validado por `validateCatalog` (`tests/plans/catalog.test.ts`). Na Fase 4 passa para `plan_versions` na base de dados, editável só no backoffice, e o ficheiro desaparece.
+**Já visível na app:** `/app/subscription` mostra estes separadores e preços, só para consulta; os botões ficam desligados até aos pagamentos EasyPay (Fase 5). **Desde 03/11/2026 os dados vêm da base de dados** (`plan_versions`, versão 1 em rascunho, migração `subscriptions`), lidos por `src/modules/plans/catalog-store.ts`; a edição fica para o backoffice (Fase 6). Por cima, a página mostra o estado real da subscrição da empresa, os documentos do mês e os lugares.
 
 Notas que continuam em aberto:
 1. **START contra ESSENCIAL.** Num ano, 12 meses de START custam 78 000 Kz, mais do que o ESSENCIAL anual (72 000 Kz). Fica coerente com o START como porta de entrada para quem não quer compromisso; convém mostrar ao cliente do START a poupança de passar ao ESSENCIAL.
@@ -83,7 +83,7 @@ Notas que continuam em aberto:
 9. **Retrato no contrato:** `subscription_contracts` guarda a versão, a duração, o preço base, o desconto e o código promocional, o preço pago, os limites e as funcionalidades (em JSON imutável), as datas e o pagamento.
 10. **ENTERPRISE:** versão de plano **privada**, ligada a um único tenant, invisível para os outros. Mesmo modelo, mesmas guardas.
 
-### O que conta para a quota (proposta D-03)
+### O que conta para a quota (D-03, decidido 03/11/2026)
 
 | Conta | Não conta e nunca é bloqueado por quota |
 |---|---|
@@ -100,13 +100,17 @@ Notas que continuam em aberto:
 ## 5. Trial
 
 - **Duração e arranque:** 30 dias, a partir da criação da empresa. A data é gravada no servidor e não reinicia.
-- **Um trial por NIF** entre empresas.
-- **Limites durante o trial:** os do PRO (proposta D-08).
+- **Um trial por NIF** entre empresas: se o NIF já teve trial noutra empresa, o trial da nova termina (D-08, decidido 03/11/2026).
+- **Limites durante o trial:** os do PRO (D-08, decidido 03/11/2026).
+- **Empresas que já existiam** na base de desenvolvimento antes da Fase 4: o trial começa no dia da migração.
 - **Avisos:** a 15, 7, 3 e 1 dia do fim, por email (Resend) e na app.
-- **No fim, sem pagamento («expirado»):**
-  - fica bloqueado: emitir, criar clientes e criar produtos;
-  - continua disponível: consultar, descarregar PDFs, exportar e pagar;
-  - nada é apagado.
+- **No fim, sem pagamento («expirado»), a conta fica pausada até regularizar (D-20, decidido 03/11/2026 e alargado no mesmo dia):**
+  - pára tudo o que é da empresa: documentos (rascunhos, emitir, incluindo notas de crédito e recibos, anular), pagamentos, envios por email, clientes, artigos, importação, consultar, descarregar e exportar, configurações e utilizadores;
+  - continua só: a subscrição (ver, escolher o plano e pagar) e a conta pessoal de cada pessoa (senha, dois passos, consentimentos, sair), que fica disponível mas não é recomendada como forma de trabalho (vulnerabilidade e protecção de dados); a ajuda e o chat também pausam e o suporte é por email quando estiver disponível;
+  - a única via para regularizar é pagar;
+  - no servidor: uma guarda única (`tenantAction`) recusa todas as acções e rotas da empresa menos as da subscrição; as páginas da empresa, a ajuda, o PDF e a exportação levam à página da conta pausada (`/app/pausada`) em vez de mostrarem um erro; os ganchos do Better Auth recusam convites, aceitações, mudanças de papel, saídas forçadas e alterações da empresa, mesmo pela API;
+  - nada é apagado. Risco jurídico em J-12.
+- **Avisos de renovação** (período pago): a 15, 7, 3 e 1 dia do fim (7, 3 e 1 no START), quando entra em atraso e quando a conta pausa, por email (textos por aprovar) e na faixa da app. A mensagem é sempre a mesma: renovar a tempo para a conta não pausar.
 
 ## 6. Estados e transições
 
@@ -124,17 +128,20 @@ Todas as transições acontecem no servidor e ficam auditadas.
 | Situação | Regra proposta |
 |---|---|
 | Renovação | Não há débito automático. A referência EasyPay de renovação é gerada 15 dias antes do fim (7 dias no START, proposta). Pagar antes do fim não faz perder dias |
-| Upgrade | Imediato. Os dias não usados do contrato actual viram crédito proporcional no novo **(D-12)** |
-| Downgrade | Na renovação seguinte |
+| Upgrade | **Decidido (D-12):** imediato quando o nível é igual ou acima e a duração igual ou maior (sem ser o mesmo plano). Os dias que faltam do contrato em vigor convertem-se em desconto: valor pago × dias inteiros que faltam ÷ dias do contrato, aos Kz para baixo. O contrato antigo fica para trás; o novo começa no pagamento com a duração completa |
+| Downgrade | **Decidido (D-12):** nível abaixo ou menos meses ficam para a renovação: o novo plano começa quando o actual acaba. Pode pedir-se a qualquer altura e cancelar enquanto não estiver pago. Ninguém sai da equipa (os convites ficam bloqueados enquanto houver pessoas a mais) e, se o mês já passou do novo limite, só se volta a emitir no mês seguinte |
+| Preço | **O do dia do pedido**, congelado no pedido (decisão do responsável, 03/11/2026) |
+| Pedido por pagar | Um de cada vez por empresa. Compra e upgrade esperam 24 h (o prazo da referência, D-24); a renovação espera até a conta pausar. A compra começa no pagamento, também durante o trial, que termina nesse momento (escolha do cliente, está nos Termos) |
 | Cancelamento | Acesso até ao fim do período pago; não há reembolso automático |
-| Código promocional | Validado no servidor (validade, utilizações, elegibilidade). O desconto fica no contrato |
+| Código promocional | **Decidido (D-21):** criado só pelo super administrador; 10, 15, 25 ou 30%; nunca ENTERPRISE; pode ser só para a primeira subscrição; validado no servidor (prazo, utilizações totais e por empresa, planos e durações); fica reservado enquanto o pedido espera e conta como usado quando é pago; nunca se junta ao desconto do upgrade. O desconto fica no pedido e depois no contrato |
+| Factura da subscrição | **Decidido (D-22), na apresentação:** tudo o que se factura no mês aparece na factura desse mês, com cada desconto. O enquadramento fiscal espera pelo contabilista (F-17) |
 
 ## 7. Pagamento
 
 **Decisão D-06 (01/11/2026): não há pagamentos manuais.** Todas as subscrições se pagam pela EasyPay (Banco BCS, plataforma AppyPay), com **confirmação automática** pelo widget (iframe), pela API e pelos webhooks. O cliente paga a referência no **Multicaixa Express ou num ATM**, ou aprova no Express (GPO) se esse método for activado. **Nos textos para o cliente não se nomeia o fornecedor:** diz-se «pagamento por referência no Multicaixa Express ou ATM». Desenho técnico e configurações no doc. 05 §9.
 
 - **Valor:** sempre calculado no servidor a partir do catálogo e do contrato. O cliente nunca indica o valor.
-- **Activação só pela confirmação da EasyPay:**
+- **Activação só pelo pagamento recebido pela EasyPay.** A EasyPay não confirma nada além de receber o pagamento; a única comunicação com o servidor é a API, os webhooks e a chave do widget (esclarecido pelo responsável a 03/11/2026):
   - chega o webhook da EasyPay;
   - o servidor volta a consultar a cobrança na API (`GET /charges/{id}`), porque a documentação não descreve assinatura no webhook;
   - activa só se o estado for `Success` e o valor e a nossa chave (`merchantTransactionId`) coincidirem.
@@ -144,12 +151,18 @@ Todas as transições acontecem no servidor e ficam auditadas.
   - `UNIQUE (payment_id)` no contrato;
   - cada evento recebido da EasyPay fica registado com chave única;
   - a transição de estado é condicional (`WHERE status = 'pending'`).
-- **Validade da referência:** 72 h por omissão na AppyPay; o prazo que usaremos é configurável e decide-se ao configurar a conta. Uma referência expirada não activa nada; o cliente gera outra.
+- **Prazos (D-24, decidido 03/11/2026):** a referência vale 24 h e depois é cancelada automaticamente (a AppyPay usa 72 h por omissão, por isso o prazo de 24 h tem de ser pedido ao criar a cobrança; confirmar o campo na documentação da API na Fase 5, sem inventar). A aprovação no Multicaixa Express tem cerca de 1 minuto e meio. Cada meio disponível no gateway segue a mesma dinâmica. Uma referência expirada não activa nada; o cliente gera outra.
 - **Renovação:** a referência é gerada antes do fim do período (15 dias nos planos trimestrais ou mais longos; proposta de 7 dias no START, que é mensal).
 - **Até haver credenciais de teste e o webhook configurado, nada se simula.** O ecrã de pagamento mostra «pagamento ainda indisponível», não uma referência inventada.
 - A Versão de Negócios emite ao subscritor o documento fiscal da subscrição, conforme o enquadramento (F-17).
 
-## 8. Modelo de dados (rascunho, revisto antes da migração)
+## 8. Modelo de dados
+
+**Aplicado a 03/11/2026** (migração `20261103161233_subscriptions`): `plans`, `plan_versions`, `plan_prices`, `subscriptions`, `subscription_contracts`, `usage_counters`, mais `trial_claims` (um trial por NIF) e `subscription_notices` (cada aviso uma vez). Os limites e as funcionalidades ficam em JSON na versão, como abaixo. Ficam para a Fase 5: `payments`, `payment_events` e `promo_codes` (o contrato guarda o código promocional como texto até lá).
+
+**Aplicado a 03/11/2026** (migração `20261103200000_subscription_orders`): `promo_codes` (percentagem 10/15/25/30, planos sem ENTERPRISE, prazo, utilizações; só se desactiva, nunca muda nem se apaga) e `subscription_orders` (pedido com o preço do dia, o desconto dos dias ou o do código, nunca os dois, o valor a pagar coerente e um só por pagar por empresa; depois de feito só o estado muda, uma vez). O contrato continua a nascer só do pagamento (Fase 5), a partir do pedido pago. Ficam para a Fase 5: `payments` e `payment_events`.
+
+Rascunho original:
 
 ```
 plans                (code: START|ESSENCIAL|PRO|MAX|ENTERPRISE, name, public)

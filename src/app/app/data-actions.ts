@@ -25,6 +25,8 @@ import {
   validateDocumentPrefs,
   validateEmailMessages,
 } from "@/modules/company/domain/company-form";
+import { fiscalChanges } from "@/modules/company/domain/fiscal-changes";
+import { normalizeCompanyTaxId } from "@/modules/company/domain/tax-id";
 import type { CompanySettings } from "@/modules/company/types";
 import { formFromCustomer, validateCustomerForm } from "@/modules/customers/domain/customer-form";
 import type { Customer } from "@/modules/customers/types";
@@ -33,6 +35,9 @@ import { seriesFor } from "@/modules/documents/domain/lifecycle";
 import { Refused, documentColumns, writeDocuments } from "@/modules/documents/repository";
 import { isDeletedDraftRecord, isStoredDocument, type DeletedDraftRecord, type StoredDocument } from "@/modules/documents/stored";
 import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
+import { prisma } from "@/lib/server/prisma";
+import { recordAudit } from "@/modules/audit/recorder";
+import { claimTrialTaxId } from "@/modules/subscriptions/store";
 import { formFromItem, validateItemForm } from "@/modules/products/domain/item-form";
 import type { CatalogItem } from "@/modules/products/types";
 
@@ -45,6 +50,7 @@ const isEmailMessages = (v: unknown) =>
   v === undefined || (typeof v === "object" && v !== null && Object.values(v).every((m) => m === undefined || typeof m === "string"));
 
 const SAVE_FAILED = "Não foi possível guardar. Tente de novo dentro de momentos.";
+
 const NIF_TAKEN = "Este NIF já está registado noutra empresa do VN INVOICE. Se a empresa é sua, fale connosco para recuperar o acesso.";
 const DOCUMENT_LOCKED = "Um documento emitido não se altera nem se apaga.";
 
@@ -78,16 +84,34 @@ export async function saveCompany(company: CompanySettings): Promise<ActionResul
   // data URL em base64: ~4/3 do tamanho do ficheiro.
   if (full.logoDataUrl && full.logoDataUrl.length > Math.ceil(LOGO_LIMITS.maxBytes * 1.4)) return failure("O logótipo é demasiado grande.");
 
-  const { db, tenantId } = guard.value;
-  const columns = { name: full.name.trim(), taxId: full.taxId.trim() || null, data: json(full) };
+  const { tenantId, userId } = guard.value;
+  // Guardado sempre na mesma forma, para a unicidade não depender de maiúsculas ou espaços.
+  const taxId = normalizeCompanyTaxId(full.taxId) || null;
+  const columns = { name: full.name.trim(), taxId, data: json({ ...full, taxId: taxId ?? "" }) };
   try {
-    await db.companyProfile.upsert({ where: { tenantId }, create: { tenantId, ...columns }, update: columns });
-    return ok(undefined);
+    // O perfil e o histórico fiscal (decisões de 04/11/2026, §5) mudam juntos: ou ficam os dois, ou nenhum.
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.companyProfile.findUnique({ where: { tenantId }, select: { data: true } });
+      await tx.companyProfile.upsert({ where: { tenantId }, create: { tenantId, ...columns }, update: columns });
+      const changes = fiscalChanges(previous?.data as Partial<CompanySettings> | null, { ...full, taxId: taxId ?? "" });
+      if (changes.length > 0) await tx.companyFiscalChange.create({ data: { tenantId, changedBy: userId, changes } });
+    });
   } catch (error) {
     if (databaseErrorCode(error) === "23505") return failure(NIF_TAKEN);
     logFailure("empresa", error);
     return failure(SAVE_FAILED);
   }
+  // Um trial por NIF (D-08): o NIF fica com a primeira empresa que o grava.
+  if (columns.taxId) {
+    try {
+      if (await claimTrialTaxId(prisma, tenantId, columns.taxId)) {
+        await recordAudit({ action: "subscription.trial_ended_tax_id", tenantId, actorId: userId, targetType: "subscription", targetId: tenantId });
+      }
+    } catch (error) {
+      logFailure("trial por NIF", error);
+    }
+  }
+  return ok(undefined);
 }
 
 // ------------------------------------------------------------------------------------------------

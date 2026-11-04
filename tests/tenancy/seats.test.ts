@@ -2,15 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canInviteAnother, isPendingInvitation, seatsLeft, seatsUsed } from "../../src/modules/tenancy/domain/seats.ts";
-import { TRIAL_PLAN_CODE, trialLimits } from "../../src/modules/plans/config/trial.ts";
-import { DRAFT_PLAN_CATALOG } from "../../src/modules/plans/config/draft-catalog.ts";
+import { TRIAL_DAYS, TRIAL_PLAN_CODE, trialLimits } from "../../src/modules/plans/config/trial.ts";
+import { DRAFT_PLAN_CATALOG } from "../support/catalog-v1.ts";
 import { authErrorMessage } from "../../src/modules/identity/messages.ts";
 import { INVITABLE_ROLES, TENANT_ROLES, TENANT_ROLE_DESCRIPTIONS } from "../../src/modules/authorization/domain/permissions.ts";
 
 test("o trial usa os limites do PRO, lidos do catálogo (D-08)", () => {
   assert.equal(TRIAL_PLAN_CODE, "PRO");
-  assert.deepEqual(trialLimits(), DRAFT_PLAN_CATALOG.plans.find((p) => p.code === "PRO")!.limits);
-  assert.equal(trialLimits().users, 4);
+  assert.equal(TRIAL_DAYS, 30);
+  assert.deepEqual(trialLimits(DRAFT_PLAN_CATALOG), DRAFT_PLAN_CATALOG.plans.find((p) => p.code === "PRO")!.limits);
+  assert.equal(trialLimits(DRAFT_PLAN_CATALOG).users, 4);
   assert.throws(() => trialLimits({ ...DRAFT_PLAN_CATALOG, plans: [] }), /PRO/);
 });
 

@@ -20,8 +20,11 @@ test("o regresso depois de entrar só aceita caminhos internos", () => {
   assert.equal(safeReturnPath("/\\atacante.example"), "/app/dashboard");
 });
 
-test("senhas: mínimo de 10 caracteres e confirmação igual", () => {
-  assert.match(passwordProblem("curta")!, /10 caracteres/);
+test("senhas: mínimo de 6 caracteres e confirmação igual", () => {
+  assert.match(passwordProblem("curta")!, /6 caracteres/);
+  assert.equal(passwordProblem("seis66", "seis66"), null, "6 caracteres já chegam");
+  assert.equal(passwordProblem("x".repeat(64)), null, "64 caracteres ainda passam");
+  assert.match(passwordProblem("x".repeat(65))!, /64 caracteres/);
   assert.match(passwordProblem("senha-comprida-1", "outra-senha-1")!, /não são iguais/);
   assert.equal(passwordProblem("senha-comprida-1", "senha-comprida-1"), null);
 });

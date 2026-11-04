@@ -1,20 +1,20 @@
 import type { PrismaClient } from "../../generated/prisma/client.ts";
-import { trialLimits } from "../plans/config/trial.ts";
+import { loadEntitlements } from "../subscriptions/store.ts";
 import type { SeatUsage } from "./domain/seats.ts";
 
 /**
- * Limite de utilizadores das empresas. Sem assinaturas (Fase 4), todas estão em trial; depois passa a ser
- * o do contrato em vigor de cada empresa. Só servidor.
+ * Limite de utilizadores da empresa: o do trial ou o do contrato em vigor (doc. 04 §4). Só servidor.
  */
-export function seatLimit(): number {
-  return trialLimits().users;
+export async function seatLimit(db: PrismaClient, tenantId: string): Promise<number> {
+  return (await loadEntitlements(db, tenantId)).limits.users;
 }
 
 /** Membros e convites pendentes dentro do prazo, contados na base de dados. */
 export async function seatUsage(db: PrismaClient, tenantId: string, now = new Date()): Promise<SeatUsage> {
-  const [members, pendingInvitations] = await Promise.all([
+  const [members, pendingInvitations, limit] = await Promise.all([
     db.member.count({ where: { organizationId: tenantId } }),
     db.invitation.count({ where: { organizationId: tenantId, status: "pending", expiresAt: { gt: now } } }),
+    seatLimit(db, tenantId),
   ]);
-  return { members, pendingInvitations, limit: seatLimit() };
+  return { members, pendingInvitations, limit };
 }

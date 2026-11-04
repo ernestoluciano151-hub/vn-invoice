@@ -8,7 +8,7 @@ import { authClient } from "@/modules/identity/auth-client";
 import { resetChat } from "@/components/support/chatwoot";
 
 /** Termina a sessão no servidor e volta à página de entrada. */
-export function SignOutButton({ className }: { className?: string }) {
+export function SignOutButton({ className, label = "Terminar sessão" }: { className?: string; label?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -35,7 +35,7 @@ export function SignOutButton({ className }: { className?: string }) {
         className={cn("focus-ring inline-flex items-center gap-2 font-semibold disabled:opacity-60", className)}
       >
         <LogOut aria-hidden className="size-4" />
-        {loading ? "A terminar a sessão…" : "Terminar sessão"}
+        {loading ? "A terminar a sessão…" : label}
       </button>
       {failed && (
         <p role="alert" className="mt-2 text-[11px] text-danger">

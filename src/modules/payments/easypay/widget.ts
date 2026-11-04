@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { isValidMerchantTransactionId } from "../domain/merchant-transaction-id.ts";
-import { EasyPayConfigError, isEasyPayAvailable, type EasyPayConfig } from "./config.ts";
+import { EasyPayConfigError, isEasyPayWidgetReady, type EasyPayConfig } from "./config.ts";
 
 /**
  * Atributos do widget AppyPay Charges v2 [DOC: appypay.stoplight.io, «Widget»].
@@ -19,7 +19,7 @@ export type WidgetConfig = {
 };
 
 export function buildWidgetConfig(config: EasyPayConfig, payment: WidgetPayment): WidgetConfig {
-  if (!isEasyPayAvailable(config)) {
+  if (!isEasyPayWidgetReady(config)) {
     throw new EasyPayConfigError("Pagamentos EasyPay indisponíveis: configuração em falta ou desligada.");
   }
   if (!isValidMerchantTransactionId(payment.merchantTransactionId)) {

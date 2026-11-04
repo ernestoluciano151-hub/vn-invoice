@@ -13,9 +13,13 @@ export const AUDIT_ACTIONS = [
   "auth.two_factor_failed",
   "auth.sign_out",
   "auth.password_reset",
+  /** Alerta ao dono da conta: alguém tentou registar-se com o seu email ou NIF (D-26). */
+  "auth.existing_account_alert",
   "auth.two_factor_enabled",
   "auth.two_factor_disabled",
   "auth.backup_codes_regenerated",
+  /** A equipa da plataforma terminou as sessões das pessoas da empresa (backoffice, D-33). */
+  "auth.sessions_revoked",
   "tenant.created",
   "tenant.updated",
   "tenant.switched",
@@ -30,6 +34,25 @@ export const AUDIT_ACTIONS = [
   "document.pdf_integrity_failed",
   "document.emailed",
   "report.exported",
+  "subscription.created",
+  "subscription.status_changed",
+  "subscription.trial_ended_tax_id",
+  "subscription.notice_sent",
+  "subscription.order_created",
+  "subscription.order_cancelled",
+  "account.deletion_requested",
+  "account.deletion_cancelled",
+  "subscription.order_expired",
+  /** Pagamentos EasyPay (Fase 5). Nenhum vem de uma acção manual de «marcar como pago» (D-06). */
+  "payment.attempt_created",
+  "payment.reference_created",
+  "payment.confirmed",
+  "payment.failed",
+  "payment.expired",
+  "payment.discrepancy",
+  "subscription.activated",
+  "support.access_granted",
+  "support.access_revoked",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

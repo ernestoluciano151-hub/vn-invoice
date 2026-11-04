@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { getIP } from "better-auth/api";
-import { tenantAction } from "@/lib/server/tenant-action";
+import { PAUSED_PAGE, tenantAction } from "@/lib/server/tenant-action";
 import { hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { documentRows, documentRowsCsv, parseRange } from "@/modules/documents/domain/reports";
@@ -14,7 +14,8 @@ import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
  */
 export async function GET(request: Request) {
   const guard = await tenantAction("report", "export");
-  if (!guard.ok) return plain(guard.error, 403);
+  // Conta pausada: em vez de um erro, a página com o estado da conta e o caminho para pagar.
+  if (!guard.ok) return guard.paused ? Response.redirect(new URL(PAUSED_PAGE, request.url), 303) : plain(guard.error, 403);
   const { db, tenantId, userId } = guard.value;
 
   const params = new URL(request.url).searchParams;

@@ -52,7 +52,7 @@ import { useCustomerBook } from "@/components/customers/use-customer-book";
 import { useItemCatalog } from "@/components/products/use-item-catalog";
 import { NifLookup } from "@/components/taxpayer/nif-lookup";
 import { matchVatRegime } from "@/modules/taxpayer-lookup/domain/suggest";
-import { trialLimits } from "@/modules/plans/config/trial";
+import { SupportAccessCard } from "./support-access-card";
 import { TeamTab } from "./team-tab";
 import { useCompanySettings } from "./use-company-settings";
 
@@ -114,7 +114,7 @@ const SETTINGS_FAQ: FaqItem[] = [
   {
     question: "Quantas pessoas posso ter na equipa?",
     answer:
-      `Depende do plano. Durante o período de experiência são ${trialLimits().users} lugares, contando consigo. Os convites por aceitar também ocupam lugar, por isso, se não precisar de um convite, cancele-o para libertar o lugar.`,
+      "Depende do plano. O número de lugares aparece no separador Utilizadores e conta consigo. Os convites por aceitar também ocupam lugar, por isso, se não precisar de um convite, cancele-o para libertar o lugar.",
   },
   {
     question: "O que acontece a quem retiro da equipa?",
@@ -187,7 +187,12 @@ export function SettingsManager({ today }: { today: string }) {
         {tab === "company" && <CompanyTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Dados da empresa guardados")} />}
         {tab === "documents" && <DocumentsTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Preferências dos documentos guardadas")} />}
         {tab === "email" && <EmailTab key={company.updatedAt} company={company} onSave={(c) => persist(c, "Mensagens de email guardadas")} />}
-        {tab === "team" && <TeamTab />}
+        {tab === "team" && (
+          <>
+            <TeamTab />
+            <SupportAccessCard />
+          </>
+        )}
         {tab === "taxes" && <TaxesTab company={company} today={today} onSave={(c) => persist(c, "Taxa predefinida guardada")} />}
         {tab === "data" && <DataTab />}
         {tab === "more" && <MoreTab />}

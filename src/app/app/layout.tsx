@@ -6,16 +6,26 @@ import { Topbar } from "@/components/layout/topbar";
 import { ToastProvider } from "@/components/ui/toast";
 import { TENANT_ROLE_LABELS, can } from "@/modules/authorization/domain/permissions";
 import { requireTenantContext } from "@/modules/identity/session";
+import { SubscriptionBanner } from "@/components/subscription/subscription-banner";
+import { requestEntitlements } from "@/lib/server/subscriptions";
+import { bannerFor } from "@/modules/subscriptions/domain/entitlements";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/server/prisma";
+import { hasAcceptedTerms } from "@/modules/terms/store";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Sessão e empresa activa validadas no servidor em cada pedido (o proxy só redirecciona).
   const context = await requireTenantContext();
+  // Termos e Condições em vigor aceites por esta pessoa (D-23); uma versão nova volta a pedir a aceitação.
+  if (!(await hasAcceptedTerms(prisma, context.userId))) redirect("/aceitar-termos");
   const account = {
     userName: context.userName,
     userEmail: context.userEmail,
     tenantName: context.tenantName,
     roleLabel: TENANT_ROLE_LABELS[context.role],
   };
+  const entitlements = await requestEntitlements(context.tenantId);
+  const banner = bannerFor(entitlements);
   return (
     <AccountProvider account={account}>
       <ToastProvider>
@@ -31,7 +41,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <main id="main" tabIndex={-1} className="outline-none">
             {/* Dados de outra sessão ou empresa nunca ficam no ecrã depois de mudar. */}
             <DataScope scopeKey={`${context.userId}:${context.tenantId}`}>
-              <LocalDataImport tenantName={context.tenantName} canImport={can(context.role, "settings", "update")} />
+              {banner && <SubscriptionBanner banner={banner} />}
+              {entitlements.access.operate && (
+                <LocalDataImport tenantName={context.tenantName} canImport={can(context.role, "settings", "update")} />
+              )}
               {children}
             </DataScope>
           </main>

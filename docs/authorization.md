@@ -34,6 +34,7 @@ Legenda: ✔ permitido · — negado
 | `user.invite` / `user.update_role` / `user.disable` | ✔ | ✔ | — | — |
 | `subscription.view` | ✔ | ✔ | — | ✔ |
 | `subscription.change_plan` / `subscription.pay` | ✔ | — | — | — |
+| `subscription.close_account` (pedir a eliminação da conta, D-28) | ✔ | — | — | — |
 | `customer.view` | ✔ | ✔ | ✔ | ✔ |
 | `customer.create` / `customer.update` | ✔ | ✔ | ✔ | — |
 | `customer.delete` | ✔ | ✔ | — | — |
@@ -95,6 +96,27 @@ type RequestContext = {
 - `requireWithinLimit(ctx, 'max_documents_per_month')` → `LimitExceededError` (409)
 
 Erros de domínio são mapeados para HTTP num único lugar, para não haver stack traces a chegar ao cliente.
+
+### Equipa da plataforma (backoffice, D-33)
+
+Separada da matriz das empresas: outras contas, outra sessão, outra guarda (`requirePlatformPermission`, em `src/modules/platform-admin/guards.ts`). Sem a permissão, a página dá 404. Matriz em `src/modules/platform-admin/domain/permissions.ts`:
+
+| Permissão | PLATFORM_ADMIN | OPERATOR | SUPPORT | FINANCE | TECHNICAL |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `company.read` | ✅ | ✅ | ✅ | ✅ | |
+| `company.suspend`, `company.revoke_sessions` | ✅ | ✅ | | | |
+| `company.notes` | ✅ | ✅ | ✅ | | |
+| `company.assisted_read` (acesso assistido, só com autorização activa da empresa) | ✅ | | ✅ | | |
+| `subscription.read` | ✅ | ✅ | ✅ | ✅ | |
+| `payment.read`, `payment.recheck`, `payment.export` | ✅ | | | ✅ | |
+| `plan.read`, `settings.read` | ✅ | ✅ | | ✅ | |
+| `deletion.read` | ✅ | ✅ | ✅ | | |
+| `deletion.notes` | ✅ | ✅ | | | |
+| `support.read` (indicadores do Chatwoot) | ✅ | ✅ | ✅ | | |
+| `monitoring.read` | ✅ | | | | ✅ |
+| `team.manage`, `audit.read`, `promo.manage` | ✅ | | | | |
+
+Não existe permissão para confirmar pagamentos (D-06), editar documentos emitidos, prolongar o trial (D-33) nem entrar como cliente (D-07). O acesso assistido não é entrar como cliente: só leitura dos documentos, durante a hora que a empresa autorizou, e a empresa vê cada abertura.
 
 ## 7. Testes obrigatórios
 

@@ -11,7 +11,7 @@ import {
   resendTeamInvitation,
   type TeamMember,
   type TeamView,
-} from "@/app/app/settings/team-actions";
+} from "@/app/app/(workspace)/settings/team-actions";
 import { GlassCard, GlassPanel, SectionHeader } from "@/components/ui/glass-card";
 import { GlassButton } from "@/components/ui/button";
 import { Field, GlassInput, GlassSelect } from "@/components/ui/field";

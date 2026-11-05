@@ -20,6 +20,10 @@ RUN npm ci --no-audit --no-fund --ignore-scripts
 
 # Build. O cliente do Prisma é gerado em src/generated (postinstall), por isso volta a gerar-se com o código.
 FROM deps AS build
+# DSN do Sentry para o browser (público; o Next.js grava as variáveis NEXT_PUBLIC_ no código do browser).
+# Vazio: o Sentry do browser fica desligado. Nenhum segredo entra por aqui.
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
 COPY . .
 # O prisma.config.ts pede DATABASE_URL mesmo para gerar o cliente. Endereço fictício, só neste passo: o build
 # não liga à base e o valor não fica na imagem final.

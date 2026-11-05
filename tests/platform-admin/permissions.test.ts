@@ -37,12 +37,13 @@ describe("matriz de permissões da equipa", () => {
     }
   });
 
-  test("só o administrador gere a equipa, a auditoria e os códigos promocionais", () => {
+  test("só o administrador gere a equipa, a auditoria, os códigos promocionais e publica planos", () => {
     for (const role of PLATFORM_ROLES) {
       const admin = role === "PLATFORM_ADMIN";
       assert.equal(platformCan(role, "team.manage"), admin);
       assert.equal(platformCan(role, "audit.read"), admin);
       assert.equal(platformCan(role, "promo.manage"), admin);
+      assert.equal(platformCan(role, "plan.publish"), admin);
     }
   });
 

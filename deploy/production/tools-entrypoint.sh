@@ -4,7 +4,16 @@
 #   migrate                      → prisma migrate deploy (só migrações já revistas; nunca migrate dev)
 #   status                       → prisma migrate status
 #   bootstrap --email E --name N → primeiro PLATFORM_ADMIN do backoffice (scripts/platform-bootstrap.ts)
+#   sentry-check                 → um erro de ensaio com dados fictícios, para conferir a limpeza no Sentry
+#                                  (scripts/sentry-check.ts; usa SENTRY_* do app.env e não toca na base)
 set -eu
+
+command="${1:-migrate}"
+[ "$#" -gt 0 ] && shift
+
+if [ "$command" = "sentry-check" ]; then
+  exec node scripts/sentry-check.ts
+fi
 
 if [ -n "${DATABASE_URL_FILE:-}" ]; then
   DATABASE_URL="$(cat "$DATABASE_URL_FILE")"
@@ -12,11 +21,9 @@ if [ -n "${DATABASE_URL_FILE:-}" ]; then
 fi
 [ -n "${DATABASE_URL:-}" ] || { echo "Falta DATABASE_URL_FILE." >&2; exit 2; }
 
-command="${1:-migrate}"
-[ "$#" -gt 0 ] && shift
 case "$command" in
   migrate) exec npx prisma migrate deploy ;;
   status) exec npx prisma migrate status ;;
   bootstrap) exec node scripts/platform-bootstrap.ts "$@" ;;
-  *) echo "Comando desconhecido: $command (migrate, status, bootstrap)" >&2; exit 2 ;;
+  *) echo "Comando desconhecido: $command (migrate, status, bootstrap, sentry-check)" >&2; exit 2 ;;
 esac

@@ -42,7 +42,7 @@ Permissões em formato `recurso.acção` (ex.: `payment.recheck`). Os papéis s�
 - **Acções** (todas com motivo e auditoria): suspender, reactivar e forçar o fim de sessões. **Sem prolongamento do trial** (D-33, 04/11/2026: «terminou o trial tem que pagar»).
 
 ### 3.2 Subscrições e pagamentos
-- Planos e versões de plano (doc. 04), só com permissão `plan.manage`. Uma alteração de preço cria uma **nova versão** e não toca em contratos pagos.
+- Planos e versões de plano (doc. 04). Uma alteração de preço cria uma **nova versão** e não toca em contratos pagos. **Publicar** um rascunho decidido pelo responsável: só o `PLATFORM_ADMIN` (`plan.publish`, desde 05/11/2026), com motivo e auditoria (`plan_version.published`), uma única vez; depois a base recusa qualquer alteração à versão e aos preços.
 - Contratos por empresa, com preço, limites e condições congelados.
 - Pagamentos e referências: pendentes, em verificação, confirmados, expirados, rejeitados e discrepâncias.
 - **Confirmação de pagamento (D-06, decidida a 01/11/2026):**
@@ -116,7 +116,7 @@ Permissões em formato `recurso.acção` (ex.: `payment.recheck`). Os papéis s�
 | Suspender e reactivar com motivo; terminar sessões; sem prolongamento do trial | ✅ Suspensão bloqueia como a conta pausada; o motivo fica interno; um pagamento durante a suspensão não a levanta | `companies-store.ts`, tabela `company_suspensions` |
 | Pagamentos (§3.2): lista por estado, reconsulta auditada; nenhum botão de confirmação | ✅ | `/backoffice/pagamentos` |
 | Conciliação diária (§3.2): uma volta por dia a partir das 6h de Luanda; cada cobrança dos últimos 30 dias comparada com `GET /charges/{id}`; resultado por cobrança (bate certo, diferença com o tipo, sem resposta), comissão; só compara, nunca muda pagamentos (D-06); voltas e linhas só de acrescentar; exportação CSV (`payment.export`, FINANCE e administrador) auditada, com protecção contra fórmulas | ✅ Em desenvolvimento não corre: a API da EasyPay não está configurada. Cobranças criadas fora da app não aparecem (E-11) | `/backoffice/pagamentos/conciliacao`, `src/modules/payments/reconciliation-store.ts` |
-| Gestão comercial (§3.4): página de lembrete com os valores lidos das constantes do servidor; códigos promocionais (criar e desactivar, só `PLATFORM_ADMIN`); catálogo só de leitura | ✅ Os planos e preços não se editam no backoffice (versões decididas pelo responsável, D-04) | `/backoffice/comercial` |
+| Gestão comercial (§3.4): página de lembrete com os valores lidos das constantes do servidor; códigos promocionais (criar e desactivar, só `PLATFORM_ADMIN`); catálogo sem edição de preços; publicação de um rascunho pelo `PLATFORM_ADMIN` (05/11/2026) | ✅ Os planos e preços não se editam no backoffice (versões decididas pelo responsável); publicar é uma acção auditada, testada em `tests/integration/plan-publish.int.ts` (D-04) | `/backoffice/comercial` |
 | Pedidos de eliminação (D-28): lista, ficha e notas internas | ✅ Nada se apaga: o tratamento espera pelo J-04 | `/backoffice/eliminacoes` |
 | Monitorização (§3.6): estado real de cada serviço lido da configuração, fila de email, pagamentos, actividade agregada, falhas de entrada da equipa | ✅ Parcial: sem registo de cada volta das tarefas de fundo, sem Sentry, sem disco nem cópias (Fase 8) | `/backoffice/monitorizacao` |
 | Auditoria (§4): lista só de leitura de `platform_audit_log`, por grupos | ✅ Só `PLATFORM_ADMIN` | `/backoffice/auditoria` |

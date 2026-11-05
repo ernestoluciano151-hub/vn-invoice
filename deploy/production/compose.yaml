@@ -33,6 +33,9 @@ services:
     build:
       context: ../..
       target: app
+      args:
+        # Público (vai para o browser): só o DSN do Sentry, gravado na construção. Vazio, o browser não envia.
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
     image: vn-invoice-app:${APP_VERSION:?defina APP_VERSION no app.env}
     restart: unless-stopped
     depends_on:
@@ -74,6 +77,8 @@ services:
       target: tools
     image: vn-invoice-tools:${APP_VERSION:?defina APP_VERSION no app.env}
     profiles: [tools]
+    # Só variáveis públicas (SENTRY_* para o sentry-check); a base continua a vir do Docker secret.
+    env_file: app.env
     depends_on:
       db: { condition: service_healthy }
     environment:

@@ -11,8 +11,8 @@
 | Microsoft 365 | Caixa `suporte@` (D-36) | Número de caixas | Microsoft | À espera da assinatura |
 | Cloudflare Turnstile | Desafio no registo e na entrada | Pedidos por mês no plano gratuito | Cloudflare, Turnstile | Por confirmar |
 | EasyPay / AppyPay | Pagamentos das subscrições | Comissão por transacção (a conciliação já regista a comissão de cada cobrança) | Contrato com a EasyPay | Por confirmar no contrato |
-| Sentry (cloud) | Erros da aplicação | Eventos por mês | sentry.io/pricing | Por escolher |
-| Umami | Estatísticas de visitas sem cookies | Auto-alojado (custo do servidor) ou cloud (eventos por mês) | umami.is | Por decidir (D-05) |
+| Sentry (cloud) | Erros da aplicação (só erros: sem rastreio, logs nem replays) | Eventos de erro por mês | sentry.io/pricing | Conta criada a 05/11/2026 (organização `vn-invoice`, região UE); plano e custo por confirmar |
+| Umami | Estatísticas de visitas sem cookies (só páginas públicas) | Eventos por mês no Umami Cloud | umami.is/pricing | Umami Cloud, região UE, conta criada a 05/11/2026 (D-05); plano e custo por confirmar |
 | Monitorização externa e página de estado | Saber que o site caiu antes dos clientes | Intervalo de verificação, número de monitores | Serviço por escolher | Por escolher |
 | Armazenamento das cópias fora do servidor | Cópias cifradas da base (age + rclone) | Espaço e retenção | Contabo Object Storage ou outro compatível com S3 | Por escolher |
 | Brevo e Listmonk (Fase 7) | Comunicações de marketing com consentimento | Contactos e envios por mês | brevo.com/pricing | Mais tarde (D-10) |

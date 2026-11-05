@@ -36,7 +36,7 @@
 
 ## Página provisória (01/11/2026)
 
-- Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`.
+- Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`. A aplicação de produção fica em `/srv/vn-invoice/code` (ver `deploy-producao.md`).
 - Contentor `placeholder-caddy-1` (`caddy:2.10-alpine`, `restart: unless-stopped`) publica 80/443 (TCP) e 443/UDP; `www` → redirecção 308 para o domínio principal.
 - HTTPS automático: o Caddy tenta emitir o certificado e reenvia com backoff até a delegação `.ao` ficar pública. Ver estado: `docker compose logs -f` na pasta acima.
 - Actualizar a página: editar `deploy/placeholder/site/index.html`, copiar com `scp` e não é preciso reiniciar.

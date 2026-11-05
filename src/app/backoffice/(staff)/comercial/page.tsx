@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { PlanPublish } from "@/components/backoffice/plan-publish";
 import { PromoCreateForm, PromoDeactivate } from "@/components/backoffice/promo-manager";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -32,12 +33,13 @@ export default async function Page() {
   const settings = commercialSettings();
   const [promos, catalog] = await Promise.all([promoView(), context.can("plan.read") ? catalogView() : Promise.resolve(null)]);
   const canManagePromos = context.can("promo.manage");
+  const canPublish = context.can("plan.publish");
 
   return (
     <>
       <PageHeader
         title="Comercial"
-        description="As regras que o servidor aplica neste momento, os códigos promocionais e o catálogo. Os planos e preços mudam só com uma nova versão decidida pelo responsável, não aqui."
+        description="As regras que o servidor aplica neste momento, os códigos promocionais e o catálogo. Os planos e preços mudam só com uma nova versão decidida pelo responsável; aqui só se publica o que foi decidido."
       />
       <div className="flex flex-col gap-4">
         <GlassCard>
@@ -131,7 +133,7 @@ export default async function Page() {
           <GlassCard className="overflow-x-auto p-0 sm:p-0">
             <h2 className="px-4 pt-4 font-display text-base font-bold text-ink sm:px-6 sm:pt-5">Catálogo de planos</h2>
             <p className="px-4 pb-2 text-[11px] text-ink-subtle sm:px-6">
-              Só leitura. Cada contrato fica preso à versão que a empresa pagou; uma versão nova vale para compras novas.
+              Os preços são sem IVA e não se editam aqui. Um rascunho publica-se uma vez e depois não muda. Cada contrato fica preso à versão que a empresa pagou; uma versão nova vale para compras novas.
             </p>
             <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="text-ink-muted">
@@ -141,6 +143,11 @@ export default async function Page() {
                   <th className="px-4 py-3 font-semibold">Limites</th>
                   <th className="px-4 py-3 font-semibold">Preços</th>
                   <th className="px-4 py-3 font-semibold">Decidida</th>
+                  {canPublish && (
+                    <th className="px-4 py-3 font-semibold">
+                      <span className="sr-only">Acções</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -175,7 +182,13 @@ export default async function Page() {
                             ))
                           : <span className="text-ink-subtle">Sob proposta</span>}
                       </td>
-                      <td className="px-4 py-3 text-ink-muted">{v.decidedAt ?? "Sem data"}</td>
+                      <td className="px-4 py-3 text-ink-muted">
+                        {v.decidedAt ?? "Sem data"}
+                        {v.publishedAt && <p className="text-ink-subtle">publicada a {DATE.format(new Date(v.publishedAt))}</p>}
+                      </td>
+                      {canPublish && (
+                        <td className="px-4 py-3 text-right">{v.status === "draft" && <PlanPublish id={v.id} planName={v.planName} version={v.version} />}</td>
+                      )}
                     </tr>
                   );
                 })}

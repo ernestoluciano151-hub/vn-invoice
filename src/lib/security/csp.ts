@@ -5,6 +5,8 @@
  * ficam também listadas para os browsers sem CSP3.
  * Turnstile: script-src e frame-src https://challenges.cloudflare.com (developers.cloudflare.com/turnstile,
  * «Content Security Policy»). Chatwoot: o SDK vem da própria instalação e abre o widget num iframe dela.
+ * Umami: o script vem de uma origem e envia para outra (`data-host-url`); nenhuma moldura.
+ * Sentry: nada a acrescentar, porque o browser envia para /sentry-tunnel, na mesma origem.
  */
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
@@ -16,18 +18,28 @@ export type CspOptions = {
   chatwootOrigin?: string | null;
   /** Origens do widget EasyPay, quando a EasyPay não está desligada (E-10). */
   easypayOrigins?: readonly string[];
+  /** Umami, quando ligado: origem do script e origem para onde envia. */
+  analytics?: { scriptOrigin: string; hostOrigin: string } | null;
 };
 
-export function buildCsp({ nonce, dev, chatwootOrigin, easypayOrigins = [] }: CspOptions): string {
+export function buildCsp({ nonce, dev, chatwootOrigin, easypayOrigins = [], analytics }: CspOptions): string {
   const third = [TURNSTILE_ORIGIN, ...(chatwootOrigin ? [chatwootOrigin] : []), ...easypayOrigins];
   const directives: [string, ...string[]][] = [
     ["default-src", "'self'"],
-    ["script-src", "'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...third, ...(dev ? ["'unsafe-eval'"] : [])],
+    [
+      "script-src",
+      "'self'",
+      `'nonce-${nonce}'`,
+      "'strict-dynamic'",
+      ...third,
+      ...(analytics ? [analytics.scriptOrigin] : []),
+      ...(dev ? ["'unsafe-eval'"] : []),
+    ],
     // Estilos em linha: atributos style do React e o estilo que o SDK do Chatwoot injecta. Não executam código.
     ["style-src", "'self'", "'unsafe-inline'"],
     ["img-src", "'self'", "blob:", "data:"],
     ["font-src", "'self'", "data:"],
-    ["connect-src", "'self'", ...(chatwootOrigin ? [chatwootOrigin] : []), ...easypayOrigins],
+    ["connect-src", "'self'", ...(chatwootOrigin ? [chatwootOrigin] : []), ...easypayOrigins, ...(analytics ? [analytics.hostOrigin] : [])],
     ["frame-src", "'self'", ...third],
     // Service worker das notificações push (/sw.js). Sem isto valia o script-src, onde 'strict-dynamic'
     // ignora 'self' e o registo seria bloqueado.

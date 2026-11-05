@@ -1,3 +1,4 @@
+import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { Brand } from "@/components/layout/brand";
 
 /** Páginas de entrada, registo e recuperação: um cartão central, sem a navegação da app. */
@@ -9,6 +10,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Brand />
       </div>
       <div className="w-full max-w-sm">{children}</div>
+      <SiteAnalytics />
     </main>
   );
 }

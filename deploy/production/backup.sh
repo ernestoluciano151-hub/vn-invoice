@@ -10,11 +10,11 @@
 #   5. guarda as últimas 7 no servidor.
 #
 # Cron do utilizador deploy (03:15 UTC = 04:15 em Luanda):
-#   15 3 * * * /srv/vn-invoice/app/deploy/production/backup.sh >> /srv/vn-invoice/backups/backup.log 2>&1
+#   15 3 * * * /srv/vn-invoice/code/deploy/production/backup.sh >> /srv/vn-invoice/backups/backup.log 2>&1
 set -euo pipefail
 umask 077
 
-APP_DIR=/srv/vn-invoice/app/deploy/production
+APP_DIR=/srv/vn-invoice/code/deploy/production
 BACKUP_DIR=/srv/vn-invoice/backups
 SECRETS=/srv/vn-invoice/secrets
 RECIPIENT="$SECRETS/backup_recipient.txt"

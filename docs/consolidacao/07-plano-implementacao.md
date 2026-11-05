@@ -185,8 +185,8 @@
 | Rota `/api/health` (só «ok» ou «unavailable») | ✅ Feito |
 | Sem indexação até à certificação (D-35): `robots.txt`, `noindex` e `X-Robots-Tag` | ✅ Feito e verificado na imagem |
 | Cópias cifradas fora do servidor (`backup.sh` com age e rclone) e restauro de uma cópia de produção no Mac (`RESTORE_CHECK_OFFLINE=1`) | ✅ Preparado. **Falta:** escolher o destino externo e o primeiro restauro real |
-| Procedimento de deploy, actualização e reversão | ✅ `docs/infra/deploy-producao.md`. **Falta:** o responsável correr os passos no servidor (DNS `admin`, segredos, primeiro arranque, primeiro administrador) |
-| Sentry e Umami | ⏳ Por fazer |
+| Procedimento de deploy, actualização e reversão | ✅ `docs/infra/deploy-producao.md`. Revisto a 05/11/2026 como passo a passo (pasta própria do código, Sentry, Umami, publicação dos planos). Registo DNS `admin` criado a 05/11/2026. **Falta:** o responsável correr os passos no servidor (segredos, primeiro arranque, primeiro administrador, publicação dos planos) |
+| Sentry e Umami | ✅ Feito 05/11/2026, desligados até ao deploy: Sentry (UE) no servidor e no browser, só erros, sem recolha automática e com limpeza testada (`tests/observability/`) e conferida num evento real no Sentry; o browser envia pelo túnel `/sentry-tunnel`. Umami Cloud (UE) só nas páginas públicas, sem query, sem tokens no caminho, com «Do Not Track». **Falta:** ligar no `app.env` do servidor. Source maps no Sentry ficam para depois (precisam de um token no build) |
 | Monitorização externa e página de estado | ⏳ Por escolher o serviço |
 | Lista de custos | ✅ Rascunho em `docs/infra/custos-servicos.md`; preços a confirmar pelo responsável nas páginas oficiais |
 

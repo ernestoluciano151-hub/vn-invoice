@@ -1,7 +1,7 @@
 # 04 · Planos e subscrições
 
 > 01/11/2026 · Substitui `docs/subscriptions.md` (P0) nos nomes, durações e preços. Mantém a máquina de estados e as regras de idempotência da P0.
-> **A estrutura da matriz (§2) foi decidida a 01/11/2026 (D-01, D-02). Só se publica no catálogo depois de respondido o IVA (D-04).**
+> **A estrutura da matriz (§2) foi decidida a 01/11/2026 (D-01, D-02). Só se publica no catálogo depois de respondido o IVA (D-04).** **D-04 respondido a 05/11/2026:** preços sem IVA (regime de exclusão da Versão de Negócios), com o Imposto do Selo considerado; os planos podem ser publicados no backoffice.
 
 ## 1. Conceitos (para não se confundirem)
 
@@ -65,7 +65,7 @@ Separadores **1 mês · 3 meses · 6 meses · 12 meses**, sem recarregar a pági
 
 Notas que continuam em aberto:
 1. **START contra ESSENCIAL.** Num ano, 12 meses de START custam 78 000 Kz, mais do que o ESSENCIAL anual (72 000 Kz). Fica coerente com o START como porta de entrada para quem não quer compromisso; convém mostrar ao cliente do START a poupança de passar ao ESSENCIAL.
-2. **IVA (D-04).** Os preços incluem IVA? Depende do regime da Versão de Negócios e do enquadramento da subscrição (F-17, F-18). Até lá, os preços mostram-se **sem afirmar «IVA incluído»**.
+2. **IVA (D-04, decidido a 05/11/2026).** Os preços são **sem IVA**: a Versão de Negócios está no regime de exclusão e não factura IVA (declarado pelo responsável). **Imposto do Selo:** considera-se na venda da subscrição; a taxa, a base, quem o suporta e se o preço mostrado já o inclui ficam com o contabilista (F-07, F-17). Até lá a app não acrescenta Selo ao valor cobrado pela EasyPay e não afirma «IVA incluído».
 
 ## 4. Regras de subscrição
 
@@ -110,7 +110,7 @@ Notas que continuam em aberto:
   - a única via para regularizar é pagar;
   - no servidor: uma guarda única (`tenantAction`) recusa todas as acções e rotas da empresa menos as da subscrição; as páginas da empresa, a ajuda, o PDF e a exportação levam à página da conta pausada (`/app/pausada`) em vez de mostrarem um erro; os ganchos do Better Auth recusam convites, aceitações, mudanças de papel, saídas forçadas e alterações da empresa, mesmo pela API;
   - nada é apagado. Risco jurídico em J-12.
-- **Avisos de renovação** (período pago): a 15, 7, 3 e 1 dia do fim (7, 3 e 1 no START), quando entra em atraso e quando a conta pausa, por email (textos por aprovar) e na faixa da app. A mensagem é sempre a mesma: renovar a tempo para a conta não pausar.
+- **Avisos de renovação** (período pago): a 15, 7, 3 e 1 dia do fim (7, 3 e 1 no START), quando entra em atraso e quando a conta pausa, por email (textos aprovados pelo responsável a 05/11/2026, D-37) e na faixa da app. A mensagem é sempre a mesma: renovar a tempo para a conta não pausar.
 
 ## 6. Estados e transições
 

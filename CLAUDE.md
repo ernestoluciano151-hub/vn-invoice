@@ -38,7 +38,7 @@ Responsabilidades de cada uma: [`docs/consolidacao/02-matriz-tecnologias.md`](do
 
 ## Estrutura dos módulos
 
-`src/modules/<módulo>/` com `domain/` (puro, sem I/O), configuração e infraestrutura separadas. Existentes: `invoicing`, `documents`, `customers`, `products`, `company`, `exchange-rates`, `taxpayer-lookup`, `import`, `fiscal-engine`, `agt`, `payments` (só a preparação EasyPay). Previstos: `identity`, `tenancy`, `authorization`, `plans`, `subscriptions`, `platform-admin`, `communications`, `support`, `observability`, `audit`. Um módulo não importa ficheiros internos de outro.
+`src/modules/<módulo>/` com `domain/` (puro, sem I/O), configuração e infraestrutura separadas. Existentes: `invoicing`, `documents`, `customers`, `products`, `company`, `exchange-rates`, `taxpayer-lookup`, `import`, `fiscal-engine`, `agt`, `payments` (só a preparação EasyPay), `plans` (catálogo na base), `subscriptions` (trial, estados, quotas). Previstos: `identity`, `tenancy`, `authorization`, `platform-admin`, `communications`, `support`, `observability`, `audit`. Um módulo não importa ficheiros internos de outro.
 
 ## Padrões de desenvolvimento
 

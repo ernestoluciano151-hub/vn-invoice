@@ -9,6 +9,7 @@ import { scopedToTenant } from "../src/modules/tenancy/tenant-client.ts";
 import { createInitialDraft, newLine } from "../src/modules/invoicing/domain/draft.ts";
 import { todayInLuanda } from "../src/modules/invoicing/config/commercial-terms.ts";
 import { e2eDatabaseUrl } from "./env.ts";
+import { openEntitlements } from "../tests/support/entitlements.ts";
 
 export const secret = process.env.BETTER_AUTH_SECRET;
 /** A base descartável dos e2e (e2e/env.ts), a mesma que o servidor dos testes usa. */
@@ -24,7 +25,7 @@ export async function waitForCaptcha(page: Page) {
   await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 15_000 });
 }
 
-export type TestAccount = { email: string; password: string; name: string; company: string };
+export type TestAccount = { email: string; password: string; name: string; company: string; taxId: string };
 
 export function newTestAccount(prefix: string): TestAccount {
   return {
@@ -32,24 +33,42 @@ export function newTestAccount(prefix: string): TestAccount {
     password: `E2e-${randomUUID()}`,
     name: "Pessoa de Teste E2E",
     company: `Empresa E2E ${randomUUID().slice(0, 6)}`,
+    // NIF de teste (D-26): 10 dígitos a começar por 7, ao acaso.
+    taxId: `7${randomInt(100_000_000, 1_000_000_000)}`,
   };
+}
+
+/**
+ * Os e2e registam mais contas por hora do que o limite do Better Auth deixa ao mesmo IP. Na base descartável
+ * dos e2e, um teste que precisa de mais registos limpa o contador antes.
+ */
+export async function resetSignUpRateLimit() {
+  const db = createPrismaClient(databaseUrl!);
+  try {
+    await db.rateLimit.deleteMany({ where: { key: { endsWith: "|/sign-up/email" } } });
+  } finally {
+    await db.$disconnect();
+  }
 }
 
 /** Registo pela página, confirmação com o mesmo token que vai no email, e empresa criada. Fica com sessão. */
 export async function registerWithCompany(page: Page, account: TestAccount) {
   await page.goto("/registar");
   await page.getByLabel("Nome", { exact: true }).fill(account.name);
+  await page.getByLabel("NIF", { exact: true }).fill(account.taxId);
   await page.getByLabel("Email", { exact: true }).fill(account.email);
   await page.getByLabel("Senha", { exact: true }).fill(account.password);
   await page.getByLabel("Repita a senha").fill(account.password);
+  await page.getByRole("checkbox", { name: /Li e aceito os Termos e Condições/ }).check();
   await waitForCaptcha(page);
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByText("Veja o seu email")).toBeVisible();
+  await expect(page.getByText("Veja o seu email")).toBeVisible({ timeout: 20_000 }); // o registo envia o email antes de responder
 
   const token = await createEmailVerificationToken(secret!, account.email);
   await page.goto(`/api/auth/verify-email?token=${token}&callbackURL=/criar-empresa`);
   await expect(page).toHaveURL(/\/criar-empresa/);
   await page.getByLabel("Nome da empresa").fill(account.company);
+  await expect(page.getByLabel("NIF", { exact: true })).toHaveValue(account.taxId);
   await page.getByRole("button", { name: "Começar" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
 }
@@ -65,7 +84,8 @@ export async function seedProformaDraft(account: TestAccount, customerEmail: str
     const user = await db.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
     const tenantId = (await db.member.findFirstOrThrow({ where: { userId: user.id }, select: { organizationId: true } })).organizationId;
     const scoped = scopedToTenant(db, tenantId);
-    const taxId = `7${randomInt(100_000_000, 1_000_000_000)}`;
+    // A empresa nasceu com o NIF do registo (D-26); aqui completam-se os restantes dados.
+    const taxId = account.taxId;
     const company = {
       ...EMPTY_COMPANY,
       name: account.company,
@@ -77,7 +97,7 @@ export async function seedProformaDraft(account: TestAccount, customerEmail: str
       phone: "+244 900 000 000",
       email: "delivered+empresa-e2e@resend.dev",
     };
-    await scoped.companyProfile.create({ data: { tenantId, name: company.name, taxId, data: company as never } });
+    await scoped.companyProfile.update({ where: { tenantId }, data: { name: company.name, taxId, data: company as never } });
     const today = todayInLuanda();
     const draft = createInitialDraft(today, "PP", "l1");
     draft.documentType = "proforma";
@@ -94,7 +114,7 @@ export async function seedProformaDraft(account: TestAccount, customerEmail: str
     } as never;
     draft.lines = [{ ...newLine("l1"), description: "Serviço de teste E2E", quantity: "1", unitPrice: "25000", taxRateId: "IVA-RATE-01" }];
     const doc = newDocument(documentId, draft, new Date().toISOString());
-    const writer = { tenantId, userId: user.id, userName: account.name, can: () => true };
+    const writer = { tenantId, userId: user.id, userName: account.name, can: () => true, entitlements: openEntitlements() };
     await scoped.$transaction((tx) => writeDocument(tx, writer, doc, today));
     return { tenantId, userId: user.id, documentId };
   } finally {

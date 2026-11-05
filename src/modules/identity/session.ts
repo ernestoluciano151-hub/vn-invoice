@@ -27,7 +27,7 @@ export type TenantContext = {
   role: TenantRole;
 };
 
-type CurrentSession = NonNullable<Awaited<ReturnType<typeof getSession>>>;
+export type CurrentSession = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 
 /**
  * Sessão sem empresa activa (ou com uma de que já não é membro) mas com empresa: repõe a primeira de que é

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { Building2, FileText, Gem, Users } from "lucide-react";
-import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
+import { Building2, FileText, Users } from "lucide-react";
+import { GlassCard } from "@/components/ui/glass-card";
 import { GlassButton, GlassLinkButton } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { DURATION_LABEL, OrderDialog, PendingOrderCard } from "@/components/subscription/subscription-order";
 import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { cn } from "@/lib/cn";
@@ -17,13 +18,23 @@ import {
   type Duration,
   type PlanCatalog,
 } from "@/modules/plans/domain/catalog";
+import type { PendingOrder } from "@/modules/subscriptions/orders-store";
+import type { OrderPaymentView } from "@/components/subscription/order-payment";
 
-const TAB_LABEL: Record<Duration, string> = {
-  MONTHLY: "1 mês",
-  QUARTERLY: "3 meses",
-  SEMIANNUAL: "6 meses",
-  ANNUAL: "12 meses",
+/** O que a empresa pode pedir agora (lido no servidor). */
+export type OrderingView = {
+  /** Só o proprietário escolhe o plano e paga. */
+  canOrder: boolean;
+  /** Níveis com versão publicada: os únicos que se podem pedir. */
+  forSale: readonly CatalogPlan["code"][];
+  pending: PendingOrder | null;
+  /** Plano e duração do contrato em vigor, para mostrar «Renovar». */
+  current: { code: CatalogPlan["code"]; duration: Duration } | null;
+  /** Como se paga o pedido por pagar (EasyPay) e a tentativa aberta. */
+  payment: OrderPaymentView;
 };
+
+const NO_ORDERING: OrderingView = { canOrder: false, forSale: [], pending: null, current: null, payment: { reference: false, attempt: null } };
 
 /** Para quem é cada plano, na voz do cliente. Sem números: os limites vêm do catálogo. */
 const PLAN_PITCH: Partial<Record<CatalogPlan["code"], string>> = {
@@ -47,12 +58,27 @@ const SUBSCRIPTION_FAQ: FaqItem[] = [
   {
     question: "Como vou pagar?",
     answer:
-      "Por referência, que paga no Multicaixa Express ou num ATM. A subscrição activa-se automaticamente quando o pagamento é confirmado, sem enviar comprovativos.",
+      "Por referência. Ao escolher o plano, gera a entidade e a referência, que paga no Multicaixa Express, num ATM ou no internet banking. Assim que a EasyPay confirma o pagamento, o plano fica disponível na hora, sem enviar comprovativos.",
   },
   {
-    question: "Porque ainda não consigo escolher um plano?",
+    question: "Quanto tempo tenho para pagar?",
     answer:
-      "Os pagamentos por referência ainda estão a ser preparados. Até lá os preços ficam aqui para consulta, e nenhuma referência é gerada.",
+      "72 horas desde que gera a referência. Depois disso a referência expira, e o pedido com ela. Para pagar mais tarde, escolha o plano outra vez.",
+  },
+  {
+    question: "Posso passar para um plano maior a meio?",
+    answer:
+      "Sim, e muda logo. Os dias que faltam do plano actual convertem-se em desconto no novo, que começa com a duração completa quando o pagamento chegar. Mudar para mais meses no mesmo plano também conta.",
+  },
+  {
+    question: "E para um plano menor?",
+    answer:
+      "Muda na renovação. Faz o pedido quando quiser, com o preço desse dia, e o novo plano começa quando o actual terminar. Ninguém sai da equipa; se tiver mais pessoas do que o novo plano permite, só pode convidar outra quando houver lugar.",
+  },
+  {
+    question: "Como funcionam os códigos promocionais?",
+    answer:
+      "Escreva o código ao fazer o pedido e veja o desconto antes de confirmar. Os códigos não se juntam ao desconto de um upgrade e não servem para o Enterprise.",
   },
   {
     question: "Os preços incluem IVA?",
@@ -64,9 +90,18 @@ const SUBSCRIPTION_FAQ: FaqItem[] = [
   },
 ];
 
-/** Planos e preços da subscrição. Só consulta: a compra abre com os pagamentos EasyPay (Fase 5). */
-export function PlansOverview({ catalog }: { catalog: PlanCatalog }) {
-  const [duration, setDuration] = useState<Duration>("QUARTERLY");
+/** Planos e preços da subscrição. O pedido fica guardado; o pagamento abre com a EasyPay (Fase 5). */
+export function PlansOverview({
+  catalog,
+  summary,
+  ordering = NO_ORDERING,
+}: {
+  catalog: PlanCatalog;
+  summary?: ReactNode;
+  ordering?: OrderingView;
+}) {
+  const [duration, setDuration] = useState<Duration>(ordering.current?.duration ?? "QUARTERLY");
+  const [choosing, setChoosing] = useState<{ planCode: string; planName: string; duration: Duration } | null>(null);
   const plans = plansForDuration(catalog, duration);
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -86,18 +121,9 @@ export function PlansOverview({ catalog }: { catalog: PlanCatalog }) {
         help={<FaqButton items={SUBSCRIPTION_FAQ} />}
       />
 
-      <GlassCard className="mb-4">
-        <SectionHeader
-          icon={<Gem className="size-5" />}
-          title="A sua subscrição"
-          description="Período experimental de 30 dias, com tudo disponível para conhecer o VN INVOICE"
-          action={<StatusBadge tone="info">Pagamentos em breve</StatusBadge>}
-        />
-        <p className="mt-3 text-xs leading-relaxed text-ink-subtle">
-          Estes são os planos e preços aprovados. A compra abre quando os pagamentos por referência no Multicaixa Express ou
-          ATM estiverem disponíveis. Nessa altura a subscrição passa a activar-se automaticamente, logo que o pagamento é confirmado.
-        </p>
-      </GlassCard>
+      {summary}
+
+      {ordering.pending && <PendingOrderCard order={ordering.pending} canCancel={ordering.canOrder} payment={ordering.payment} />}
 
       <div role="tablist" aria-label="Duração da subscrição" className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {DURATIONS.map((d, i) => (
@@ -116,7 +142,7 @@ export function PlansOverview({ catalog }: { catalog: PlanCatalog }) {
               duration === d ? "glass-accent" : "glass-subtle text-ink-muted hover:text-ink",
             )}
           >
-            {TAB_LABEL[d]}
+            {DURATION_LABEL[d]}
           </button>
         ))}
       </div>
@@ -128,16 +154,45 @@ export function PlansOverview({ catalog }: { catalog: PlanCatalog }) {
         className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", plans.length > 2 && "xl:grid-cols-4")}
       >
         {plans.map((plan) => (
-          <PlanCard key={plan.code} plan={plan} duration={duration} />
+          <PlanCard
+            key={plan.code}
+            plan={plan}
+            duration={duration}
+            ordering={ordering}
+            onChoose={() => setChoosing({ planCode: plan.code, planName: plan.name, duration })}
+          />
         ))}
       </div>
+
+      {choosing && (
+        <OrderDialog key={`${choosing.planCode}:${choosing.duration}`} target={choosing} onClose={() => setChoosing(null)} />
+      )}
     </>
   );
 }
 
-function PlanCard({ plan, duration }: { plan: CatalogPlan; duration: Duration }) {
+function unavailableReason(plan: CatalogPlan, ordering: OrderingView): string | null {
+  if (!ordering.canOrder) return "Só o proprietário da empresa escolhe o plano";
+  if (!ordering.forSale.includes(plan.code)) return "Disponível quando os preços forem publicados";
+  if (ordering.pending) return "Já tem um pedido por pagar";
+  return null;
+}
+
+function PlanCard({
+  plan,
+  duration,
+  ordering,
+  onChoose,
+}: {
+  plan: CatalogPlan;
+  duration: Duration;
+  ordering: OrderingView;
+  onChoose: () => void;
+}) {
   const price = plan.prices[duration];
   const savings = savingsVsQuarterly(plan, duration);
+  const unavailable = unavailableReason(plan, ordering);
+  const isCurrent = ordering.current?.code === plan.code && ordering.current.duration === duration;
 
   if (!plan.limits || !price) {
     return (
@@ -173,12 +228,20 @@ function PlanCard({ plan, duration }: { plan: CatalogPlan; duration: Duration })
         <Feature icon={<FileText className="size-4" />}>{plan.limits.documentsPerMonth} documentos por mês</Feature>
       </ul>
       <div className="mt-auto flex flex-col gap-1.5">
-        <GlassButton variant="accent" className="w-full" disabled aria-describedby={`unavailable-${plan.code}`}>
-          Escolher {plan.name}
+        <GlassButton
+          variant="accent"
+          className="w-full"
+          disabled={Boolean(unavailable)}
+          aria-describedby={unavailable ? `unavailable-${plan.code}` : undefined}
+          onClick={onChoose}
+        >
+          {isCurrent ? "Renovar" : "Escolher"} {plan.name}
         </GlassButton>
-        <p id={`unavailable-${plan.code}`} className="text-center text-[11px] text-ink-subtle">
-          Disponível quando os pagamentos abrirem
-        </p>
+        {unavailable && (
+          <p id={`unavailable-${plan.code}`} className="text-center text-[11px] text-ink-subtle">
+            {unavailable}
+          </p>
+        )}
       </div>
     </GlassCard>
   );

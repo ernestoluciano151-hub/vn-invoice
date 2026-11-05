@@ -5,7 +5,8 @@ import Link from "next/link";
 import { Lock, Mail } from "lucide-react";
 import { Field, GlassInput } from "@/components/ui/field";
 import { authClient } from "@/modules/identity/auth-client";
-import { authErrorMessage, looksLikeEmail, MIN_PASSWORD_LENGTH, passwordProblem } from "@/modules/identity/messages";
+import { authErrorMessage, looksLikeEmail, MAX_PASSWORD_LENGTH, PASSWORD_LENGTH_HINT, passwordProblem } from "@/modules/identity/messages";
+import { PasswordStrengthMeter } from "./password-strength-meter";
 import { AuthForm, AuthNotice } from "./auth-form";
 import { useCaptcha, type CaptchaConfig } from "./captcha";
 
@@ -123,25 +124,28 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
   return (
     <AuthForm title="Definir nova senha" submitLabel="Guardar senha" loading={loading} error={error} onSubmit={onSubmit}>
-      <Field label="Nova senha" hint={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`}>
+      <Field label="Nova senha" hint={PASSWORD_LENGTH_HINT}>
         {({ id, describedBy }) => (
           <GlassInput
             id={id}
             aria-describedby={describedBy}
             type="password"
             autoComplete="new-password"
+            maxLength={MAX_PASSWORD_LENGTH}
             icon={<Lock className="size-4" />}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
         )}
       </Field>
+      <PasswordStrengthMeter password={password} />
       <Field label="Repita a senha">
         {({ id }) => (
           <GlassInput
             id={id}
             type="password"
             autoComplete="new-password"
+            maxLength={MAX_PASSWORD_LENGTH}
             icon={<Lock className="size-4" />}
             value={confirmation}
             onChange={(e) => setConfirmation(e.target.value)}

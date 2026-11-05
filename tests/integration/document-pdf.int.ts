@@ -28,6 +28,7 @@ import { createEmailOutbox } from "../../src/modules/communications/email/outbox
 import { documentEmail } from "../../src/modules/communications/email/templates.ts";
 import type { EmailMessage } from "../../src/modules/communications/email/sender.ts";
 import type { InvoiceDraft } from "../../src/modules/invoicing/domain/draft.ts";
+import { openEntitlements } from "../support/entitlements.ts";
 
 /** Os totais que o editor mostra e envia (a mesma fachada do Fiscal Engine, com as taxas activas). */
 const editorTotals = (d: StoredDocument) => calculateDocument(d.draft.lines.map(toLineInput), documentTaxRates(d.draft.issueDate, d.draft.issueDate));
@@ -47,7 +48,7 @@ const company = (taxId: string): CompanySettings => ({
   phone: "+244 900 000 000",
 });
 const draft = { documentType: "proforma", issueDate: TODAY, dueDate: TODAY, customer: null, lines: [], notes: "" } as unknown as InvoiceDraft;
-const writer = (tenantId: string) => ({ tenantId, userId: "user-ana", userName: "Ana Teste", can: () => true });
+const writer = (tenantId: string) => ({ tenantId, userId: "user-ana", userName: "Ana Teste", can: () => true, entitlements: openEntitlements() });
 
 async function rejectsWith(promise: Promise<unknown>, code: string) {
   await assert.rejects(promise, (error) => {

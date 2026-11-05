@@ -57,7 +57,7 @@
 | Item | Estado |
 |---|---|
 | Better Auth 1.7.15 com Prisma, `organization`, `twoFactor`, `captcha` e `nextCookies` | ✅ Feito |
-| Plugin `admin` (equipa da plataforma) | ⏳ Fase 6, com o backoffice |
+| Plugin `admin` (equipa da plataforma) | Substituído (D-33, 04/11/2026) por um segundo Better Auth só para a equipa; ver Fase 6 |
 | Limite de tentativas na base de dados (login, registo, recuperação, verificação, códigos 2FA) | ✅ Feito |
 | Resend: confirmação, nova senha, senha alterada e convite | ✅ Feito e testado com entrega real |
 | Fila `email_outbox` com novas tentativas | ✅ Feito: até 5 tentativas (1, 5, 15 e 60 min), chave de idempotência do Resend, desiste quando o link expira, apaga o corpo depois do envio; processador a cada 60 s no servidor (`EMAIL_OUTBOX_WORKER`) |
@@ -111,7 +111,24 @@
   - o trial não reinicia;
   - transições de mês e de fuso correctas.
 
+**Estado a 03/11/2026 (em curso, aprovada pelo responsável):**
+
+| Item | Estado |
+|---|---|
+| Catálogo na base (`plans`, `plan_versions`, `plan_prices`), versão 1 = matriz decidida a 01/11, em rascunho até ao D-04 | ✅ Feito. Versão publicada não muda (trigger); preços só mudam em rascunho; durações por nível guardadas pela base. O ficheiro de rascunho saiu do código (fica só como referência dos testes) |
+| Subscrição por empresa, trial de 30 dias desde a criação, que não reinicia nem se prolonga (trigger); um trial por NIF (`trial_claims`) | ✅ Feito e testado. Empresas que já existiam: trial a contar do dia da migração (decisão do responsável) |
+| Contratos com retrato congelado (`subscription_contracts`), só de acrescentar e um por pagamento | ✅ Tabela e guardas. Nenhuma rota cria contratos: só a confirmação da EasyPay, na Fase 5 |
+| Máquina de estados e estado efectivo pelas datas (trial, activa, 7 dias em atraso, expirada, suspensa, não renova) | ✅ Feito e testado |
+| Quota mensal (D-03) no fuso de Luanda, gasta na transacção da emissão com UPDATE condicional | ✅ Feito e testado na fronteira e com emissões ao mesmo tempo. As facturas continuam bloqueadas até à Fase 9, por isso a quota só se exercita hoje nos testes da base |
+| Conta pausada com a subscrição expirada (D-20, alargado duas vezes a 03/11/2026): pára tudo o que é da empresa, incluindo consultar, descarregar, exportar, configurações e utilizadores | ✅ Feito e testado (integração e e2e): guarda única no servidor (`tenantAction`), páginas da empresa num grupo que leva à Subscrição, ganchos do Better Auth para a equipa. Continuam a subscrição, a ajuda e a conta pessoal |
+| Limite de utilizadores por empresa, lido da subscrição | ✅ Feito (substitui o limite único do trial) |
+| Tarefa agendada (10 em 10 minutos): transições por data auditadas, avisos do trial (15, 7, 3 e 1 dia e pausa) e da renovação (15, 7, 3 e 1 dia, 7, 3 e 1 no START, atraso e pausa), um por contrato | ✅ Feito e testado (idempotente, mesmo com voltas ao mesmo tempo). **Os 11 textos dos emails esperam aprovação do responsável**; até lá não sai nenhum email (a faixa da app aparece na mesma) |
+| Faixa na app e estado real em Subscrição (estado, documentos do mês, lugares) | ✅ Feito e testado (e2e) |
+| Pedidos de plano (D-12, D-21, D-22): compra, renovação, upgrade imediato com os dias que faltam em desconto, mudança para menos na renovação, preço do dia, códigos promocionais | ✅ Pedido feito, guardado e cancelável na página da Subscrição (só o proprietário), com as regras guardadas pela base e testado (unidade, integração e e2e). Só se vende sobre versões publicadas, por isso hoje os botões dizem «Disponível quando os preços forem publicados» (D-04). **Falta:** pagar o pedido e criar o contrato (Fase 5, EasyPay) e criar códigos (Fase 6, super administrador) |
+
 ## Fase 5 · Pagamentos da subscrição
+- **Cancelamento (D-28):** «Não renovar» passa a subscrição activa a `cancelled` (vale até ao fim do período pago); só faz sentido com contratos pagos, por isso entra aqui.
+- **Retenção de 6,5% (D-29):** nenhuma retenção automática no valor das subscrições até haver orientação da AGT.
 - Interface `PaymentProvider` e `EasyPayProvider` (AppyPay v2.0, método REF), **só contra o ambiente de teste** até à aprovação de produção.
 - Token OAuth2 em cache; segredos em variáveis do servidor, validados no arranque (falta de uma variável desliga os pagamentos com aviso no backoffice, nunca simula).
 - Página de pagamento com o widget da EasyPay em modo `async`, com o valor e o identificador gerados no servidor; CSP ajustada ao widget.
@@ -122,10 +139,27 @@
 - Documento fiscal da subscrição: **só depois de F-17 respondida** e da emissão fiscal disponível.
 - **Saída:** webhook repetido não estende o período; webhook que a API não confirma não activa nada; valor divergente vira discrepância; corrida entre webhook e reconsulta activa uma só vez; nenhuma rota permite marcar um pagamento como pago.
 
+**Estado a 04/11/2026:** implementada e testada **com um fornecedor falso**; nada foi ensaiado com a EasyPay. Ajustada no mesmo dia às decisões do responsável (só referência, gerada ao escolher o plano, 72 horas, sem confirmação à mão, widget em espera; D-24, D-32) e preparada para o ensaio com valores reais (D-34, `docs/infra/ensaio-pagamento-real.md`). Pormenor no doc. 05 §9 («Fase 5 implementada com fornecedor falso»).
+
+| Item | Estado |
+|---|---|
+| Cliente da API (token com `resource`, cache, cobranças, consulta, procura) | ✅ Testado com respostas fictícias na forma da documentação oficial. **Falta:** o ensaio real com o START (D-34) |
+| Webhook `POST /api/webhooks/easypay` (regista, responde, reconsulta depois) | ✅ Testado. DNS `pagamentos-teste` criado a 04/11/2026. **Falta:** aplicar o Caddy no servidor e configurar o webhook no portal |
+| Tentativas e referência gerada com o pedido, na página da subscrição | ✅ Testado (unidade, integração e e2e). Widget em espera (D-32) |
+| Activação idempotente, renovação que vigora no dia certo, trial que acaba no pagamento | ✅ Testado, incluindo duas reconsultas ao mesmo tempo |
+| Reconsulta de 5 em 5 minutos e expiração das tentativas fora do prazo | ✅ Testado |
+| Saída da fase (os cinco pontos acima) | ✅ Com o fornecedor falso. A homologação exige o ensaio real com o START (D-34) |
+| «Não renovar» (D-28), ecrã de configuração no backoffice, discrepâncias e conciliação diária | ⏳ Por fazer (os ecrãs dependem da Fase 6) |
+| Prazo da referência (E-06) | ✅ Pedido e referência valem 72 horas (D-24), com 15 minutos de margem de confirmação; testado |
+
 ## Fase 6 · Backoffice
+- **Aprovada a 04/11/2026 (D-33), todas as etapas 6.1 a 6.5.** Segundo Better Auth para a equipa, dois passos obrigatórios, sessão de 8 h com 30 min sem actividade, cinco papéis, sem prolongamento do trial, suspensão com a mensagem aprovada.
 - Host `admin.`, contas da equipa, 2FA obrigatório, papéis do doc. 03 e auditoria só de acrescentar.
 - Fichas de empresas, subscrições, pagamentos, gestão comercial e monitorização (só o que já existir das Fases 7 e 8).
+- **Pedidos de eliminação da conta (D-28):** lista dos pedidos em aberto, tratamento auditado e o procedimento de eliminação que conserva os documentos fiscais e os registos obrigatórios (depende do J-04). Os pedidos já são registados em «A minha conta» desde 04/11/2026.
+- Página de lembrete com todas as definições comerciais em vigor: códigos promocionais (10/15/25/30%), prazos de pagamento, Termos, newsletter e outras (doc. 03 §3.4, pedido do responsável a 03/11/2026).
 - **Saída:** matriz de papéis da plataforma verde; nenhuma rota de edição de documentos emitidos; todas as acções sensíveis com registo de auditoria.
+- **Estado a 04/11/2026: implementada em desenvolvimento, 6.1 a 6.5 e a página de auditoria** (detalhe no doc. 03 §6). Matriz de papéis verde (testes de unidade e integração, página a página para os cinco papéis); nenhuma rota de confirmação de pagamento nem de edição de documentos (teste que procura essas funções no código do backoffice); auditoria só de acrescentar com gatilhos na base. **Falta para produção:** Caddy e variáveis do host `admin.` (Fase 8), o primeiro administrador no servidor e o domínio na chave do Turnstile. **A 05/11/2026 (autorizado pelo responsável, «avança»):** conciliação diária com CSV, indicadores do Chatwoot (página Suporte, por ligar) e acesso assistido (D-07), em desenvolvimento. Fica para depois: observabilidade (Fase 8), tratamento dos pedidos de eliminação (J-04), aprovação a dois.
 
 ## Fase 7 · Suporte e comunicação
 - Chatwoot: widget com identidade HMAC, caixa de email, indicadores no backoffice.
@@ -141,9 +175,12 @@
 - Dockerfile, `compose.production.yaml`, Caddy, backups cifrados fora do servidor com restauro testado.
 - **Adiantado a 03/11/2026:** Content Security Policy com nonce por pedido (`src/proxy.ts`, `src/lib/security/csp.ts`), testada em e2e sem violações; segredos por ficheiro (`<NOME>_FILE`, lidos no arranque em `instrumentation.ts`).
 - Segundo servidor (D-05).
-- **Saída:** checklist de produção (`docs/deployment.md` §6 actualizado); restauro testado; termos e privacidade publicados (J-08).
+- **Lista de custos dos serviços externos** (pedido do responsável a 03/11/2026): cada serviço (Resend, Brevo, Sentry, Turnstile, EasyPay, alojamento e outros) com o plano recomendado, o limite que importa (por exemplo, a quota diária de envios do Resend) e o custo, para garantir o funcionamento regular antes de abrir ao público.
+- **Saída:** checklist de produção (`docs/deployment.md` §6 actualizado); restauro testado; termos e privacidade publicados (J-08; Termos e Condições já no registo, D-23, à espera do J-13).
 
 ## Fase 9 · Fiscal: regras, AGT e SAF-T
+- Etapas 2 a 4 da estratégia de preparação (D-31): motor fiscal e facturação, integração e validação técnica, preparação da certificação.
+- Histórico do perfil fiscal já gravado desde 04/11/2026 (`company_fiscal_changes`, D-30); falta mostrá-lo nas Configurações.
 - Modelo de regras alargado (doc. 06 §4).
 - Activação regra a regra, com resposta profissional arquivada.
 - Leitura da documentação AGT v2; homologação; séries; SAF-T com o XSD oficial.

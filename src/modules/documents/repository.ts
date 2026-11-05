@@ -13,6 +13,9 @@ import { assignNumber, documentChangeErrors, followRenumber, issuanceTotalsFor, 
 import { companyIssueErrors } from "./domain/snapshot.ts";
 import { isStoredDocument, type StoredDocument } from "./stored.ts";
 import { archiveOriginalPdf, hasArchivablePdf } from "./pdf/archive.ts";
+import { closedReason, QUOTA_REACHED, type Entitlements } from "../subscriptions/domain/entitlements.ts";
+import { countsTowardQuota, quotaMonth } from "../subscriptions/domain/quota.ts";
+import { consumeDocumentQuota } from "../subscriptions/store.ts";
 
 type TenantClient = ReturnType<typeof scopedToTenant>;
 export type TenantTx = Parameters<Parameters<TenantClient["$transaction"]>[0]>[0];
@@ -23,6 +26,8 @@ export type DocumentWriter = {
   userId: string;
   userName: string;
   can: (resource: "invoice" | "payment", action: Action<"invoice"> | Action<"payment">) => boolean;
+  /** Subscrição da empresa, lida no servidor antes da transacção (estado, limites e acessos). */
+  entitlements: Entitlements;
 };
 
 /** Recusa com uma frase para a pessoa (regra de domínio ou permissão). */
@@ -47,6 +52,9 @@ export function documentColumns(doc: StoredDocument) {
  * devolve o documento tal como ficou gravado (o número pode ser outro do que o browser calculou).
  */
 export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: StoredDocument, today: string): Promise<StoredDocument> {
+  // Conta pausada (D-20): nenhum documento muda, nem rascunhos, emissões, anulações ou pagamentos.
+  const paused = closedReason(ctx.entitlements);
+  if (paused) throw new Refused(paused);
   const row = await tx.document.findFirst({ where: { id: input.id } });
   const before = row && isStoredDocument(row.data) ? row.data : undefined;
   let doc = withServerHistory(before, input, ctx.userName);
@@ -72,6 +80,11 @@ export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: St
     const frozen = issuanceTotalsFor(doc);
     if (!frozen.ok) throw new Refused(frozen.error);
     doc = { ...doc, totals: frozen.totals };
+    // Quota do mês (D-03), na mesma transacção: se a gravação falhar a seguir, o lugar volta.
+    if (countsTowardQuota(doc.type)) {
+      const limit = ctx.entitlements.limits.documentsPerMonth;
+      if (!(await consumeDocumentQuota(tx, ctx.tenantId, quotaMonth(today), limit))) throw new Refused(QUOTA_REACHED(limit));
+    }
   }
 
   const columns = documentColumns(doc);

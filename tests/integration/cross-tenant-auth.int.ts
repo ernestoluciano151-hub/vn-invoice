@@ -1,6 +1,9 @@
 // Acesso cruzado pelas rotas do Better Auth (doc. 08, R-02): um membro da empresa B não chega à empresa A.
 // Precisa do servidor local a correr (npm run dev) e de INTEGRATION_BASE_URL=http://localhost:3000.
 // Cria contas descartáveis na base de desenvolvimento e apaga-as no fim (a auditoria fica, é só de acrescentar).
+import { TERMS_VERSION } from "../../src/modules/terms/domain/terms.ts";
+import { resetLocalRateLimits } from "./local-rate-limit.ts";
+import { testTaxId } from "./test-tax-id.ts";
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -65,7 +68,7 @@ describe("acesso cruzado pelas rotas de autenticação", { skip: (!BASE || !DB) 
 
   async function signUpAndIn(client: Client, label: string, company: string) {
     const address = email(`${label}-${run}`);
-    const signUp = await client.call("/sign-up/email", { name: `Teste ${label}`, email: address, password }, CAPTCHA);
+    const signUp = await client.call("/sign-up/email", { name: `Teste ${label}`, email: address, password, acceptTerms: TERMS_VERSION, taxId: testTaxId() }, CAPTCHA);
     assert.equal(signUp.status, 200, `registo ${label}: ${JSON.stringify(signUp.json)}`);
     const user = await db.user.update({ where: { email: address }, data: { emailVerified: true } });
     userIds.push(user.id);
@@ -81,6 +84,7 @@ describe("acesso cruzado pelas rotas de autenticação", { skip: (!BASE || !DB) 
 
   before(async () => {
     db = createPrismaClient(DB!);
+    await resetLocalRateLimits(db, DB!);
     orgA = await signUpAndIn(a, "a", `Empresa A ${run}`);
     orgB = await signUpAndIn(b, "b", `Empresa B ${run}`);
   });

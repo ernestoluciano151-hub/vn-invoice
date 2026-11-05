@@ -4,7 +4,7 @@ import { loadSecretFiles } from "./lib/server/secret-files";
 /**
  * Arranque no runtime Node: lê primeiro os segredos dados por `<NOME>_FILE` (Docker secrets) e depois
  * liga o processador da fila de emails, que repete os envios falhados (doc. 05 §1), e o das notificações
- * push (doc. 05 §11). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
+ * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos e a conciliação diária (doc. 05 §9). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
  */
 export async function startNodeServer() {
   loadSecretFiles(process.env, (path) => readFileSync(path, "utf8"));
@@ -12,6 +12,9 @@ export async function startNodeServer() {
   // Os mesmos processadores de fundo servem os emails e as notificações push; os e2e desligam ambos.
   if (process.env.EMAIL_OUTBOX_WORKER === "false") return;
   await startPushScheduler();
+  await startSubscriptionScheduler();
+  await startPaymentReconsult();
+  await startPaymentReconciliation();
   const { emailOutbox } = await import("./lib/server/email-outbox");
   const INTERVAL_MS = 60_000;
   const timer = setInterval(() => {
@@ -32,5 +35,48 @@ async function startPushScheduler() {
       console.error(`[push] volta falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
     });
   }, INTERVAL_MS);
+  timer.unref();
+}
+
+/** Subscrições (doc. 04 §5 e §6): transições por data e avisos do trial, de 10 em 10 minutos e logo no arranque. */
+async function startSubscriptionScheduler() {
+  const { subscriptionScheduler } = await import("./lib/server/subscriptions");
+  const INTERVAL_MS = 10 * 60_000;
+  const run = () =>
+    subscriptionScheduler.tick().catch((error: unknown) => {
+      console.error(`[subscrições] volta falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+    });
+  void run();
+  const timer = setInterval(run, INTERVAL_MS);
+  timer.unref();
+}
+
+/**
+ * Pagamentos EasyPay (doc. 05 §9, regra 4): reconsulta das tentativas por pagar de 5 em 5 minutos, para não
+ * depender só do webhook. Sem a API configurada não faz nada.
+ */
+async function startPaymentReconsult() {
+  const { reconsultPayments } = await import("./lib/server/payments");
+  const INTERVAL_MS = 5 * 60_000;
+  const run = () =>
+    reconsultPayments().catch((error: unknown) => {
+      console.error(`[pagamentos] reconsulta falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+    });
+  const timer = setInterval(run, INTERVAL_MS);
+  timer.unref();
+}
+
+/**
+ * Conciliação diária com a EasyPay (doc. 05 §9, regra 5): de hora a hora vê se a volta do dia já correu; corre
+ * uma vez por dia, a partir das 6h de Luanda. Sem a API configurada não faz nada.
+ */
+async function startPaymentReconciliation() {
+  const { reconcilePayments } = await import("./lib/server/payments");
+  const INTERVAL_MS = 60 * 60_000;
+  const run = () =>
+    reconcilePayments().catch((error: unknown) => {
+      console.error(`[pagamentos] conciliação falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+    });
+  const timer = setInterval(run, INTERVAL_MS);
   timer.unref();
 }

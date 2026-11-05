@@ -22,7 +22,7 @@ export const TENANT_ROLE_LABELS: Record<TenantRole, string> = {
 
 /** O que cada papel pode fazer, em poucas palavras, para quem convida (resume ROLE_PERMISSIONS). */
 export const TENANT_ROLE_DESCRIPTIONS: Record<TenantRole, string> = {
-  owner: "Quem criou a empresa. Tem todos os acessos e é o único que trata do plano e do pagamento.",
+  owner: "Quem criou a empresa. Tem todos os acessos e é o único que trata do plano, do pagamento e da eliminação da conta.",
   admin: "Faz tudo na empresa, incluindo gerir a equipa e as configurações, menos mudar o plano ou pagar.",
   operator: "Cria e emite facturas, regista pagamentos e trata dos clientes e dos artigos.",
   accountant: "Consulta, envia e descarrega os documentos e exporta os relatórios. Não cria nem altera nada.",
@@ -31,7 +31,7 @@ export const TENANT_ROLE_DESCRIPTIONS: Record<TenantRole, string> = {
 export const STATEMENTS = {
   tenant: ["view", "update", "transfer_ownership"],
   user: ["view", "invite", "update_role", "disable"],
-  subscription: ["view", "change_plan", "pay"],
+  subscription: ["view", "change_plan", "pay", "close_account"],
   customer: ["view", "create", "update", "delete"],
   product: ["view", "create", "update", "delete"],
   invoice: ["view", "create", "issue", "cancel", "credit_note", "send", "download"],

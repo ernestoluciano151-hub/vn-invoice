@@ -1,9 +1,9 @@
-import type { PlanCatalog } from "../domain/catalog.ts";
+import type { PlanCatalog } from "../../src/modules/plans/domain/catalog.ts";
 
 /**
- * Matriz decidida pelo responsável a 01/11/2026 (docs/consolidacao/04 §2).
- * Rascunho local enquanto não existe a tabela `plan_versions` (Fase 4): aí passa para a base de dados,
- * editável só no backoffice, e este ficheiro desaparece. Não se publica antes da resposta sobre o IVA (D-04).
+ * Referência dos testes: a matriz decidida pelo responsável a 01/11/2026 (docs/consolidacao/04 §2), tal como
+ * a migração `subscriptions` a gravou na base de dados (versão 1, rascunho até ao D-04). A aplicação lê o
+ * catálogo só da base; o teste de integração do catálogo confirma que a base e esta referência coincidem.
  * Descontos: Semestral −5% e Anual −10%, ambos sobre o trimestral.
  */
 export const DRAFT_PLAN_CATALOG: PlanCatalog = {

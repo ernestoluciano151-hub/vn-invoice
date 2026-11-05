@@ -48,6 +48,8 @@ model User {
   members                 Member[]
   invitations             Invitation[]
   twoFactorEnabled        Boolean?                 @default(false)
+  /// NIF da empresa indicado no registo (D-26); a empresa nasce com ele. Nulo para quem entra por convite.
+  signupTaxId             String?                  @map("signup_tax_id")
   twofactors              TwoFactor[]
   communicationPreference CommunicationPreference?
   pushSubscriptions       PushSubscription[]
@@ -108,20 +110,30 @@ model Verification {
 }
 
 model Organization {
-  id            String          @id
-  name          String
-  slug          String
-  logo          String?
-  createdAt     DateTime
-  metadata      String?
-  members       Member[]
-  invitations   Invitation[]
-  profile       CompanyProfile?
-  customers     Customer[]
-  items         CatalogItem[]
-  documents     Document[]
-  deletedDrafts DeletedDraft[]
-  documentPdfs  DocumentPdf[]
+  id                  String                      @id
+  name                String
+  slug                String
+  logo                String?
+  createdAt           DateTime
+  metadata            String?
+  members             Member[]
+  invitations         Invitation[]
+  profile             CompanyProfile?
+  customers           Customer[]
+  items               CatalogItem[]
+  documents           Document[]
+  deletedDrafts       DeletedDraft[]
+  documentPdfs        DocumentPdf[]
+  subscription        Subscription?
+  contracts           SubscriptionContract[]
+  usage               UsageCounter[]
+  privatePlans        PlanVersion[]
+  orders              SubscriptionOrder[]
+  deletionRequests    AccountDeletionRequest[]
+  paymentAttempts     PaymentAttempt[]
+  reconciliationItems PaymentReconciliationItem[]
+  supportAccessGrants SupportAccessGrant[]
+  suspensions         CompanySuspension[]
 
   @@unique([slug])
   @@map("organization")
@@ -327,7 +339,7 @@ model ConsentEvent {
 /// se o Resend falhar. O assunto e o corpo (com o link) apagam-se quando o email sai ou deixa de valer.
 model EmailOutbox {
   id              String    @id @default(uuid()) @db.Uuid
-  /// "verification", "password_reset", "password_changed", "invitation" ou "document".
+  /// "verification", "password_reset", "password_changed", "invitation", "document", "subscription" ou "security".
   kind            String
   toAddress       String    @map("to_address")
   subject         String?
@@ -416,4 +428,545 @@ model PushDraftReminder {
 
   @@id([userId, tenantId, documentId, documentUpdatedAt])
   @@map("push_draft_reminders")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Planos e subscrições (Fase 4, docs/consolidacao/04). O catálogo é da plataforma: preços e limites
+// vivem aqui e nunca no código. Uma versão publicada não muda (trigger); um preço novo é uma versão nova.
+// ---------------------------------------------------------------------------------------------
+
+/// Nível comercial: START, ESSENCIAL, PRO, MAX ou ENTERPRISE.
+model Plan {
+  code     String        @id
+  name     String
+  /// O ENTERPRISE não tem preço público.
+  public   Boolean       @default(true)
+  versions PlanVersion[]
+
+  @@map("plans")
+}
+
+/// Retrato de limites e preços de um nível. `draft` muda; `published` e `retired` não (só passam a `retired`).
+model PlanVersion {
+  id          String                 @id @default(uuid()) @db.Uuid
+  planCode    String                 @map("plan_code")
+  version     Int
+  /// "draft", "published" ou "retired".
+  status      String                 @default("draft")
+  /// ENTERPRISE privado: só esta empresa o vê.
+  tenantId    String?                @map("tenant_id")
+  /// { users, documentsPerMonth }; nulo no ENTERPRISE público (limites por contrato).
+  limits      Json?
+  features    Json                   @default("[]")
+  decidedAt   String?                @map("decided_at")
+  publishedAt DateTime?              @map("published_at") @db.Timestamptz(3)
+  publishedBy String?                @map("published_by")
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  plan        Plan                   @relation(fields: [planCode], references: [code], onDelete: Restrict)
+  tenant      Organization?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  prices      PlanPrice[]
+  contracts   SubscriptionContract[]
+  orders      SubscriptionOrder[]
+
+  @@unique([planCode, version])
+  @@map("plan_versions")
+}
+
+/// Preço total de uma duração (MONTHLY, QUARTERLY, SEMIANNUAL, ANNUAL), em Kz.
+model PlanPrice {
+  planVersionId String      @map("plan_version_id") @db.Uuid
+  duration      String
+  amount        Decimal     @db.Decimal(18, 2)
+  currency      String      @default("AOA")
+  planVersion   PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@id([planVersionId, duration])
+  @@map("plan_prices")
+}
+
+/// Estado comercial de cada empresa: uma linha por empresa, criada com ela. O trial nunca reinicia.
+model Subscription {
+  tenantId          String                @id @map("tenant_id")
+  /// "trialing", "active", "past_due", "expired", "suspended" ou "cancelled".
+  status            String
+  trialStartedAt    DateTime              @map("trial_started_at") @db.Timestamptz(3)
+  trialEndsAt       DateTime              @map("trial_ends_at") @db.Timestamptz(3)
+  currentContractId String?               @unique @map("current_contract_id") @db.Uuid
+  /// Fim do período pago do contrato em vigor (nulo durante o trial).
+  periodEndsAt      DateTime?             @map("period_ends_at") @db.Timestamptz(3)
+  statusChangedAt   DateTime              @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant            Organization          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  currentContract   SubscriptionContract? @relation("CurrentContract", fields: [currentContractId], references: [id], onDelete: Restrict)
+
+  @@index([status, trialEndsAt])
+  @@map("subscriptions")
+}
+
+/// O que a empresa comprou, congelado no momento da compra. Só se acrescenta (trigger). Nasce apenas da
+/// confirmação do pagamento pela EasyPay (Fase 5); nenhuma rota o cria.
+model SubscriptionContract {
+  id               String              @id @default(uuid()) @db.Uuid
+  tenantId         String              @map("tenant_id")
+  planVersionId    String              @map("plan_version_id") @db.Uuid
+  duration         String
+  baseAmount       Decimal             @map("base_amount") @db.Decimal(18, 2)
+  discountAmount   Decimal             @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  promoCode        String?             @map("promo_code")
+  paidAmount       Decimal             @map("paid_amount") @db.Decimal(18, 2)
+  limitsSnapshot   Json                @map("limits_snapshot")
+  featuresSnapshot Json                @map("features_snapshot")
+  startsAt         DateTime            @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime            @map("ends_at") @db.Timestamptz(3)
+  paymentId        String              @unique @map("payment_id")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant           Organization        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  planVersion      PlanVersion         @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  currentOf        Subscription?       @relation("CurrentContract")
+  orders           SubscriptionOrder[]
+
+  @@index([tenantId, endsAt])
+  @@map("subscription_contracts")
+}
+
+/// Documentos emitidos que contam para a quota (D-03), por empresa e mês de calendário de Luanda.
+model UsageCounter {
+  tenantId        String       @map("tenant_id")
+  /// "AAAA-MM" no fuso Africa/Luanda.
+  month           String
+  documentsIssued Int          @default(0) @map("documents_issued")
+  tenant          Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, month])
+  @@map("usage_counters")
+}
+
+/// Um trial por NIF (D-08): o primeiro NIF gravado por uma empresa fica com ela, mesmo que o mude depois.
+model TrialClaim {
+  taxId     String   @id @map("tax_id")
+  tenantId  String   @map("tenant_id")
+  claimedAt DateTime @default(now()) @map("claimed_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@map("trial_claims")
+}
+
+/// Avisos já tratados (ex.: «faltam 7 dias do trial»): cada um só uma vez por empresa.
+model SubscriptionNotice {
+  tenantId  String   @map("tenant_id")
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, kind])
+  @@map("subscription_notices")
+}
+
+/// Códigos promocionais (doc. 04 §6). Criados só pelo super administrador da plataforma (backoffice, Fase 6);
+/// percentagens fixas de 10, 15, 25 ou 30; nunca para o ENTERPRISE. Não se apagam nem mudam: só se desactivam.
+model PromoCode {
+  id                String              @id @default(uuid()) @db.Uuid
+  code              String              @unique
+  percent           Int
+  validFrom         DateTime            @map("valid_from") @db.Timestamptz(3)
+  validUntil        DateTime            @map("valid_until") @db.Timestamptz(3)
+  maxUses           Int                 @map("max_uses")
+  maxUsesPerTenant  Int                 @default(1) @map("max_uses_per_tenant")
+  firstPurchaseOnly Boolean             @default(false) @map("first_purchase_only")
+  planCodes         String[]            @map("plan_codes")
+  durations         String[]
+  active            Boolean             @default(true)
+  createdBy         String              @map("created_by")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(3)
+  deactivatedBy     String?             @map("deactivated_by")
+  orders            SubscriptionOrder[]
+
+  @@map("promo_codes")
+}
+
+/// Pedido de plano feito pela empresa (compra, renovação ou upgrade), com o preço do dia do pedido e os
+/// descontos congelados. O contrato só nasce do pagamento recebido pela EasyPay (Fase 5). Um pedido por
+/// pagar de cada vez; os valores nunca mudam, só o estado (pending → cancelled, expired ou paid).
+model SubscriptionOrder {
+  id                String                @id @default(uuid()) @db.Uuid
+  tenantId          String                @map("tenant_id")
+  /// "purchase", "renewal" ou "upgrade".
+  kind              String
+  planVersionId     String                @map("plan_version_id") @db.Uuid
+  duration          String
+  baseAmount        Decimal               @map("base_amount") @db.Decimal(18, 2)
+  /// Upgrade: os dias que faltam do contrato em vigor, convertidos em desconto.
+  daysDiscount      Decimal               @default(0) @map("days_discount") @db.Decimal(18, 2)
+  remainingDays     Int?                  @map("remaining_days")
+  totalDays         Int?                  @map("total_days")
+  /// Contrato em vigor quando se fez o pedido (renovação: o que continua; upgrade: o que fica para trás).
+  currentContractId String?               @map("current_contract_id") @db.Uuid
+  promoCodeId       String?               @map("promo_code_id") @db.Uuid
+  promoPercent      Int?                  @map("promo_percent")
+  promoDiscount     Decimal               @default(0) @map("promo_discount") @db.Decimal(18, 2)
+  amountDue         Decimal               @map("amount_due") @db.Decimal(18, 2)
+  /// "pending", "cancelled", "expired" ou "paid".
+  status            String                @default("pending")
+  expiresAt         DateTime              @map("expires_at") @db.Timestamptz(3)
+  createdBy         String                @map("created_by")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt          DateTime?             @map("closed_at") @db.Timestamptz(3)
+  tenant            Organization          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planVersion       PlanVersion           @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  currentContract   SubscriptionContract? @relation(fields: [currentContractId], references: [id], onDelete: Restrict)
+  promoCode         PromoCode?            @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
+  paymentAttempts   PaymentAttempt[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, expiresAt])
+  @@index([promoCodeId])
+  @@map("subscription_orders")
+}
+
+/// Aceitações dos Termos e Condições (D-23): uma por pessoa e versão, com a origem e o IP em hash. Só se
+/// acrescentam; ficam como prova mesmo que a conta saia (sem chave estrangeira, como os consentimentos).
+model TermsAcceptance {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id")
+  termsVersion String   @map("terms_version")
+  /// "sign_up" (caixa do registo) ou "renewal" (versão nova aceite depois).
+  source       String
+  /// IP em hash (como na auditoria).
+  ip           String?
+  acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+
+  @@unique([userId, termsVersion])
+  @@map("terms_acceptances")
+}
+
+/// Pedido de eliminação da conta da empresa (decisões de 04/11/2026, §3): só o proprietário pede, com motivo
+/// opcional, mesmo com a conta pausada. Fica registado e segue para o procedimento interno (backoffice, Fase 6).
+/// Nunca apaga documentos fiscais nem registos de conservação obrigatória (prazos: J-04).
+model AccountDeletionRequest {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id")
+  requestedBy String       @map("requested_by")
+  /// Opcional, até 1000 caracteres.
+  reason      String?
+  /// "pending" ou "cancelled". Os estados do tratamento interno entram com o backoffice (Fase 6).
+  status      String       @default("pending")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt    DateTime?    @map("closed_at") @db.Timestamptz(3)
+  closedBy    String?      @map("closed_by")
+  tenant      Organization @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("account_deletion_requests")
+}
+
+/// Histórico do perfil fiscal da empresa (decisões de 04/11/2026, §5): quem mudou, quando, o valor anterior e
+/// o novo de cada campo fiscal. Só de acrescentar (trigger), sem chave para a empresa, como a auditoria.
+model CompanyFiscalChange {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id")
+  changedBy String   @map("changed_by")
+  changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+  /// Lista de { field, from, to } (ver src/modules/company/domain/fiscal-changes.ts).
+  changes   Json
+
+  @@index([tenantId, changedAt])
+  @@map("company_fiscal_changes")
+}
+
+/// Tentativa de pagamento de um pedido de plano pela EasyPay (Fase 5, D-06). O valor é o do pedido, calculado no
+/// servidor; o `merchantTransactionId` é nosso e único (chave de idempotência na AppyPay). Só muda o estado
+/// (pending → paid, failed, expired ou discrepancy; failed ou expired → discrepancy) e os dados que a EasyPay
+/// devolve, uma vez cada. Não se apaga (trigger). Nada aqui é marcado como pago à mão: só pela reconsulta na API.
+model PaymentAttempt {
+  id                    String                      @id @default(uuid()) @db.Uuid
+  tenantId              String                      @map("tenant_id")
+  orderId               String                      @map("order_id") @db.Uuid
+  provider              String                      @default("easypay")
+  /// "reference" (referência gerada pela API) ou "widget" (o cliente escolhe no widget da EasyPay).
+  channel               String
+  merchantTransactionId String                      @unique @map("merchant_transaction_id")
+  amount                Decimal                     @db.Decimal(18, 2)
+  currency              String                      @default("AOA")
+  /// "pending", "paid", "failed", "expired" ou "discrepancy".
+  status                String                      @default("pending")
+  /// Porque é que precisa de revisão (verify-charge.ts e activação); só com o estado "discrepancy".
+  discrepancyReason     String?                     @map("discrepancy_reason")
+  providerChargeId      String?                     @unique @map("provider_charge_id")
+  referenceNumber       String?                     @map("reference_number")
+  referenceEntity       String?                     @map("reference_entity")
+  /// Data-limite tal como a EasyPay a devolve (texto: a documentação não indica o fuso).
+  referenceDueAt        String?                     @map("reference_due_at")
+  feeAmount             Decimal?                    @map("fee_amount") @db.Decimal(18, 2)
+  createdBy             String                      @map("created_by")
+  createdAt             DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Última reconsulta na API.
+  checkedAt             DateTime?                   @map("checked_at") @db.Timestamptz(3)
+  closedAt              DateTime?                   @map("closed_at") @db.Timestamptz(3)
+  tenant                Organization                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order                 SubscriptionOrder           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reconciliationItems   PaymentReconciliationItem[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, checkedAt])
+  @@map("payment_attempts")
+}
+
+/// Eventos recebidos da EasyPay (webhooks), guardados antes de qualquer decisão. Só de acrescentar (trigger),
+/// sem chave para a empresa. Guarda um resumo, nunca o NIB nem o telefone.
+model PaymentEvent {
+  id                    String   @id @default(uuid()) @db.Uuid
+  receivedAt            DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  provider              String   @default("easypay")
+  kind                  String   @default("webhook")
+  merchantTransactionId String   @map("merchant_transaction_id")
+  providerChargeId      String   @map("provider_charge_id")
+  status                String?
+  amount                Decimal  @db.Decimal(18, 2)
+  summary               Json
+  /// Empresa da tentativa com este identificador, se existir.
+  tenantId              String?  @map("tenant_id")
+
+  @@index([merchantTransactionId, receivedAt])
+  @@map("payment_events")
+}
+
+/// Acesso assistido (D-07, doc. 03 §5): a empresa autoriza a equipa do VN INVOICE a ver os seus documentos, só em
+/// leitura, durante 1 hora. Cada visualização fica na auditoria do backoffice e a empresa vê-a nas Configurações.
+/// Não se apaga; só se pode terminar mais cedo (trigger).
+model SupportAccessGrant {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @map("tenant_id")
+  grantedBy String       @map("granted_by")
+  grantedAt DateTime     @default(now()) @map("granted_at") @db.Timestamptz(3)
+  expiresAt DateTime     @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  revokedBy String?      @map("revoked_by")
+  tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, expiresAt])
+  @@map("support_access_grants")
+}
+
+/// Conciliação diária com a EasyPay (doc. 03 §3.2, doc. 05 §9 regra 5). Uma volta por dia (hora de Luanda).
+/// Só compara e regista: nunca muda o estado de um pagamento nem activa nada (D-06).
+model PaymentReconciliationRun {
+  id          String                      @id @default(uuid()) @db.Uuid
+  /// Dia da volta em AAAA-MM-DD, fuso Africa/Luanda. Uma volta em curso ou concluída por dia (índice parcial
+  /// `payment_reconciliation_runs_day_active_key`, só em SQL); as falhadas não contam.
+  day         String
+  provider    String                      @default("easypay")
+  /// "running", "done" ou "failed".
+  status      String                      @default("running")
+  startedAt   DateTime                    @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt  DateTime?                   @map("finished_at") @db.Timestamptz(3)
+  /// Desde quando se comparam as cobranças (janela de 30 dias).
+  windowStart DateTime                    @map("window_start") @db.Timestamptz(3)
+  checked     Int                         @default(0)
+  differences Int                         @default(0)
+  notChecked  Int                         @default(0) @map("not_checked")
+  /// Nome do erro que parou a volta, sem dados nem segredos.
+  error       String?
+  items       PaymentReconciliationItem[]
+
+  @@index([day])
+  @@map("payment_reconciliation_runs")
+}
+
+/// Uma linha por cobrança comparada. Só de acrescentar (trigger).
+model PaymentReconciliationItem {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  runId                 String                   @map("run_id") @db.Uuid
+  tenantId              String                   @map("tenant_id")
+  attemptId             String                   @map("attempt_id") @db.Uuid
+  merchantTransactionId String                   @map("merchant_transaction_id")
+  providerChargeId      String                   @map("provider_charge_id")
+  ourStatus             String                   @map("our_status")
+  ourAmount             Decimal                  @map("our_amount") @db.Decimal(18, 2)
+  /// Estado traduzido da EasyPay ("pending", "paid", "failed", "unknown"), ou nulo se não foi encontrada.
+  providerState         String?                  @map("provider_state")
+  providerAmount        Decimal?                 @map("provider_amount") @db.Decimal(18, 2)
+  feeAmount             Decimal?                 @map("fee_amount") @db.Decimal(18, 2)
+  /// "match", "difference" ou "not_checked".
+  result                String
+  /// Tipo de diferença (src/modules/payments/domain/reconcile.ts).
+  kind                  String?
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  run                   PaymentReconciliationRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  tenant                Organization             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  attempt               PaymentAttempt           @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, attemptId])
+  @@index([tenantId])
+  @@index([runId, result])
+  @@map("payment_reconciliation_items")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Backoffice (Fase 6, D-33): contas da equipa da plataforma, separadas das contas de cliente. Segunda instância do
+// Better Auth (src/modules/platform-admin/auth.ts) com tabelas, cookie e segredo próprios: uma sessão de
+// cliente nunca serve no backoffice e vice-versa. As colunas do Better Auth seguem os nomes das tabelas de
+// cliente; as nossas (papel, estado, últimos acessos) estão em snake_case.
+// ---------------------------------------------------------------------------------------------
+
+model PlatformUser {
+  id               String              @id
+  name             String
+  email            String
+  emailVerified    Boolean             @default(false)
+  image            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  twoFactorEnabled Boolean?            @default(false)
+  /// PLATFORM_ADMIN, OPERATOR, SUPPORT, FINANCE ou TECHNICAL (CHECK na base). Sem valor por omissão: o
+  /// Better Auth nunca cria contas da equipa (registo desligado); só o arranque e o convite as criam.
+  role             String
+  /// Conta desactivada: não entra e as sessões foram terminadas. Nunca se apaga (a auditoria aponta para ela).
+  active           Boolean             @default(true)
+  lastSeenAt       DateTime?           @map("last_seen_at")
+  invitedBy        String?             @map("invited_by")
+  sessions         PlatformSession[]
+  accounts         PlatformAccount[]
+  twofactors       PlatformTwoFactor[]
+
+  @@unique([email])
+  @@map("platform_users")
+}
+
+model PlatformSession {
+  id             String       @id
+  expiresAt      DateTime
+  token          String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  user           PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Última página ou acção com esta sessão: 30 minutos sem actividade terminam-na (D-33).
+  lastActivityAt DateTime     @default(now()) @map("last_activity_at")
+
+  @@unique([token])
+  @@index([userId])
+  @@map("platform_sessions")
+}
+
+model PlatformAccount {
+  id                    String       @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  @@index([userId])
+  @@map("platform_accounts")
+}
+
+model PlatformVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("platform_verifications")
+}
+
+model PlatformTwoFactor {
+  id                      String       @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?     @default(true)
+  failedVerificationCount Int?         @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("platform_two_factors")
+}
+
+model PlatformRateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("platform_rate_limits")
+}
+
+/// Auditoria do backoffice (doc. 03 §4): só de acrescentar, garantido por um gatilho na base. Sem chave
+/// estrangeira para a conta da equipa: o registo fica mesmo que a conta mude.
+model PlatformAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  actorId    String?  @map("actor_id")
+  /// Papel de quem agiu, no momento da acção.
+  actorRole  String?  @map("actor_role")
+  /// Ex.: "platform.sign_in", "company.suspended", "team.role_changed".
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  /// Empresa afectada, quando a acção é sobre uma empresa.
+  tenantId   String?  @map("tenant_id")
+  /// Motivo, obrigatório nas acções sensíveis.
+  reason     String?
+  /// Antes e depois, sem segredos.
+  metadata   Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+
+  @@index([occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([tenantId, occurredAt])
+  @@map("platform_audit_log")
+}
+
+/// Suspensões de empresas pela equipa (doc. 03 §3.1, D-33). Uma aberta de cada vez; ao reactivar, a linha fecha-se
+/// e guarda o estado reposto. Não se apaga (gatilho na base); o motivo é interno e o cliente não o vê.
+model CompanySuspension {
+  id                   String       @id @default(uuid()) @db.Uuid
+  tenantId             String       @map("tenant_id")
+  /// Estado da subscrição quando foi suspensa.
+  previousStatus       String       @map("previous_status")
+  previousPeriodEndsAt DateTime?    @map("previous_period_ends_at") @db.Timestamptz(3)
+  reason               String
+  suspendedBy          String       @map("suspended_by")
+  suspendedAt          DateTime     @default(now()) @map("suspended_at") @db.Timestamptz(3)
+  liftedAt             DateTime?    @map("lifted_at") @db.Timestamptz(3)
+  liftedBy             String?      @map("lifted_by")
+  liftReason           String?      @map("lift_reason")
+  restoredStatus       String?      @map("restored_status")
+  tenant               Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, suspendedAt])
+  @@map("company_suspensions")
+}
+
+/// Notas internas da equipa (doc. 03 §3.1 e pedidos de eliminação). Só de acrescentar; o cliente nunca as vê.
+model PlatformNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// "company" ou "deletion_request".
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  tenantId   String   @map("tenant_id")
+  authorId   String   @map("author_id")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("platform_notes")
 }

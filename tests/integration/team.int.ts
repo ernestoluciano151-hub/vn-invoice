@@ -2,12 +2,15 @@
 // segunda barreira ao aceitar, papéis que não mexem no proprietário, quem é retirado volta à sua empresa e a
 // auditoria regista tudo. Precisa do servidor local a correr (npm run dev) e de INTEGRATION_BASE_URL.
 // Cria contas descartáveis na base de desenvolvimento e apaga-as no fim (a auditoria fica, é só de acrescentar).
+import { TERMS_VERSION } from "../../src/modules/terms/domain/terms.ts";
+import { resetLocalRateLimits } from "./local-rate-limit.ts";
+import { testTaxId } from "./test-tax-id.ts";
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createPrismaClient } from "../../src/lib/server/prisma-factory.ts";
-import { trialLimits } from "../../src/modules/plans/config/trial.ts";
+import { trialLimitsFromDb } from "../../src/modules/subscriptions/store.ts";
 
 const BASE = process.env.INTEGRATION_BASE_URL;
 const DB = process.env.DATABASE_URL;
@@ -68,10 +71,12 @@ describe("utilizadores e perfis", { skip: (!BASE || !DB) && "sem INTEGRATION_BAS
   let orgC = "";
   const userIds: string[] = [];
   const invitations = new Map<string, string>();
+  // NIF de cada pessoa no registo (D-26): a empresa nasce com ele.
+  const taxIds = new Map<string, string>(["dono", "operador", "admin", "extra1", "extra2"].map((label) => [label, testTaxId()]));
 
   async function signUpAndIn(client: Client, label: string) {
     const address = addr(label);
-    const signUp = await client.call("/sign-up/email", { name: `Teste ${label}`, email: address, password }, CAPTCHA);
+    const signUp = await client.call("/sign-up/email", { name: `Teste ${label}`, email: address, password, acceptTerms: TERMS_VERSION, taxId: taxIds.get(label) ?? testTaxId() }, CAPTCHA);
     assert.equal(signUp.status, 200, `registo ${label}: ${JSON.stringify(signUp.json)}`);
     const user = await db.user.update({ where: { email: address }, data: { emailVerified: true } });
     userIds.push(user.id);
@@ -96,6 +101,7 @@ describe("utilizadores e perfis", { skip: (!BASE || !DB) && "sem INTEGRATION_BAS
 
   before(async () => {
     db = createPrismaClient(DB!);
+    await resetLocalRateLimits(db, DB!);
     await signUpAndIn(owner, "dono");
     orgA = await createCompany(owner, "dono");
     await signUpAndIn(operator, "operador");
@@ -112,8 +118,26 @@ describe("utilizadores e perfis", { skip: (!BASE || !DB) && "sem INTEGRATION_BAS
     await db.$disconnect();
   });
 
+  test("Termos e Condições (D-23): sem a caixa, ou com uma versão antiga, a conta não se cria; com ela, fica a prova", async () => {
+    const stranger = new Client();
+    const address = addr("sem-termos");
+    for (const acceptTerms of [undefined, "2020-01-01-velha"]) {
+      const refused = await stranger.call("/sign-up/email", { name: "Sem termos", email: address, password, acceptTerms }, CAPTCHA);
+      assert.equal(refused.status, 400);
+      assert.equal((refused.json as { code?: string })?.code, "TERMS_NOT_ACCEPTED");
+    }
+    assert.equal(await db.user.count({ where: { email: address } }), 0);
+    const ownerRow = await db.user.findUniqueOrThrow({ where: { email: addr("dono") }, select: { id: true } });
+    const proof = await db.termsAcceptance.findFirstOrThrow({ where: { userId: ownerRow.id } });
+    assert.equal(proof.termsVersion, TERMS_VERSION);
+    assert.equal(proof.source, "sign_up");
+    // A prova é só de acrescentar: a base recusa mudá-la ou apagá-la.
+    await assert.rejects(db.termsAcceptance.update({ where: { id: proof.id }, data: { termsVersion: "outra" } }));
+    await assert.rejects(db.termsAcceptance.delete({ where: { id: proof.id } }));
+  });
+
   test("o limite conta o proprietário e os convites pendentes; na fronteira o convite é recusado", async () => {
-    assert.equal(trialLimits().users, 4, "o teste assume os 4 lugares do trial");
+    assert.equal((await trialLimitsFromDb(db)).users, 4, "o teste assume os 4 lugares do trial");
     for (const [label, role] of [["operador", "operator"], ["admin", "admin"], ["contabilista", "accountant"]] as const) {
       const res = await invite(label, role);
       assert.equal(res.status, 200, `${label}: ${JSON.stringify(res.json)}`);

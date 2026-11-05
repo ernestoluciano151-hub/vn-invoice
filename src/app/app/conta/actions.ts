@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { getIP } from "better-auth/api";
 import QRCode from "qrcode";
 import { hashIp } from "@/modules/audit/domain/audit-entry";
-import { auditHashKey } from "@/modules/audit/recorder";
+import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { recordConsents } from "@/modules/communications/consent-store";
 import { parseConsentChoices, type ConsentChoices } from "@/modules/communications/domain/consent";
 import { parsePushChoices, type PushChoices } from "@/modules/communications/push/domain/categories";
@@ -13,6 +13,11 @@ import { pushConfig, pushScheduler, pushStore } from "@/lib/server/push";
 import { auth } from "@/modules/identity/auth";
 import { isOwnTotpUri } from "@/modules/identity/domain/totp-uri";
 import { getSession } from "@/modules/identity/session";
+import { refresh } from "next/cache";
+import { prisma } from "@/lib/server/prisma";
+import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenant-action";
+import { parseDeletionReason } from "@/modules/tenancy/domain/deletion-request";
+import { cancelDeletionRequest, createDeletionRequest } from "@/modules/tenancy/deletion-requests-store";
 
 /**
  * Código QR (SVG em data URL) do endereço `otpauth://` da própria conta, gerado no servidor (D-15).
@@ -78,4 +83,40 @@ export async function sendTestPush(): Promise<PushActionResult> {
   if (outcome === "already_sent") return { ok: false, error: "Acabámos de enviar uma. Espere um minuto e tente de novo." };
   if (outcome === "no_device") return { ok: false, error: "Ainda não activou as notificações em nenhum dispositivo." };
   return { ok: false, error: "O serviço de notificações do browser não respondeu. Tente de novo dentro de momentos." };
+}
+
+/**
+ * Pedido de eliminação da conta da empresa activa (decisões de 04/11/2026, §3), feito em «A minha conta».
+ * Só o proprietário, mesmo com a conta pausada (a guarda da subscrição não pára com a pausa). O motivo é
+ * opcional e fica só no pedido; a auditoria diz apenas se havia motivo. O tratamento é interno (Fase 6).
+ */
+export async function requestAccountDeletion(input: { choice?: unknown; comment?: unknown }): Promise<ActionResult> {
+  const guard = await tenantAction("subscription", "close_account");
+  if (!guard.ok) return guard;
+  const { tenantId, userId } = guard.value;
+  const parsed = parseDeletionReason(input);
+  if (!parsed.ok) return failure(parsed.error);
+  const id = await createDeletionRequest(prisma, tenantId, userId, parsed.reason);
+  if (!id) return failure("Já existe um pedido de eliminação em aberto para esta empresa.");
+  await recordAudit({
+    action: "account.deletion_requested",
+    tenantId,
+    actorId: userId,
+    targetType: "account_deletion_request",
+    targetId: id,
+    metadata: { withReason: parsed.reason !== null },
+  });
+  refresh();
+  return ok(undefined);
+}
+
+export async function cancelAccountDeletion(): Promise<ActionResult> {
+  const guard = await tenantAction("subscription", "close_account");
+  if (!guard.ok) return guard;
+  const { tenantId, userId } = guard.value;
+  const id = await cancelDeletionRequest(prisma, tenantId, userId);
+  if (!id) return failure("Não há nenhum pedido de eliminação em aberto.");
+  await recordAudit({ action: "account.deletion_cancelled", tenantId, actorId: userId, targetType: "account_deletion_request", targetId: id });
+  refresh();
+  return ok(undefined);
 }

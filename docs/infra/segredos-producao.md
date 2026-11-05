@@ -14,13 +14,15 @@ Cada segredo da lista abaixo pode vir do ambiente (`NOME=...`, uso local) ou de 
 |---|---|
 | `DATABASE_URL` | `database_url` |
 | `BETTER_AUTH_SECRET` | `better_auth_secret` |
+| `PLATFORM_AUTH_SECRET` (backoffice da equipa, D-33; obrigatório em produção, diferente do anterior) | `platform_auth_secret` |
 | `RESEND_API_KEY` | `resend_api_key` |
 | `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` |
 | `CHATWOOT_HMAC_SECRET` | `chatwoot_hmac_secret` |
+| `CHATWOOT_REPORTS_TOKEN` (indicadores do Chatwoot no backoffice) | `chatwoot_reports_token` |
 | `EASYPAY_CLIENT_SECRET`, `EASYPAY_WIDGET_API_KEY`, `EASYPAY_WEBHOOK_SECRET` | `easypay_client_secret`, `easypay_widget_api_key`, `easypay_webhook_secret` |
 | `VAPID_PRIVATE_KEY` (notificações push) | `vapid_private_key` |
 
-Valores públicos (`TURNSTILE_SITE_KEY`, `CHATWOOT_WEBSITE_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `CHATWOOT_BASE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`) e interruptores (`*_ENABLED`) continuam como variáveis normais.
+Valores públicos (`TURNSTILE_SITE_KEY`, `CHATWOOT_WEBSITE_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `CHATWOOT_BASE_URL`, `CHATWOOT_ACCOUNT_ID`, `BETTER_AUTH_URL`, `PLATFORM_AUTH_URL`, `EMAIL_FROM`) e interruptores (`*_ENABLED`) continuam como variáveis normais.
 
 ## Turnstile: copiar a chave secreta rodada (D-16)
 
@@ -38,6 +40,14 @@ A chave foi rodada a 03/11/2026 e ninguém a leu desde então. Para a pôr em pr
 5. Limpa a área de transferência do Mac (copiar outro texto qualquer).
 
 Para ter a certeza de que não se copiou a site key (24 caracteres, também começa por `0x4AA`), compara-se o ficheiro com ela, que é pública: `grep -qx '<site key>' ficheiro && echo ERRADO`. A secret key tem cerca de 35 caracteres.
+
+**Prova definitiva sem mostrar a chave** (05/11/2026): pergunta-se à própria Cloudflare com um token inventado. A chave sai do ficheiro directamente para `challenges.cloudflare.com`, como a app fará, e só se imprime o código de erro:
+
+```bash
+curl -s https://challenges.cloudflare.com/turnstile/v0/siteverify --data-urlencode "secret@/srv/vn-invoice/secrets/turnstile_secret_key" --data-urlencode "response=teste" | grep -o '"error-codes":\[[^]]*\]'
+```
+
+`invalid-input-response` quer dizer que a chave é aceite (só o token inventado é recusado). `invalid-input-secret` quer dizer que a chave está errada ou foi rodada: volta-se ao passo 1. Códigos segundo developers.cloudflare.com, «Server-side validation».
 
 **Estado:** a 03/11/2026 o responsável copiou a chave secreta para `/srv/vn-invoice/secrets/turnstile_secret_key` (ficheiro 600, dono `deploy`). A primeira tentativa ficou com outro texto e a segunda com a site key; ambas foram substituídas. A prova final é o registo e o login a aceitarem o desafio no primeiro deploy (Fase 8).
 

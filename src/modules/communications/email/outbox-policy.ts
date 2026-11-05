@@ -2,7 +2,7 @@
  * Regras da fila de emails (doc. 05 §1, «email_outbox»). Puro, sem I/O.
  * Cada email tem um prazo: depois de o link expirar, não vale a pena insistir.
  */
-export const EMAIL_KINDS = ["verification", "password_reset", "password_changed", "invitation", "document"] as const;
+export const EMAIL_KINDS = ["verification", "password_reset", "password_changed", "invitation", "document", "subscription", "security"] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
 export const MAX_ATTEMPTS = 5;
@@ -19,6 +19,10 @@ export const EMAIL_VALIDITY_MS: Record<EmailKind, number> = {
   password_changed: 24 * HOUR,
   invitation: 7 * 24 * HOUR,
   document: 7 * 24 * HOUR,
+  /** Um aviso de prazo deixa de servir passado um dia. */
+  subscription: 24 * HOUR,
+  /** Alerta de segurança ao dono da conta (tentativa de registo com o seu email ou NIF). */
+  security: 24 * HOUR,
 };
 
 export type AttemptOutcome =

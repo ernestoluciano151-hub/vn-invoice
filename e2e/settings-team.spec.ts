@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createPrismaClient } from "../src/lib/server/prisma-factory.ts";
-import { trialLimits } from "../src/modules/plans/config/trial.ts";
+import { trialLimitsFromDb } from "../src/modules/subscriptions/store.ts";
 import { canRun, databaseUrl, issueProformaInPage, newTestAccount, registerWithCompany, removeTestAccount, seedProformaDraft } from "./helpers.ts";
 
 const invitee = (label: string) => `delivered+${label}-${randomUUID().slice(0, 8)}@resend.dev`;
@@ -27,7 +27,8 @@ test.describe("configurações: equipa e email", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await registerWithCompany(page, account);
     const { tenantId, documentId } = await seedProformaDraft(account, invitee("cliente"));
-    const limit = trialLimits().users;
+    const limitsDb = createPrismaClient(databaseUrl!);
+    const limit = await trialLimitsFromDb(limitsDb).then((l) => l.users).finally(() => limitsDb.$disconnect());
 
     await test.step("a equipa mostra o proprietário e os lugares", async () => {
       await openTab(page, "Utilizadores");
@@ -71,6 +72,23 @@ test.describe("configurações: equipa e email", () => {
       await expect(page.getByRole("button", { name: "Enviar convite" })).toBeVisible();
     });
 
+    await test.step("acesso do suporte (D-07): autorizar 1 hora, ver o estado e terminar", async () => {
+      await expect(page.getByText("A equipa ainda não abriu nada da sua empresa.")).toBeVisible();
+      await page.getByRole("button", { name: "Autorizar durante 1 hora" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Autorizar" }).click();
+      await expect(page.getByText(/^Autorizado até às \d{2}:\d{2}$/)).toBeVisible();
+      await page.getByRole("button", { name: "Terminar agora" }).click();
+      await expect(page.getByText("Sem acesso")).toBeVisible();
+      await expect(page.getByText(/terminada por .+ às \d{2}:\d{2}/)).toBeVisible();
+      const db = createPrismaClient(databaseUrl!);
+      try {
+        expect(await db.supportAccessGrant.count({ where: { tenantId, revokedAt: { not: null } } })).toBe(1);
+        expect(await db.auditLog.count({ where: { tenantId, action: { in: ["support.access_granted", "support.access_revoked"] } } })).toBe(2);
+      } finally {
+        await db.$disconnect();
+      }
+    });
+
     await test.step("os convites ficaram na base e na auditoria", async () => {
       const db = createPrismaClient(databaseUrl!);
       try {
@@ -94,6 +112,24 @@ test.describe("configurações: equipa e email", () => {
       await expect(page.getByText("Mensagens de email guardadas")).toBeVisible();
       await openTab(page, "Email");
       await expect(page.getByLabel("Facturas, notas e pró-formas")).toHaveValue(message);
+    });
+
+    await test.step("histórico fiscal: guardar mensagens não regista nada; mudar o regime de IVA regista quem, quando, antes e depois", async () => {
+      const db = createPrismaClient(databaseUrl!);
+      try {
+        expect(await db.companyFiscalChange.count({ where: { tenantId } })).toBe(0);
+        await openTab(page, "Empresa");
+        await page.getByLabel("Regime de IVA *").selectOption("simplified");
+        await page.getByRole("button", { name: "Guardar" }).click();
+        await expect(page.getByText("Dados da empresa guardados")).toBeVisible();
+        const rows = await db.companyFiscalChange.findMany({ where: { tenantId } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0].changes).toEqual([{ field: "vatRegime", from: "general", to: "simplified" }]);
+        const owner = await db.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
+        expect(rows[0].changedBy).toBe(owner.id);
+      } finally {
+        await db.$disconnect();
+      }
     });
 
     await test.step("a janela de envio já traz a mensagem e pode mudar-se", async () => {

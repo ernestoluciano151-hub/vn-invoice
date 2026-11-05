@@ -2,11 +2,11 @@
  * Configurações da empresa: validação dos dados que aparecem nos documentos.
  * Obrigatórios (como no FactPlus): nome, NIF, regime de IVA, endereço, província e telefone.
  */
-import { CONSUMER_FINAL_TAX_ID } from "../../customers/domain/customer-form.ts";
 import { ANGOLA_PROVINCES } from "../../customers/types.ts";
 import { RULE_VAT_EXEMPT } from "../../fiscal-engine/catalog/catalog-v1.ts";
 import type { IsoDate } from "../../fiscal-engine/domain/types.ts";
 import { itemTaxOptions } from "../../products/domain/item-form.ts";
+import { companyTaxIdProblem } from "./tax-id.ts";
 import { MAX_BANK_ACCOUNTS, VAT_REGIMES, type BankAccount, type CompanySettings } from "../types.ts";
 
 export type CompanyProfileValues = Pick<
@@ -42,7 +42,6 @@ export const EMPTY_COMPANY: CompanySettings = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^[+0-9 ()-]{6,25}$/;
-const TAX_ID = /^[A-Za-z0-9-]{1,50}$/;
 const BANK_VALUE = /^[A-Za-z0-9 .\-/]{1,56}$/;
 
 function tooLong(v: string | undefined, n: number) {
@@ -68,9 +67,8 @@ export function validateCompanyProfile(v: CompanyProfileValues): FormErrors {
   const e: FormErrors = {};
   if (!v.name.trim()) e.name = "Indique o nome da empresa.";
   else e.name = tooLong(v.name, 200);
-  const nif = v.taxId.trim();
-  if (!nif) e.taxId = "Indique o NIF da empresa.";
-  else if (nif === CONSUMER_FINAL_TAX_ID || !TAX_ID.test(nif)) e.taxId = "Este NIF não parece válido. Use só letras, números e hífen.";
+  const taxIdProblem = companyTaxIdProblem(v.taxId);
+  if (taxIdProblem) e.taxId = taxIdProblem;
   if (!VAT_REGIMES.some((r) => r.id === v.vatRegime)) e.vatRegime = "Escolha o regime de IVA da empresa.";
   if (!v.address.trim()) e.address = "Indique o endereço.";
   else e.address = tooLong(v.address, 120);

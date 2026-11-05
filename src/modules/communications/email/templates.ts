@@ -53,6 +53,33 @@ export function invitationEmail(input: { inviterName: string; companyName: strin
 }
 
 /**
+ * Alguém tentou abrir uma conta nova com o email ou o NIF de uma conta que já existe (D-26). Vai só para o
+ * dono da conta, nunca para quem tentou. Sem o NIF nem o endereço de quem tentou; a data é a de Luanda.
+ */
+export function existingAccountAttemptEmail(input: {
+  name: string;
+  reason: "email" | "tax_id";
+  when: string;
+  twoFactorEnabled: boolean;
+  accountUrl: string;
+}): EmailContent {
+  const what = input.reason === "email" ? "o seu email" : "o NIF da sua conta";
+  return build({
+    subject: input.reason === "email" ? `Tentativa de abrir uma conta com o seu email no ${PRODUCT}` : `Tentativa de abrir uma conta com o NIF da sua conta no ${PRODUCT}`,
+    greeting: input.name,
+    paragraphs: [
+      `Alguém tentou abrir uma conta nova no ${PRODUCT} com ${what}, a ${input.when} (hora de Luanda). Não foi criada nenhuma conta nova.`,
+      "Se foi você, está tudo bem. Basta entrar na conta que já tem.",
+      "Se não foi você, altere a sua senha em «A minha conta» por precaução.",
+      ...(input.twoFactorEnabled
+        ? []
+        : ["A verificação em dois passos ainda não está activa na sua conta. Active-a também em «A minha conta»: assim, mesmo que alguém descubra a senha, não consegue entrar sem o código do seu telemóvel."]),
+    ],
+    action: { label: "Entrar na minha conta", url: input.accountUrl },
+  });
+}
+
+/**
  * Envio de um documento ao cliente da empresa, com o PDF original em anexo. A mensagem opcional é escrita
  * por quem envia e vai como texto (escapada); o assunto não aceita quebras de linha.
  */
@@ -67,6 +94,52 @@ export function documentEmail(input: { companyName: string; documentLabel: strin
       `Segue em anexo o documento ${label} ${oneLine(input.number)}, de ${company}, no valor de ${input.total}.`,
       ...(message ? [message] : []),
       `Este email foi enviado por ${company} através do ${PRODUCT}. Para qualquer questão sobre o documento, responda a esta mensagem.`,
+    ],
+  });
+}
+
+/**
+ * Avisos da subscrição à empresa (fim do trial). Os textos vêm do catálogo aprovado pelo responsável
+ * (src/modules/subscriptions/domain/notice-messages.ts); o nome da empresa entra escapado.
+ */
+export function subscriptionNoticeEmail(input: { companyName: string; subject: string; paragraphs: readonly string[]; url: string }): EmailContent {
+  const company = input.companyName.replace(/[\r\n]+/g, " ").trim() || "a sua empresa";
+  return build({
+    subject: input.subject.replaceAll("{empresa}", company),
+    paragraphs: input.paragraphs.map((p) => p.replaceAll("{empresa}", company)),
+    action: { label: "Ver a subscrição", url: input.url },
+  });
+}
+
+/**
+ * Equipa da plataforma (backoffice, D-33). O convite e a recuperação usam o mesmo link de definir a senha;
+ * o texto muda conforme a conta já tem senha ou não.
+ */
+export function platformPasswordLinkEmail(input: { name: string; url: string; firstTime: boolean }): EmailContent {
+  return build({
+    subject: input.firstTime ? `Acesso à equipa do ${PRODUCT}` : `Nova senha do backoffice do ${PRODUCT}`,
+    greeting: input.name,
+    paragraphs: input.firstTime
+      ? [
+          `Foi criada uma conta para si no backoffice do ${PRODUCT}. Para começar, defina a sua senha.`,
+          "Depois de entrar, vai activar a verificação em dois passos com uma aplicação autenticadora no telemóvel. Sem ela não tem acesso.",
+          "O link vale 24 horas e só pode ser usado uma vez. Se não esperava este email, ignore-o.",
+        ]
+      : [
+          "Recebemos um pedido para definir uma nova senha da sua conta do backoffice. O link vale 24 horas e só pode ser usado uma vez.",
+          "Se não foi você, ignore esta mensagem e avise o administrador da plataforma.",
+        ],
+    action: { label: "Definir a senha", url: input.url },
+  });
+}
+
+export function platformPasswordChangedEmail(input: { name: string }): EmailContent {
+  return build({
+    subject: `A sua senha do backoffice do ${PRODUCT} foi alterada`,
+    greeting: input.name,
+    paragraphs: [
+      "A senha da sua conta do backoffice acabou de ser alterada e as sessões abertas foram terminadas.",
+      "Se não foi você, avise já o administrador da plataforma.",
     ],
   });
 }

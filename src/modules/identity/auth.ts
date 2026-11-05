@@ -12,6 +12,13 @@ import { ac, roles } from "@/modules/authorization/access";
 import { isInvitableRole } from "@/modules/authorization/domain/permissions";
 import { canInviteAnother, SEAT_LIMIT_REACHED } from "@/modules/tenancy/domain/seats";
 import { seatLimit, seatUsage } from "@/modules/tenancy/seats";
+import { closedReason } from "@/modules/subscriptions/domain/entitlements";
+import { SUBSCRIPTION_PAUSED } from "@/modules/subscriptions/domain/messages";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./messages";
+import { claimTrialTaxId, ensureSubscription, loadEntitlements } from "@/modules/subscriptions/store";
+import { EMPTY_COMPANY } from "@/modules/company/domain/company-form";
+import { checkSignUp, invitationFor, SIGN_UP_CODES, taxIdHasAccount } from "./sign-up-guard";
+import { alertExistingAccount, type ExistingAccountAttempt } from "./existing-account-alert";
 import { emailOutbox } from "@/lib/server/email-outbox";
 import type { EmailKind } from "@/modules/communications/email/outbox-policy";
 import type { EmailMessage } from "@/modules/communications/email/sender";
@@ -25,6 +32,8 @@ import { describeAuthEvent } from "./domain/auth-audit";
 import { TOTP_ISSUER } from "./domain/totp-uri";
 import { parseConsentChoices } from "@/modules/communications/domain/consent";
 import { recordConsents } from "@/modules/communications/consent-store";
+import { TERMS_REQUIRED, TERMS_VERSION } from "@/modules/terms/domain/terms";
+import { recordTermsAcceptance } from "@/modules/terms/store";
 import { loadTurnstileConfig } from "./turnstile-config";
 
 /**
@@ -45,6 +54,24 @@ function deliver(message: EmailMessage, kind: EmailKind) {
   });
 }
 
+/**
+ * Alerta ao dono da conta que já existe (D-26). Não é aguardado: a resposta a quem tentou não depende dele e
+ * uma falha fica só no log, sem dados pessoais.
+ */
+export function alertOwnerOfExistingAccount(attempt: ExistingAccountAttempt) {
+  alertExistingAccount(
+    {
+      db: prisma,
+      enqueue: (message) => emailOutbox.enqueue("security", message),
+      audit: recordAudit,
+      baseUrl: process.env.BETTER_AUTH_URL ?? "",
+    },
+    attempt,
+  ).catch((error: unknown) => {
+    console.error(`[email] falhou o alerta de conta existente: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+  });
+}
+
 type RequestLike = Request | Headers | undefined | null;
 
 /** IP em hash e user agent do pedido, para a auditoria. */
@@ -58,16 +85,30 @@ function requestMeta(request: RequestLike): Pick<AuditEntry, "ip" | "userAgent">
 }
 
 /**
- * Caixas do registo (por marcar). Com um email já registado, o Better Auth responde com um utilizador
- * fictício (para não revelar contas): nesse caso o id não existe e nada é gravado.
+ * Depois do registo: o NIF da empresa (D-26), a prova dos Termos e as caixas das comunicações. O email repetido
+ * já foi recusado antes (gancho «before»); por defesa, só se grava quando o utilizador devolvido existe mesmo.
  */
-async function recordSignUpConsents(returned: unknown, email: string | null, choices: unknown, request: Request | Headers | undefined) {
+async function recordSignUpConsents(returned: unknown, email: string | null, body: Record<string, unknown> | undefined, request: Request | Headers | undefined) {
+  const choices = body?.consents;
   const userId = (returned as { user?: { id?: unknown } } | null)?.user?.id;
   if (typeof userId !== "string" || !email) return;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }).catch(() => null);
+  if (user?.email !== email.toLowerCase() && user?.email !== email) return;
+  const ip = requestMeta(request).ip ?? null;
+  // NIF da empresa (D-26), já verificado no gancho «before»; quem veio por convite não o indica.
+  const taxId = typeof body?.taxId === "string" ? body.taxId.trim().toUpperCase() : "";
+  if (taxId && !(await invitationFor(prisma, body?.invitationId, email))) {
+    await prisma.user.update({ where: { id: userId }, data: { signupTaxId: taxId } });
+  }
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (user?.email !== email.toLowerCase() && user?.email !== email) return;
-    await recordConsents(userId, "sign_up", parseConsentChoices(choices), requestMeta(request).ip ?? null);
+    // A caixa dos Termos foi exigida antes do registo (gancho «before»); aqui fica a prova.
+    await recordTermsAcceptance(prisma, userId, "sign_up", ip);
+  } catch {
+    // Sem a prova, a pessoa volta a aceitar ao entrar na app (página «Aceitar os Termos»).
+    console.error("[termos] falhou o registo da aceitação no registo");
+  }
+  try {
+    await recordConsents(userId, "sign_up", parseConsentChoices(choices), ip);
   } catch {
     // O registo da conta não falha por isto; fica o aviso, sem dados pessoais.
     console.error("[consentimentos] falhou o registo das escolhas do registo");
@@ -81,7 +122,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
-    minPasswordLength: 10,
+    minPasswordLength: MIN_PASSWORD_LENGTH,
+    maxPasswordLength: MAX_PASSWORD_LENGTH,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       deliver({ to: user.email, ...resetPasswordEmail({ name: user.name, url }) }, "password_reset");
@@ -157,6 +199,20 @@ export const auth = betterAuth({
   hooks: {
     // A sessão só existe antes de sair: o registo da saída faz-se aqui.
     before: createAuthMiddleware(async (ctx) => {
+      // Termos e Condições (D-23): sem a caixa marcada na versão em vigor, a conta não se cria.
+      if (ctx.path === "/sign-up/email" && ctx.body?.acceptTerms !== TERMS_VERSION) {
+        throw new APIError("BAD_REQUEST", { message: TERMS_REQUIRED, code: "TERMS_NOT_ACCEPTED" });
+      }
+      // NIF obrigatório e nada repetido (D-26): email e NIF que já têm conta são anunciados.
+      if (ctx.path === "/sign-up/email") {
+        const body = ctx.body ?? {};
+        const check = await checkSignUp(prisma, body);
+        if (!check.ok) {
+          if (check.code === SIGN_UP_CODES.EMAIL_TAKEN) alertOwnerOfExistingAccount({ reason: "email", email: String(body.email ?? "") });
+          if (check.code === SIGN_UP_CODES.TAX_ID_TAKEN) alertOwnerOfExistingAccount({ reason: "tax_id", taxId: String(body.taxId ?? "") });
+          throw new APIError("BAD_REQUEST", { message: check.message, code: check.code });
+        }
+      }
       if (ctx.path !== "/sign-out") return;
       const session = await getSessionFromCtx(ctx);
       if (!session) return;
@@ -185,7 +241,7 @@ export const auth = betterAuth({
         emailHash: email ? hashIdentifier(email, auditHashKey()) : null,
       });
       if (event) await recordAudit({ ...event, ...requestMeta(ctx.request ?? ctx.headers) });
-      if (ctx.path === "/sign-up/email" && !failed) await recordSignUpConsents(returned, email, ctx.body?.consents, ctx.request ?? ctx.headers);
+      if (ctx.path === "/sign-up/email" && !failed) await recordSignUpConsents(returned, email, ctx.body, ctx.request ?? ctx.headers);
     }),
   },
 
@@ -208,10 +264,45 @@ export const auth = betterAuth({
         );
       },
       // Segunda barreira do limite de utilizadores, ao aceitar um convite (a primeira está no convite).
-      membershipLimit: async () => seatLimit(),
+      membershipLimit: async (_user, organization) => seatLimit(prisma, organization.id),
       organizationHooks: {
+        // Conta pausada (D-20): a equipa e os dados da empresa também param, mesmo para quem chama a API
+        // directamente. Recusar um convite e sair da empresa continuam, porque são da própria pessoa.
+        beforeUpdateOrganization: async ({ organization }) => {
+          await refuseWhenPaused(organization.id);
+        },
+        beforeAddMember: async ({ organization }) => {
+          await refuseWhenPaused(organization.id);
+        },
+        beforeAcceptInvitation: async ({ organization }) => {
+          await refuseWhenPaused(organization.id);
+        },
+        beforeCancelInvitation: async ({ organization }) => {
+          await refuseWhenPaused(organization.id);
+        },
+        beforeRemoveMember: async ({ organization }) => {
+          await refuseWhenPaused(organization.id);
+        },
+        // A empresa nasce com o NIF do registo (D-26); sem ele, ou com um NIF que já tem conta, não nasce.
+        beforeCreateOrganization: async ({ user }) => {
+          const row = await prisma.user.findUnique({ where: { id: user.id }, select: { signupTaxId: true } });
+          if (!row?.signupTaxId) {
+            throw new APIError("BAD_REQUEST", { message: "Indique o NIF.", code: SIGN_UP_CODES.TAX_ID_REQUIRED });
+          }
+          if (await taxIdHasAccount(prisma, row.signupTaxId, user.id)) {
+            throw new APIError("BAD_REQUEST", { message: "Já existe uma conta com este NIF.", code: SIGN_UP_CODES.TAX_ID_TAKEN });
+          }
+        },
+        // A subscrição nasce com a empresa: trial de 30 dias a contar daqui, que nunca reinicia (D-08).
+        afterCreateOrganization: async ({ organization, user }) => {
+          if (await ensureSubscription(prisma, organization.id)) {
+            await recordAudit({ action: "subscription.created", tenantId: organization.id, actorId: user.id, targetType: "subscription", targetId: organization.id, metadata: { status: "trialing" } });
+          }
+          await createCompanyProfile(organization.id, organization.name, user.id);
+        },
         // O proprietário é único; um convite só dá um dos papéis da matriz, nunca o «member» por omissão.
         beforeCreateInvitation: async ({ invitation }) => {
+          await refuseWhenPaused(invitation.organizationId);
           if (!isInvitableRole(invitation.role)) {
             throw new APIError("BAD_REQUEST", { message: "Papel não permitido num convite.", code: "ROLE_NOT_INVITABLE" });
           }
@@ -221,7 +312,8 @@ export const auth = betterAuth({
             throw new APIError("FORBIDDEN", { message: "Limite de utilizadores atingido.", code: SEAT_LIMIT_REACHED });
           }
         },
-        beforeUpdateMemberRole: async ({ newRole }) => {
+        beforeUpdateMemberRole: async ({ newRole, organization }) => {
+          await refuseWhenPaused(organization.id);
           if (!isInvitableRole(newRole)) {
             throw new APIError("BAD_REQUEST", { message: "Papel não permitido.", code: "ROLE_NOT_ASSIGNABLE" });
           }
@@ -249,3 +341,30 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/**
+ * Dados da empresa com o NIF do registo. Se outro pedido ao mesmo tempo ficou com o NIF (unicidade da
+ * base), a empresa fica sem NIF e indica-o nas Configurações, onde a mesma regra volta a valer.
+ */
+async function createCompanyProfile(tenantId: string, name: string, userId: string) {
+  const row = await prisma.user.findUnique({ where: { id: userId }, select: { signupTaxId: true } });
+  const taxId = row?.signupTaxId ?? null;
+  try {
+    await prisma.companyProfile.create({ data: { tenantId, name, taxId, data: { ...EMPTY_COMPANY, name, taxId: taxId ?? "" } as never } });
+  } catch {
+    console.error("[empresa] o NIF do registo já tinha sido usado; a empresa fica sem NIF");
+    await prisma.companyProfile.create({ data: { tenantId, name, taxId: null, data: { ...EMPTY_COMPANY, name } as never } }).catch(() => undefined);
+    return;
+  }
+  // Um trial por NIF (D-08), como nas Configurações.
+  if (taxId && (await claimTrialTaxId(prisma, tenantId, taxId))) {
+    await recordAudit({ action: "subscription.trial_ended_tax_id", tenantId, actorId: userId, targetType: "subscription", targetId: tenantId });
+  }
+}
+
+async function refuseWhenPaused(organizationId: string) {
+  // Empresa a nascer (o proprietário entra antes do gancho que cria a subscrição): não há nada pausado.
+  if (!(await prisma.subscription.findUnique({ where: { tenantId: organizationId }, select: { tenantId: true } }))) return;
+  const reason = closedReason(await loadEntitlements(prisma, organizationId));
+  if (reason) throw new APIError("FORBIDDEN", { message: reason, code: SUBSCRIPTION_PAUSED });
+}

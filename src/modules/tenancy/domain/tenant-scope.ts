@@ -4,7 +4,22 @@
  */
 
 /** Modelos com `tenantId`. Cada tabela de negócio nova entra aqui e na suite de acesso cruzado. */
-export const TENANT_SCOPED_MODELS = ["AuditLog", "CompanyProfile", "Customer", "CatalogItem", "Document", "DeletedDraft", "DocumentPdf"] as const;
+export const TENANT_SCOPED_MODELS = [
+  "AuditLog",
+  "AccountDeletionRequest",
+  "CompanyFiscalChange",
+  "CompanyProfile",
+  "Customer",
+  "CatalogItem",
+  "Document",
+  "DeletedDraft",
+  "DocumentPdf",
+  "PaymentAttempt",
+  "Subscription",
+  "SubscriptionContract",
+  "SubscriptionOrder",
+  "UsageCounter",
+] as const;
 
 export function isTenantScopedModel(model: string | undefined): boolean {
   return Boolean(model) && (TENANT_SCOPED_MODELS as readonly string[]).includes(model as string);

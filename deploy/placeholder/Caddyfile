@@ -16,3 +16,29 @@ vninvoice.co.ao {
 www.vninvoice.co.ao {
 	redir https://vninvoice.co.ao{uri} permanent
 }
+
+# Webhook da EasyPay para o ensaio de pagamentos (D-32, 04/11/2026). Só esta rota, só POST, até 16 KB, por um
+# túnel SSH inverso até ao computador de desenvolvimento (127.0.0.1:18080 neste servidor; sem túnel, 502).
+# Tudo o resto responde 404: a aplicação de desenvolvimento não fica exposta.
+pagamentos-teste.vninvoice.co.ao {
+	request_body {
+		max_size 16KB
+	}
+	@webhook {
+		method POST
+		path /api/webhooks/easypay
+	}
+	handle @webhook {
+		reverse_proxy 127.0.0.1:18080 {
+			header_up Host localhost:3000
+		}
+	}
+	handle {
+		respond 404
+	}
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}

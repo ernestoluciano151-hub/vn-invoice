@@ -14,6 +14,8 @@ export function AuthForm({
   onSubmit,
   children,
   footer,
+  submitDisabled = false,
+  notice,
 }: {
   title: string;
   description?: ReactNode;
@@ -23,6 +25,10 @@ export function AuthForm({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Botão apagado até o formulário estar completo (ex.: registo sem os Termos aceites). */
+  submitDisabled?: boolean;
+  /** Aviso no lugar do erro, com acções (ex.: a conta já existe, entrar nela). */
+  notice?: ReactNode;
 }) {
   return (
     <GlassCard>
@@ -30,12 +36,13 @@ export function AuthForm({
       {description && <p className="mt-1 text-xs leading-relaxed text-ink-subtle">{description}</p>}
       <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-4" noValidate>
         {children}
-        {error && (
+        {notice}
+        {!notice && error && (
           <p role="alert" className="rounded-control bg-red-50/85 px-3 py-2 text-xs font-semibold text-danger-ink">
             {error}
           </p>
         )}
-        <GlassButton type="submit" variant="accent" size="lg" loading={loading} className="w-full">
+        <GlassButton type="submit" variant="accent" size="lg" loading={loading} disabled={submitDisabled} className="w-full">
           {submitLabel}
         </GlassButton>
       </form>

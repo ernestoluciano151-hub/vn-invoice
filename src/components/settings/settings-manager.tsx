@@ -52,6 +52,7 @@ import { useCustomerBook } from "@/components/customers/use-customer-book";
 import { useItemCatalog } from "@/components/products/use-item-catalog";
 import { NifLookup } from "@/components/taxpayer/nif-lookup";
 import { matchVatRegime } from "@/modules/taxpayer-lookup/domain/suggest";
+import { FiscalHistoryCard } from "./fiscal-history-card";
 import { SupportAccessCard } from "./support-access-card";
 import { TeamTab } from "./team-tab";
 import { useCompanySettings } from "./use-company-settings";
@@ -85,6 +86,11 @@ const SETTINGS_FAQ: FaqItem[] = [
     question: "O sistema pode preencher os dados a partir do NIF?",
     answer:
       "Em parte. Escreva o NIF e carregue em Preencher pelo NIF. Vamos ao Portal do Contribuinte da AGT buscar o nome e mostramos o regime de IVA que lá aparece. A morada e os contactos não estão no portal, por isso tem de os escrever. Confira sempre os dados antes de guardar.",
+  },
+  {
+    question: "O que é o histórico fiscal?",
+    answer:
+      "É a lista das mudanças ao NIF, ao nome da empresa, ao regime de IVA e à taxa sugerida nos itens novos, com quem as fez, quando, o valor antigo e o novo. Aparece no separador Empresa e só o proprietário e os administradores o vêem. Ninguém o pode alterar nem apagar, nem a nossa equipa.",
   },
   {
     question: "Posso criar outras taxas de imposto?",
@@ -361,6 +367,8 @@ function CompanyTab({ company, onSave }: { company: CompanySettings; onSave: (c:
           {logoError ?? "PNG ou JPEG, até 300 KB e 550 × 420 px."}
         </p>
       </GlassCard>
+
+      <FiscalHistoryCard className="lg:col-span-2" />
     </div>
   );
 }

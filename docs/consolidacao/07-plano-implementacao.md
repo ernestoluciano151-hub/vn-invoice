@@ -194,7 +194,7 @@
 ## Fase 9 · Fiscal: regras, AGT e SAF-T
 - **Pendente até à certificação (decisão do responsável a 05/11/2026).** Nada desta fase se activa antes disso.
 - Etapas 2 a 4 da estratégia de preparação (D-31): motor fiscal e facturação, integração e validação técnica, preparação da certificação.
-- Histórico do perfil fiscal já gravado desde 04/11/2026 (`company_fiscal_changes`, D-30); falta mostrá-lo nas Configurações.
+- Histórico do perfil fiscal gravado desde 04/11/2026 (`company_fiscal_changes`, D-30) e **mostrado desde 06/11/2026** em Configurações › Empresa, cartão «Histórico fiscal»: só leitura, proprietário e administrador (`settings:view`), as 50 alterações mais recentes com quem, quando, antes e depois. Testado (unidade e e2e).
 - Modelo de regras alargado (doc. 06 §4).
 - Activação regra a regra, com resposta profissional arquivada.
 - ~~Leitura da documentação AGT v2~~ feita a 05/11/2026 (`docs/agt/v2-diferencas.md`); homologação; séries; SAF-T com o XSD oficial.

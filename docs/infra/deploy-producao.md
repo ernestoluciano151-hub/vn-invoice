@@ -56,7 +56,7 @@ set +o noclobber
 wc -c postgres_password database_url better_auth_secret platform_auth_secret
 ```
 
-O `wc -c` mostra só os tamanhos: 64, cerca de 120, 64 e 64.
+O `wc -c` mostra só os tamanhos: 65 (a senha e uma quebra de linha, que o Postgres ignora), cerca de 105, 64 e 64.
 
 ### Passo 3. Chave do Resend e confirmação do Turnstile
 

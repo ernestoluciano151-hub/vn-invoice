@@ -197,7 +197,7 @@
 - Histórico do perfil fiscal já gravado desde 04/11/2026 (`company_fiscal_changes`, D-30); falta mostrá-lo nas Configurações.
 - Modelo de regras alargado (doc. 06 §4).
 - Activação regra a regra, com resposta profissional arquivada.
-- Leitura da documentação AGT v2; homologação; séries; SAF-T com o XSD oficial.
+- ~~Leitura da documentação AGT v2~~ feita a 05/11/2026 (`docs/agt/v2-diferencas.md`); homologação; séries; SAF-T com o XSD oficial.
 - **Saída:** cada regra activa com nota de activação e testes; homologação documentada com evidência. **Nunca** se declara certificação sem prova.
 
 ## Fora de qualquer fase (aguarda terceiros)

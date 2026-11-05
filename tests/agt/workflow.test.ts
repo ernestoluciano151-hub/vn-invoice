@@ -6,6 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import {
   AGT_HOSTS,
   AgtConfigError,
+  SIGNATURE_PAYLOAD_UNCONFIRMED,
   assertServiceAllowed,
   loadAgtConfig,
   redactConfig,
@@ -23,7 +24,7 @@ import { allowedSeriesYears, assertNumberUsable, type AuthorizedSeries } from ".
 import { extractErrors, userFacingMessage } from "../../src/modules/agt/errors/agt-errors.ts";
 import { basicAuthHeader, interpretResponse } from "../../src/modules/agt/http/client.ts";
 import { buildDocumentNo, qrConsultationUrl } from "../../src/modules/agt/mapping/document-number.ts";
-import { toAgtDocumentType } from "../../src/modules/agt/mapping/document-types.ts";
+import { toAgtDocumentType, usesPaymentReceipt } from "../../src/modules/agt/mapping/document-types.ts";
 import {
   AgtMappingError,
   mapDocument,
@@ -339,4 +340,19 @@ test("isolamento: uma empresa não obtém a chave de outra nem assina outro NIF"
   assert.ok(await p.getTaxpayerKey("t1", "000000001"));
   await assert.rejects(p.getTaxpayerKey("t2", "000000001"), KeyNotConfiguredError);
   await assert.rejects(p.getTaxpayerKey("t1", "000000002"), KeyNotConfiguredError);
+});
+
+test("v2: RC deixa de usar paymentReceipt; AR e RG continuam", () => {
+  assert.equal(usesPaymentReceipt("RC"), false);
+  assert.equal(usesPaymentReceipt("AR"), true);
+  assert.equal(usesPaymentReceipt("RG"), true);
+  assert.equal(usesPaymentReceipt("FR"), false);
+});
+
+test("v2: assinaturas confirmadas e por confirmar (bloqueadas em produção)", () => {
+  assert.equal(SIGNATURE_PAYLOAD_UNCONFIRMED.has("listarSeries"), false);
+  assert.equal(SIGNATURE_PAYLOAD_UNCONFIRMED.has("listarFacturas"), true);
+  for (const s of ["registarFactura", "solicitarSerie", "validarDocumento"] as const) {
+    assert.equal(SIGNATURE_PAYLOAD_UNCONFIRMED.has(s), true);
+  }
 });

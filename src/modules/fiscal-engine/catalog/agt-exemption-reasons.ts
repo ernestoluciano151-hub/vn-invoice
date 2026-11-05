@@ -3,6 +3,9 @@
  * (Facturação Electrónica v2, anexo 6.4 — "Tabela de Isenções de IVA").
  * Fonte: https://quiosqueagt.minfin.gov.ao/doc-agt/doc-agt/2/anexos.html (obtida a 01/11/2026).
  * GERADO a partir da página oficial — não editar à mão; texto da menção reproduzido literalmente.
+ * Conferido a 06/11/2026 com a mesma página no Portal do Parceiro
+ * (portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/anexos.html, ficheiro de 03/09/2026): 38 códigos,
+ * menções e descrições iguais (docs/agt/v2-diferencas.md).
  *
  * A escolha do motivo é do utilizador (decisão do responsável do projecto, 01/11/2026):
  * o sistema apresenta a lista oficial e regista a escolha; não decide o enquadramento.

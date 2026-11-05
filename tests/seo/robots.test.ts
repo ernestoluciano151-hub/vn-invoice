@@ -2,19 +2,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import robots from "../../src/app/robots.ts";
-import { INDEXABLE, INDEXABLE_PATHS } from "../../src/lib/seo.ts";
+import { INDEXABLE_PATHS, indexable, matchesPath } from "../../src/lib/seo.ts";
 
-test("robots.txt: abre só as páginas públicas e proíbe o resto", () => {
+test("robots.txt: abre o endereço principal, as páginas públicas e o que precisam para se desenhar; proíbe o resto", () => {
   const { rules } = robots();
   assert.ok(!Array.isArray(rules));
   assert.equal(rules.userAgent, "*");
   assert.equal(rules.disallow, "/");
-  assert.deepEqual(rules.allow, ["/entrar", "/registar", "/recuperar-senha", "/termos"]);
+  const allow = rules.allow as string[];
+  for (const path of ["/$", "/entrar", "/registar", "/recuperar-senha", "/termos", "/_next/static/", "/favicon.ico"]) {
+    assert.ok(allow.includes(path), path);
+  }
+  for (const path of ["/app", "/backoffice", "/api", "/nova-senha", "/convite", "/criar-empresa", "/aceitar-termos", "/sentry-tunnel"]) {
+    assert.equal(allow.some((a) => a !== "/$" && path.startsWith(a.replace(/\/$/, ""))), false, path);
+  }
 });
 
-test("nenhuma página privada ou com tokens entra na lista", () => {
+test("nenhuma página privada ou com tokens é indexável", () => {
   for (const path of ["/", "/app", "/backoffice", "/api", "/nova-senha", "/convite", "/criar-empresa", "/aceitar-termos", "/sentry-tunnel"]) {
-    assert.equal(INDEXABLE_PATHS.some((p) => path === p || path.startsWith(`${p}/`)), false, path);
+    assert.equal(matchesPath(INDEXABLE_PATHS, path), false, path);
   }
-  assert.deepEqual(INDEXABLE.robots, { index: true, follow: true });
+});
+
+test("a variante com query de uma página pública não se indexa", () => {
+  assert.deepEqual(indexable(), { robots: { index: true, follow: true } });
+  assert.deepEqual(indexable(true), {});
 });

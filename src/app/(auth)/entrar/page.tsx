@@ -4,11 +4,15 @@ import { SignInForm } from "@/components/auth/sign-in-form";
 import { safeReturnPath } from "@/modules/identity/messages";
 import { getSession } from "@/modules/identity/session";
 import { loadTurnstileConfig, publicTurnstile } from "@/modules/identity/turnstile-config";
-import { INDEXABLE } from "@/lib/seo";
+import { indexable } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Entrar", ...INDEXABLE };
+type Props = { searchParams: Promise<{ voltar?: string }> };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ voltar?: string }> }) {
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  return { title: "Entrar", ...indexable(Boolean((await searchParams).voltar)) };
+}
+
+export default async function Page({ searchParams }: Props) {
   const returnTo = safeReturnPath((await searchParams).voltar);
   if (await getSession()) redirect(returnTo);
   return <SignInForm returnTo={returnTo} captchaConfig={publicTurnstile(loadTurnstileConfig(process.env))} />;

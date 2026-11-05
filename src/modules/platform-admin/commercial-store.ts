@@ -16,8 +16,8 @@ import { validatePromo, type PromoInput } from "./domain/promo";
 import { cleanReason, TEAM_MESSAGES } from "./domain/team";
 
 /**
- * Gestão comercial no backoffice (doc. 03 §3.4): catálogo só de leitura (as versões de plano decidem-se fora daqui,
- * D-04), códigos promocionais (só o PLATFORM_ADMIN cria e desactiva) e a página de lembrete com as regras em vigor,
+ * Gestão comercial no backoffice (doc. 03 §3.4): catálogo sem edição (as versões de plano decidem-se fora daqui;
+ * publicar um rascunho está em plan-publish.ts, D-04), códigos promocionais (só o PLATFORM_ADMIN cria e desactiva) e a página de lembrete com as regras em vigor,
  * lidas das mesmas constantes que o servidor aplica, nunca escritas à mão.
  */
 export type Actor = { userId: string; role: PlatformRole; ip: string | null; userAgent: string | null };

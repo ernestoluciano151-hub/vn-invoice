@@ -1,0 +1,60 @@
+# Imagem de produção do VN INVOICE (Fase 8). Guia oficial do Next.js «Self-hosting» e `output: "standalone"`.
+#
+#   docker build --target app   -t vn-invoice-app   .   → servidor Next.js mínimo (node server.js)
+#   docker build --target tools -t vn-invoice-tools .   → migrações (prisma migrate deploy) e scripts de operação
+#
+# Nenhum segredo entra na imagem: tudo chega em tempo de execução, por Docker secrets (`<NOME>_FILE`, lidos em
+# src/instrumentation.ts) ou variáveis públicas. O .dockerignore deixa de fora .env*, backups e chaves.
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+# Dependências (inclui as de desenvolvimento, precisas para o build e para o Prisma CLI).
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+# Sem o postinstall (prisma generate): o gerador corre no build, com o código todo.
+RUN npm ci --no-audit --no-fund --ignore-scripts
+
+# Build. O cliente do Prisma é gerado em src/generated (postinstall), por isso volta a gerar-se com o código.
+FROM deps AS build
+# DSN do Sentry para o browser (público; o Next.js grava as variáveis NEXT_PUBLIC_ no código do browser).
+# Vazio: o Sentry do browser fica desligado. Nenhum segredo entra por aqui.
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
+COPY . .
+# O prisma.config.ts pede DATABASE_URL mesmo para gerar o cliente. Endereço fictício, só neste passo: o build
+# não liga à base e o valor não fica na imagem final.
+RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npx prisma generate \
+ && DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build
+
+# Ferramentas: migrações e scripts de operação, com o node_modules completo. Corre só quando é chamado
+# (perfil «tools» no compose), nunca fica a correr.
+FROM ${NODE_IMAGE} AS tools
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package.json /app/prisma.config.ts ./
+COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/src ./src
+COPY deploy/production/tools-entrypoint.sh /usr/local/bin/tools-entrypoint
+RUN chmod 755 /usr/local/bin/tools-entrypoint
+USER node
+ENTRYPOINT ["tools-entrypoint"]
+CMD ["migrate"]
+
+# Aplicação: só o que o `next build` copiou para .next/standalone, mais os ficheiros estáticos.
+FROM ${NODE_IMAGE} AS app
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 TZ=UTC
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server.js"]

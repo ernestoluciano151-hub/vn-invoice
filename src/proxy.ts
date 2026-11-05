@@ -3,6 +3,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp, newNonce, originOf } from "@/lib/security/csp";
 import { loadEasyPayConfig } from "@/modules/payments/easypay/config";
 import { widgetCspOrigins } from "@/modules/payments/easypay/widget";
+import { umamiConfig } from "@/modules/observability/umami-config";
 import { isPlatformHost, loadPlatformConfig, type PlatformConfig } from "@/modules/platform-admin/domain/config";
 
 /**
@@ -36,6 +37,7 @@ export function proxy(request: NextRequest) {
     dev: process.env.NODE_ENV === "development",
     chatwootOrigin: process.env.CHATWOOT_ENABLED === "true" ? originOf(process.env.CHATWOOT_BASE_URL) : null,
     easypayOrigins: easypayOrigins(),
+    analytics: umamiConfig(),
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
@@ -75,8 +77,8 @@ function easypayOrigins(): string[] {
 export const config = {
   matcher: [
     {
-      // Todas as páginas, menos as rotas de API, os ficheiros estáticos e os pedidos de prefetch.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|brand/|sw\\.js$|.*\\.(?:png|svg|ico|webp|jpg|jpeg|txt|xml|webmanifest)$).*)",
+      // Todas as páginas, menos as rotas de API, o túnel do Sentry, os ficheiros estáticos e os pedidos de prefetch.
+      source: "/((?!api|sentry-tunnel|_next/static|_next/image|favicon.ico|brand/|sw\\.js$|.*\\.(?:png|svg|ico|webp|jpg|jpeg|txt|xml|webmanifest)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

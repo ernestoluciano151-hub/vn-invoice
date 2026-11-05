@@ -19,6 +19,7 @@ export const PLATFORM_PERMISSIONS = [
   "payment.recheck",
   "payment.export",
   "plan.read",
+  "plan.publish",
   "promo.manage",
   "settings.read",
   "deletion.read",

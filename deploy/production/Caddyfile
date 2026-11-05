@@ -1,0 +1,82 @@
+# Produção do VN INVOICE (Fase 8). Substitui deploy/placeholder/Caddyfile no servidor.
+# O Caddy corre na rede do anfitrião e chega à aplicação em 127.0.0.1:3000. HTTPS automático (Let's Encrypt).
+#
+# Sem indexação até a homologação e a certificação da AGT (decisão do responsável a 05/11/2026): todas as
+# respostas levam X-Robots-Tag e o robots.txt da aplicação proíbe tudo. Sem divulgação pública até lá.
+
+(common) {
+	encode zstd gzip
+	request_body {
+		# A aplicação aceita até 4 MB nas Server Actions (next.config.ts); um pouco de folga para o envelope.
+		max_size 5MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	log {
+		output stdout
+		# Sem cabeçalhos nem cookies no registo: só método, caminho, estado e tempo. A query sai toda e os
+		# tokens no caminho (recuperação da senha, verificação do email, convites) ficam «[omitido]», porque
+		# não se guardam tokens em registos (CLAUDE.md). Ensaiado com o caddy:2.10-alpine a 05/11/2026.
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				request>uri regexp "(/(?:reset-password|verify-email|convite)/)[^/?]+|\?.*" "${1}[omitido]"
+			}
+		}
+	}
+}
+
+vninvoice.co.ao {
+	import common
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-Forwarded-Proto https
+	}
+}
+
+www.vninvoice.co.ao {
+	redir https://vninvoice.co.ao{uri} permanent
+}
+
+# Backoffice da equipa (D-33). A aplicação só serve aqui o /backoffice e as suas rotas.
+admin.vninvoice.co.ao {
+	import common
+	header X-Frame-Options "DENY"
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-Forwarded-Proto https
+	}
+}
+
+# Webhook do ensaio de pagamentos em desenvolvimento (D-32), por túnel SSH inverso até ao computador de
+# desenvolvimento. Com a aplicação em produção, a EasyPay passa a usar https://vninvoice.co.ao/api/webhooks/easypay;
+# este nome fica só enquanto o ensaio em desenvolvimento for preciso e depois sai.
+pagamentos-teste.vninvoice.co.ao {
+	request_body {
+		max_size 16KB
+	}
+	@webhook {
+		method POST
+		path /api/webhooks/easypay
+	}
+	handle @webhook {
+		reverse_proxy 127.0.0.1:18080 {
+			header_up Host localhost:3000
+		}
+	}
+	handle {
+		respond 404
+	}
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options "nosniff"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+}

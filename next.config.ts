@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   // Imagem Docker mínima (Fase 8): `node .next/standalone/server.js`.
@@ -37,4 +38,14 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry (guia oficial «Manual Setup» do @sentry/nextjs). Sem envio de source maps por agora: pediria um token
+// do Sentry no build, e o build não leva segredos (Dockerfile). Sem telemetria do próprio plugin. O túnel
+// /sentry-tunnel leva os eventos do browser pelo nosso servidor (src/app/sentry-tunnel/route.ts).
+export default withSentryConfig(nextConfig, {
+  org: "vn-invoice",
+  project: "javascript-nextjsvn-invoice-app",
+  silent: true,
+  telemetry: false,
+  tunnelRoute: "/sentry-tunnel",
+  sourcemaps: { disable: true },
+});

@@ -25,7 +25,7 @@
 | F-04 | Só operações isentas? | Selo | A3 | PENDENTE |
 | F-05 | Grande Contribuinte ou fornecedora do Estado? Obrigada à facturação electrónica desde 1/1/2026? | Calendário AGT | A1b, A6 | PENDENTE |
 | F-06 | SAF-T entregue hoje e com que software | Exportações | A7 | PENDENTE |
-| F-07 | Imposto do Selo 1% (verba 23.3) em recibos e facturas-recibo: quem liquida, repercussão, TPA e transferências, regime simplificado | Recibos | A1c, P-LEG-08, D7 | PENDENTE |
+| F-07 | Imposto do Selo 1% (verba 23.3) em recibos e facturas-recibo: quem liquida, repercussão, TPA e transferências, regime simplificado. **Também na venda da própria subscrição VN INVOICE** (D-04, 05/11/2026): taxa, base, quem suporta e se o preço publicado já o inclui | Recibos, preços | A1c, P-LEG-08, D7 | PENDENTE |
 | F-08 | Entidades cativadoras de IVA e percentagens; retenção SIGFE | Valor a receber | A4, P-LEG-05 | PENDENTE |
 | F-09 | Retenção de Imposto Industrial 6,5%: serviços abrangidos, base com ou sem IVA, limiar de 20 000 Kz | Documentos de serviços | A5, D6 | PENDENTE |
 | F-10 | Projectos de interesse público (OGE 2026): isenção ou cativação | Clientes específicos | D3 | PENDENTE |
@@ -35,7 +35,7 @@
 | F-14 | Regularização do adiantamento na factura final, e menções | Factura final | P-LEG-09 | PENDENTE |
 | F-15 | Códigos SAF-T dos meios de pagamento (os 12 rótulos vêm do FactPlus) | SAF-T, recibos | P-LEG-04 | PENDENTE |
 | F-16 | Prazo e condições da regularização do IVA por nota de crédito | Notas de crédito | D4 | PENDENTE |
-| F-17 | Documento e IVA da **venda da subscrição** VN INVOICE aos subscritores. Decidido pelo responsável a 03/11/2026 (D-22), só na apresentação: os descontos do mês (dias que faltam num upgrade, código promocional) aparecem na factura desse mês. **Confirmado pelo responsável a 03/11/2026:** os descontos são declarados na própria factura. Falta o contabilista: IVA e tipo de documento da venda da subscrição | Preços (D-04), facturação própria | (novo) | **PARCIAL:** desconto na factura confirmado pelo responsável; IVA e documento PENDENTES |
+| F-17 | Documento e IVA da **venda da subscrição** VN INVOICE aos subscritores. Decidido pelo responsável a 03/11/2026 (D-22), só na apresentação: os descontos do mês (dias que faltam num upgrade, código promocional) aparecem na factura desse mês. **Confirmado pelo responsável a 03/11/2026:** os descontos são declarados na própria factura. **Declarado pelo responsável a 05/11/2026 (D-04):** a Versão de Negócios está no regime de exclusão do IVA, por isso a venda não leva IVA; considera-se o Imposto do Selo. Falta o contabilista: confirmar o enquadramento, o tipo de documento da venda da subscrição e o Selo nesta venda (F-07) | Preços (D-04), facturação própria | (novo) | **PARCIAL:** desconto na factura e IVA (exclusão) declarados pelo responsável; documento e Selo PENDENTES |
 | F-18 | Retenção na fonte sobre serviços de software por subscrição, quando o cliente é uma empresa | Valor a receber das subscrições | (novo) | **DECISÃO PROVISÓRIA DE PRODUTO 04/11/2026 (D-29):** não se aplica automaticamente; o enquadramento vai à AGT no processo de verificação. Falta a orientação oficial e o parecer do contabilista |
 | F-19 | Códigos promocionais e descontos: como aparecem no documento da subscrição (desconto comercial na linha ou no total) | Facturação própria | (novo) | PENDENTE |
 

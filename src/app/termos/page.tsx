@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { Brand } from "@/components/layout/brand";
 import { TermsText } from "@/components/terms/terms-text";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -16,6 +17,7 @@ export default function Page() {
         <h1 className="mb-4 font-display text-2xl font-extrabold tracking-tight text-ink">Termos e Condições</h1>
         <TermsText />
       </GlassCard>
+      <SiteAnalytics />
     </main>
   );
 }

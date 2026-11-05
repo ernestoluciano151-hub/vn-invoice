@@ -53,9 +53,16 @@ try {
   // 2. Restauro completo (estrutura, dados, triggers e verificações).
   await run(["pg_restore", "-U", user, "-d", target, "--no-owner", "--exit-on-error"], file);
 
-  // 3. As tabelas de negócio têm as mesmas linhas que a origem (a cópia é recente).
+  // 3. As tabelas de negócio têm as mesmas linhas que a origem (a cópia é recente). Com uma cópia de produção
+  //    restaurada no computador (RESTORE_CHECK_OFFLINE=1) não há origem para comparar: mostra as contagens.
+  const offline = process.env.RESTORE_CHECK_OFFLINE === "1";
   for (const table of TABLES) {
-    const [before, after] = await Promise.all([sql(source, `select count(*) from "${table}"`), sql(target, `select count(*) from "${table}"`)]);
+    const after = await sql(target, `select count(*) from "${table}"`);
+    if (offline) {
+      console.log(`${table}: ${after} linhas`);
+      continue;
+    }
+    const before = await sql(source, `select count(*) from "${table}"`);
     if (before !== after) problems.push(`${table}: ${before} linhas na origem, ${after} na cópia restaurada`);
   }
 

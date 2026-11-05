@@ -36,7 +36,7 @@
 
 ## Página provisória (01/11/2026)
 
-- Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`.
+- Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`. A aplicação de produção fica em `/srv/vn-invoice/code` (ver `deploy-producao.md`).
 - Contentor `placeholder-caddy-1` (`caddy:2.10-alpine`, `restart: unless-stopped`) publica 80/443 (TCP) e 443/UDP; `www` → redirecção 308 para o domínio principal.
 - HTTPS automático: o Caddy tenta emitir o certificado e reenvia com backoff até a delegação `.ao` ficar pública. Ver estado: `docker compose logs -f` na pasta acima.
 - Actualizar a página: editar `deploy/placeholder/site/index.html`, copiar com `scp` e não é preciso reiniciar.
@@ -55,7 +55,7 @@
 ## Pendente
 
 1. ~~Delegação de `vninvoice.co.ao`~~ ✅ publicada; o Caddy emitiu o certificado a 01/11/2026 (confirmado a 03/11/2026 em 8.8.8.8 e 1.1.1.1).
-2. `Dockerfile`, `compose.production.yaml` e Caddyfile (Fase 8; a app ainda não tem base de dados).
+2. ~~`Dockerfile`, compose e Caddyfile~~ ✅ preparados a 05/11/2026 (`deploy/production/`); procedimento em `deploy-producao.md`, por correr no servidor.
 3. Backups da BD com cópia **fora** do servidor (Contabo Object Storage ou outro) e teste de restauro.
 4. Monitorização (uptime, disco, certificados).
 5. Riscos de servidor único (sem alta disponibilidade): documentados em `docs/risks.md`; recuperação = reinstalação + restauro do último backup.

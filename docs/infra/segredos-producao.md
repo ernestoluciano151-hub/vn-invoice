@@ -1,6 +1,6 @@
 # Segredos de produção (Docker secrets)
 
-> Criado a 03/11/2026. Aplica-se ao servidor descrito em [`servidor-contabo.md`](servidor-contabo.md). O `compose.production.yaml` da aplicação ainda não existe (Fase 8); este procedimento prepara o que ele vai montar.
+> Criado a 03/11/2026. Aplica-se ao servidor descrito em [`servidor-contabo.md`](servidor-contabo.md). O compose de produção está em `deploy/production/compose.yaml` (05/11/2026); a lista completa dos ficheiros a criar está em [`deploy-producao.md`](deploy-producao.md) §2.
 
 ## Regra
 

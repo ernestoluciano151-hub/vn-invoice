@@ -60,3 +60,4 @@ secrets/
 
 # cópias de segurança locais (nunca no Git)
 /backups/
+deploy/production/app.env

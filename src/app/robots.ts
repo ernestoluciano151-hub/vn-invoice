@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
+import { INDEXABLE_PATHS } from "../lib/seo.ts";
 
 /**
- * Sem indexação até a homologação e a certificação da AGT (decisão do responsável a 05/11/2026): nenhum
- * motor de busca entra no site. O Caddy acrescenta `X-Robots-Tag: noindex, nofollow` em todas as respostas.
- * Abrir só com a certificação real em mãos, por decisão escrita.
+ * Só as páginas públicas se indexam (decisão do responsável a 05/11/2026, src/lib/seo.ts). O resto fica
+ * proibido: a regra mais longa ganha, por isso `Allow: /entrar` vale contra `Disallow: /`.
  */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: { userAgent: "*", disallow: "/" } };
+  return { rules: { userAgent: "*", allow: [...INDEXABLE_PATHS], disallow: "/" } };
 }

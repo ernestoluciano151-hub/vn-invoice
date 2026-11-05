@@ -65,7 +65,7 @@ Separadores **1 mês · 3 meses · 6 meses · 12 meses**, sem recarregar a pági
 
 Notas que continuam em aberto:
 1. **START contra ESSENCIAL.** Num ano, 12 meses de START custam 78 000 Kz, mais do que o ESSENCIAL anual (72 000 Kz). Fica coerente com o START como porta de entrada para quem não quer compromisso; convém mostrar ao cliente do START a poupança de passar ao ESSENCIAL.
-2. **IVA (D-04, decidido a 05/11/2026).** Os preços são **sem IVA**: a Versão de Negócios está no regime de exclusão e não factura IVA (declarado pelo responsável). **Imposto do Selo:** considera-se na venda da subscrição; a taxa, a base, quem o suporta e se o preço mostrado já o inclui ficam com o contabilista (F-07, F-17). Até lá a app não acrescenta Selo ao valor cobrado pela EasyPay e não afirma «IVA incluído».
+2. **IVA (D-04, decidido a 05/11/2026).** Os preços são **sem IVA**: a Versão de Negócios está no regime de exclusão e não factura IVA (declarado pelo responsável). **Imposto do Selo:** considera-se na venda da subscrição e **já está incluído no preço publicado** (declarado pelo responsável a 05/11/2026), por isso a app não acrescenta nada ao valor cobrado pela EasyPay. A taxa, a base e a forma de o declarar ficam com o contabilista (F-07, F-17). A app não afirma «IVA incluído».
 
 ## 4. Regras de subscrição
 

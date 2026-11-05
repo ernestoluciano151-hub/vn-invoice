@@ -13,8 +13,8 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: { default: "VN INVOICE", template: "%s · VN INVOICE" },
-  description: "Versão de Negócios Invoice — facturação para empresas em Angola.",
-  // Sem indexação até a certificação da AGT (05/11/2026); ver src/app/robots.ts.
+  description: "Versão de Negócios Invoice: facturação para empresas em Angola.",
+  // Sem indexação por omissão: só as páginas públicas a abrem (src/lib/seo.ts, decisão de 05/11/2026).
   robots: { index: false, follow: false },
 };
 

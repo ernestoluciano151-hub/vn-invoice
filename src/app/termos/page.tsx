@@ -3,8 +3,9 @@ import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { Brand } from "@/components/layout/brand";
 import { TermsText } from "@/components/terms/terms-text";
 import { GlassCard } from "@/components/ui/glass-card";
+import { INDEXABLE } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Termos e Condições" };
+export const metadata: Metadata = { title: "Termos e Condições", ...INDEXABLE };
 
 /** Página pública: quem se regista lê aqui o que aceita (D-23). */
 export default function Page() {

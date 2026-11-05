@@ -137,10 +137,40 @@ export async function ensureReference(
 }
 
 /** Guarda o webhook antes de qualquer decisão. Devolve a tentativa com este identificador, se existir. */
-export async function recordWebhook(db: PrismaClient, notice: WebhookNotice): Promise<{ attemptId: string | null; tenantId: string | null }> {
+/** O mesmo aviso repetido dentro desta janela não se guarda outra vez nem provoca outra consulta à API. */
+export const WEBHOOK_REPEAT_WINDOW_MS = 10 * 60_000;
+/** Avisos com identificadores que não são nossos: no máximo estes por hora ficam guardados (a tabela é só de acrescentar). */
+export const WEBHOOK_UNKNOWN_PER_HOUR = 200;
+
+/**
+ * Guarda o aviso. O webhook é público e não assinado (E-01): um repetido (mesma cobrança, mesmo estado, na
+ * janela) e os desconhecidos acima do tecto por hora não se guardam e devolvem `attemptId: null`, para não
+ * encherem a tabela nem gerarem consultas à EasyPay. A reconsulta agendada continua a decidir as tentativas.
+ */
+export async function recordWebhook(
+  db: PrismaClient,
+  notice: WebhookNotice,
+  now: () => Date = () => new Date(),
+): Promise<{ attemptId: string | null; tenantId: string | null }> {
+  const at = now();
   const attempt = await db.paymentAttempt.findUnique({ where: { merchantTransactionId: notice.merchantTransactionId }, select: { id: true, tenantId: true } });
+  const repeated = await db.paymentEvent.findFirst({
+    where: {
+      merchantTransactionId: notice.merchantTransactionId,
+      providerChargeId: notice.providerChargeId,
+      status: notice.status,
+      receivedAt: { gt: new Date(at.getTime() - WEBHOOK_REPEAT_WINDOW_MS) },
+    },
+    select: { id: true },
+  });
+  if (repeated) return { attemptId: null, tenantId: attempt?.tenantId ?? null };
+  if (!attempt) {
+    const recent = await db.paymentEvent.count({ where: { tenantId: null, receivedAt: { gt: new Date(at.getTime() - 3_600_000) } } });
+    if (recent >= WEBHOOK_UNKNOWN_PER_HOUR) return { attemptId: null, tenantId: null };
+  }
   await db.paymentEvent.create({
     data: {
+      receivedAt: at,
       merchantTransactionId: notice.merchantTransactionId,
       providerChargeId: notice.providerChargeId,
       status: notice.status,

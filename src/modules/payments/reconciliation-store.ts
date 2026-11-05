@@ -9,7 +9,8 @@ import { luandaDay, RECONCILE_WINDOW_DAYS, reconcileCharge, shouldRunToday } fro
  * não muda pagamentos, não activa planos (D-06). O que a EasyPay tem e nós não (uma cobrança criada fora da
  * app) fica de fora, porque a documentação não descreve como listar as cobranças por data (pergunta E-11).
  *
- * Uma volta por dia (`day` único na base): duas réplicas ao mesmo tempo não fazem duas voltas.
+ * Uma volta por dia (índice único parcial na base): duas réplicas ao mesmo tempo não fazem duas voltas. Uma volta
+ * que falha não ocupa o dia: a hora seguinte tenta outra vez, até `MAX_FAILED_PER_DAY` falhas.
  */
 export type ReconcileOutcome =
   | { outcome: "skipped" }
@@ -17,6 +18,7 @@ export type ReconcileOutcome =
   | { outcome: "failed"; runId: string };
 
 const DAY_MS = 86_400_000;
+export const MAX_FAILED_PER_DAY = 3;
 
 export async function runDailyReconciliation(
   db: PrismaClient,
@@ -27,8 +29,10 @@ export async function runDailyReconciliation(
   const startedAt = now();
   const day = luandaDay(startedAt);
   if (!options.force) {
-    const last = await db.paymentReconciliationRun.findFirst({ orderBy: { day: "desc" }, select: { day: true } });
+    const last = await db.paymentReconciliationRun.findFirst({ where: { status: { not: "failed" } }, orderBy: { day: "desc" }, select: { day: true } });
     if (!shouldRunToday(startedAt, last?.day ?? null)) return { outcome: "skipped" };
+    const failedToday = await db.paymentReconciliationRun.count({ where: { day, status: "failed" } });
+    if (failedToday >= MAX_FAILED_PER_DAY) return { outcome: "skipped" };
   }
 
   const windowStart = new Date(startedAt.getTime() - RECONCILE_WINDOW_DAYS * DAY_MS);

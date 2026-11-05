@@ -119,4 +119,20 @@ describe("conciliação diária", { skip: !url && "sem TEST_DATABASE_URL" }, () 
     await rejectsWith(base.paymentReconciliationRun.update({ where: { id: result.runId }, data: { differences: 0 } }), "42501");
     await rejectsWith(base.paymentReconciliationRun.delete({ where: { id: result.runId } }), "42501");
   });
+
+  test("uma volta que falha não ocupa o dia: a seguinte tenta outra vez, até três falhas", async () => {
+    const day = new Date(now.getTime() + DAY);
+    const provider = { name: "fake", getCharge: async () => null };
+    const broken = new Proxy(base, {
+      get(target, prop, receiver) {
+        if (prop === "paymentAttempt") return { findMany: async () => { throw new Error("base em baixo"); } };
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as PrismaClient;
+    for (let i = 0; i < 3; i += 1) assert.equal((await runDailyReconciliation(broken, provider, { now: () => day })).outcome, "failed");
+    assert.deepEqual(await runDailyReconciliation(base, provider, { now: () => day }), { outcome: "skipped" }, "à quarta falha, o dia fica para o histórico");
+    const retried = await runDailyReconciliation(base, provider, { now: () => day, force: true });
+    assert.equal(retried.outcome, "done", "uma volta à força ainda corre no dia das falhas");
+    assert.deepEqual(await runDailyReconciliation(base, provider, { now: () => day, force: true }), { outcome: "skipped" }, "mas só uma concluída por dia");
+  });
 });

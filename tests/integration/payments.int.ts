@@ -379,8 +379,9 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     const stranger = parseWebhook({ ...body, merchantTransactionId: `X${run}`.slice(0, 15) });
     assert.ok(stranger);
     assert.deepEqual(await recordWebhook(base, stranger), { attemptId: null, tenantId: null });
+    assert.deepEqual(await recordWebhook(base, notice), { attemptId: null, tenantId: A.id }, "o mesmo aviso repetido não volta a consultar a API");
     const events = await base.paymentEvent.findMany({ where: { providerChargeId: body.id } });
-    assert.equal(events.length, 2);
+    assert.equal(events.length, 2, "nem fica guardado outra vez");
     assert.equal(events.find((e) => e.tenantId === A.id)?.status, "Success");
     assert.equal((await base.paymentAttempt.findUniqueOrThrow({ where: { id: opened.attempt.id } })).status, "pending", "o webhook sozinho não paga nada");
   });

@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Documento da empresa" };
 export default async function Page({ params }: { params: Promise<{ id: string; docId: string }> }) {
   const context = await requirePlatformPermission("company.assisted_read");
   const { id, docId: rawDocId } = await params;
-  const docId = decodeURIComponent(rawDocId);
+  const docId = safeDecode(rawDocId);
   const company = id.length <= 100 ? await prisma.organization.findUnique({ where: { id }, select: { id: true, name: true } }) : null;
   if (!company) notFound();
   const grant = await assistedGrant(company.id);
@@ -110,4 +110,13 @@ export default async function Page({ params }: { params: Promise<{ id: string; d
       </GlassCard>
     </>
   );
+}
+
+/** Um segmento com «%» solto não se descodifica: fica como veio e simplesmente não encontra documento. */
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }

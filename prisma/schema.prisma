@@ -751,8 +751,9 @@ model SupportAccessGrant {
 /// Só compara e regista: nunca muda o estado de um pagamento nem activa nada (D-06).
 model PaymentReconciliationRun {
   id          String                      @id @default(uuid()) @db.Uuid
-  /// Dia da volta em AAAA-MM-DD, fuso Africa/Luanda. Uma volta por dia.
-  day         String                      @unique
+  /// Dia da volta em AAAA-MM-DD, fuso Africa/Luanda. Uma volta em curso ou concluída por dia (índice parcial
+  /// `payment_reconciliation_runs_day_active_key`, só em SQL); as falhadas não contam.
+  day         String
   provider    String                      @default("easypay")
   /// "running", "done" ou "failed".
   status      String                      @default("running")
@@ -767,6 +768,7 @@ model PaymentReconciliationRun {
   error       String?
   items       PaymentReconciliationItem[]
 
+  @@index([day])
   @@map("payment_reconciliation_runs")
 }
 

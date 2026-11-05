@@ -3,8 +3,8 @@
  * região UE (D-05). O script vem de UMAMI_SCRIPT_URL e envia para UMAMI_HOST_URL (atributo `data-host-url`,
  * documentação oficial «Tracker configuration»); as duas origens entram na CSP só quando está ligado.
  *
- * Só nas páginas públicas (entrada, registo, recuperação, convites e termos): os indicadores da app vêm da
- * nossa base de dados (doc. 02). Sem query nem fragmento, com «Do Not Track» respeitado e os tokens tirados
+ * Só nas páginas públicas (entrada, registo, recuperação, convites e termos, `isPublicPath`): os indicadores
+ * da app vêm da nossa base de dados (doc. 02). Sem query nem fragmento, com «Do Not Track» respeitado e os tokens tirados
  * do caminho antes de enviar (src/components/analytics/umami.tsx).
  */
 type Env = Record<string, string | undefined>;
@@ -59,7 +59,7 @@ function httpsUrl(value: string | undefined, name: string): URL {
   throw new UmamiConfigError(`${name} falta ou não é um endereço https.`);
 }
 
-/** Para a CSP e para as páginas: desligado (null) quando a configuração falta ou é inválida, com aviso no log. */
+/** Desligado (null) quando a configuração falta ou é inválida, com aviso no log. */
 export function safeUmamiConfig(env: Env): UmamiConfig | null {
   try {
     return loadUmamiConfig(env);
@@ -67,4 +67,22 @@ export function safeUmamiConfig(env: Env): UmamiConfig | null {
     console.error(`[umami] ${error instanceof Error ? error.message : "configuração inválida"} As estatísticas ficam desligadas.`);
     return null;
   }
+}
+
+let cached: UmamiConfig | null | undefined;
+
+/** A configuração do processo (CSP no proxy e páginas), lida uma vez: o aviso de configuração inválida sai uma só vez. */
+export function umamiConfig(): UmamiConfig | null {
+  if (cached === undefined) cached = safeUmamiConfig(process.env);
+  return cached;
+}
+
+/**
+ * As páginas que contam. Depois de entrar, a navegação é feita no browser (sem recarregar) e o script do
+ * Umami continuaria a contar `/app` e o resto: o `data-before-send` cancela tudo o que não estiver aqui.
+ */
+const PUBLIC_PATHS = ["/entrar", "/registar", "/recuperar-senha", "/nova-senha", "/convite", "/termos"];
+
+export function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }

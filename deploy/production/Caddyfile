@@ -19,13 +19,16 @@
 	}
 	log {
 		output stdout
-		# Sem cabeçalhos nem cookies no registo: só método, caminho, estado e tempo.
+		# Sem cabeçalhos nem cookies no registo: só método, caminho, estado e tempo. A query sai toda e os
+		# tokens no caminho (recuperação da senha, verificação do email, convites) ficam «[omitido]», porque
+		# não se guardam tokens em registos (CLAUDE.md). Ensaiado com o caddy:2.10-alpine a 05/11/2026.
 		format filter {
 			wrap json
 			fields {
 				request>headers delete
 				request>tls delete
 				resp_headers delete
+				request>uri regexp "(/(?:reset-password|verify-email|convite)/)[^/?]+|\?.*" "${1}[omitido]"
 			}
 		}
 	}

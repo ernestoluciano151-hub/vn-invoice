@@ -3,7 +3,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp, newNonce, originOf } from "@/lib/security/csp";
 import { loadEasyPayConfig } from "@/modules/payments/easypay/config";
 import { widgetCspOrigins } from "@/modules/payments/easypay/widget";
-import { safeUmamiConfig, type UmamiConfig } from "@/modules/observability/umami-config";
+import { umamiConfig } from "@/modules/observability/umami-config";
 import { isPlatformHost, loadPlatformConfig, type PlatformConfig } from "@/modules/platform-admin/domain/config";
 
 /**
@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
     dev: process.env.NODE_ENV === "development",
     chatwootOrigin: process.env.CHATWOOT_ENABLED === "true" ? originOf(process.env.CHATWOOT_BASE_URL) : null,
     easypayOrigins: easypayOrigins(),
-    analytics: umami(),
+    analytics: umamiConfig(),
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
@@ -62,13 +62,6 @@ function platformConfig(): PlatformConfig {
     platform = { enabled: false };
   }
   return platform;
-}
-
-// Lida uma vez: as variáveis só mudam com um arranque novo.
-let umamiConfig: UmamiConfig | null | undefined;
-function umami(): UmamiConfig | null {
-  if (umamiConfig === undefined) umamiConfig = safeUmamiConfig(process.env);
-  return umamiConfig;
 }
 
 function easypayOrigins(): string[] {

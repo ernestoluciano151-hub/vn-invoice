@@ -75,6 +75,9 @@ services:
     build:
       context: ../..
       target: tools
+      # Os mesmos argumentos da app: a fase de construção é partilhada e o next build corre uma só vez.
+      args:
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
     image: vn-invoice-tools:${APP_VERSION:?defina APP_VERSION no app.env}
     profiles: [tools]
     # Só variáveis públicas (SENTRY_* para o sentry-check); a base continua a vir do Docker secret.

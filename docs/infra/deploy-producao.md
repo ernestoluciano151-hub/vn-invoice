@@ -122,7 +122,7 @@ Preencher (só valores públicos; os segredos estão nos ficheiros do passo 2 e 
 | `APP_VERSION` | a versão anotada no passo 4 |
 | `TURNSTILE_SITE_KEY` | a *site key* do widget «VN INVOICE produção» (pública) |
 | `SENTRY_ENABLED` | `true` |
-| `SENTRY_DSN` e `NEXT_PUBLIC_SENTRY_DSN` | os dois iguais: o DSN do projecto Sentry (Settings, Projects, `javascript-nextjsvn-invoice-app`, Client Keys) |
+| `SENTRY_DSN` e `NEXT_PUBLIC_SENTRY_DSN` | os dois iguais: o DSN do projecto Sentry (Settings, Projects, `javascript-nextjsvn-invoice-app`, Client Keys) . O do browser fica dentro da imagem: para desligar o Sentry de todo, `SENTRY_ENABLED=false`, os dois DSN vazios e construir de novo (passo 6) |
 | `UMAMI_ENABLED` | `true` |
 | `UMAMI_WEBSITE_ID` | `effa5e22-cc0b-4d46-a469-d5f03b74abdc` (site «VN INVOICE» no Umami Cloud) |
 

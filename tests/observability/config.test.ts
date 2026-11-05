@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DATA_COLLECTION, TUNNEL_ROUTE, clientSentryOptions, serverSentryOptions } from "../../src/modules/observability/sentry-options.ts";
-import { UmamiConfigError, loadUmamiConfig, safeUmamiConfig } from "../../src/modules/observability/umami-config.ts";
+import { UmamiConfigError, isPublicPath, loadUmamiConfig, safeUmamiConfig } from "../../src/modules/observability/umami-config.ts";
 import { buildCsp } from "../../src/lib/security/csp.ts";
 
 const DSN = "https://abc123@o1.ingest.de.sentry.io/42";
@@ -79,4 +79,13 @@ test("CSP: as origens do Umami só entram quando ligado (script e envio, nunca m
   assert.ok(directive(on, "script-src").includes("https://cloud.umami.is"));
   assert.ok(directive(on, "connect-src").includes("https://gateway.umami.is"));
   assert.ok(!directive(on, "frame-src").includes("umami"));
+});
+
+test("Umami: só as páginas públicas contam, a app, o backoffice e a criação da empresa não", () => {
+  for (const path of ["/entrar", "/entrar/dois-passos", "/registar", "/recuperar-senha", "/nova-senha", "/convite/abc", "/termos"]) {
+    assert.equal(isPublicPath(path), true, path);
+  }
+  for (const path of ["/", "/app", "/app/invoices/1", "/backoffice", "/criar-empresa", "/aceitar-termos", "/entrarx", "/termosx"]) {
+    assert.equal(isPublicPath(path), false, path);
+  }
 });

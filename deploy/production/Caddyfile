@@ -1,8 +1,9 @@
 # Produção do VN INVOICE (Fase 8). Substitui deploy/placeholder/Caddyfile no servidor.
 # O Caddy corre na rede do anfitrião e chega à aplicação em 127.0.0.1:3000. HTTPS automático (Let's Encrypt).
 #
-# Sem indexação até a homologação e a certificação da AGT (decisão do responsável a 05/11/2026): todas as
-# respostas levam X-Robots-Tag e o robots.txt da aplicação proíbe tudo. Sem divulgação pública até lá.
+# Indexação (decisão do responsável a 05/11/2026): no site, só as páginas públicas se indexam, pelo
+# robots.txt e pelo `noindex` da aplicação (src/lib/seo.ts). O backoffice e o endereço de ensaio levam
+# sempre X-Robots-Tag «noindex, nofollow».
 
 (common) {
 	encode zstd gzip
@@ -14,7 +15,6 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
 	log {
@@ -49,6 +49,7 @@ www.vninvoice.co.ao {
 admin.vninvoice.co.ao {
 	import common
 	header X-Frame-Options "DENY"
+	header X-Robots-Tag "noindex, nofollow"
 	reverse_proxy 127.0.0.1:3000 {
 		header_up X-Forwarded-Proto https
 	}

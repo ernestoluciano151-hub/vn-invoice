@@ -24,11 +24,21 @@ FROM deps AS build
 # Vazio: o Sentry do browser fica desligado. Nenhum segredo entra por aqui.
 ARG NEXT_PUBLIC_SENTRY_DSN=""
 ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
+# Versão (APP_VERSION do app.env): nome da release no Sentry, o mesmo que o servidor usa em tempo de execução.
+ARG APP_VERSION=""
 COPY . .
 # O prisma.config.ts pede DATABASE_URL mesmo para gerar o cliente. Endereço fictício, só neste passo: o build
 # não liga à base e o valor não fica na imagem final.
-RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npx prisma generate \
- && DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build
+# Source maps no Sentry: o token chega como segredo de construção (BuildKit, `--mount=type=secret`), só existe
+# durante este RUN e nunca fica numa camada. Com ele, o plugin do Sentry envia os mapas e apaga-os a seguir
+# (next.config.ts); sem ele (ficheiro vazio ou ausente), não há mapas nem envio. No fim apaga-se qualquer mapa
+# que tenha ficado em .next/static (servido ao público): o Sentry já os tem, e o browser nunca os deve ver.
+RUN --mount=type=secret,id=sentry_auth_token,required=false \
+    export DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" SENTRY_RELEASE="${APP_VERSION}" \
+ && if [ -s /run/secrets/sentry_auth_token ]; then export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; fi \
+ && npx prisma generate \
+ && npm run build \
+ && find .next/static -name '*.map' -print -delete
 
 # Ferramentas: migrações e scripts de operação, com o node_modules completo. Corre só quando é chamado
 # (perfil «tools» no compose), nunca fica a correr.

@@ -38,14 +38,23 @@ const nextConfig: NextConfig = {
   },
 };
 
-// Sentry (guia oficial «Manual Setup» do @sentry/nextjs). Sem envio de source maps por agora: pediria um token
-// do Sentry no build, e o build não leva segredos (Dockerfile). Sem telemetria do próprio plugin. O túnel
+// Sentry (guia oficial «Manual Setup» do @sentry/nextjs). Sem telemetria do próprio plugin. O túnel
 // /sentry-tunnel leva os eventos do browser pelo nosso servidor (src/app/sentry-tunnel/route.ts).
+//
+// Source maps (pilhas legíveis no Sentry): só quando o build tem SENTRY_AUTH_TOKEN, que chega ao Dockerfile
+// como segredo de construção e nunca fica na imagem. Os mapas vão para o Sentry e são apagados logo a seguir,
+// para não ficarem servidos em /_next/static. A release é a APP_VERSION (SENTRY_RELEASE no build), a mesma
+// do servidor. Sem token, nada de mapas nem de envio. O código-fonte da aplicação fica no Sentry (UE); os
+// mapas não levam dados de clientes.
+const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN);
+const release = process.env.SENTRY_RELEASE?.trim();
+
 export default withSentryConfig(nextConfig, {
   org: "vn-invoice",
   project: "javascript-nextjsvn-invoice-app",
   silent: true,
   telemetry: false,
   tunnelRoute: "/sentry-tunnel",
-  sourcemaps: { disable: true },
+  sourcemaps: { disable: !uploadSourceMaps, deleteSourcemapsAfterUpload: true },
+  release: release ? { name: release, setCommits: false } : { create: false, setCommits: false },
 });

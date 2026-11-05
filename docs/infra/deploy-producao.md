@@ -12,10 +12,10 @@
 | `https://admin.vninvoice.co.ao` | Backoffice da equipa (D-33). Registo DNS `admin` (A → 173.249.41.218) criado a 05/11/2026 |
 | `https://pagamentos-teste.vninvoice.co.ao` | Só o webhook do ensaio em desenvolvimento (túnel); sai quando deixar de ser preciso |
 
-- **Sem divulgação nem indexação até à certificação da AGT (D-35).** `robots.txt` proíbe tudo, as páginas levam `noindex, nofollow` e o Caddy acrescenta `X-Robots-Tag` em todas as respostas.
+- **Indexação só das páginas públicas (D-35, revisto a 05/11/2026).** O `robots.txt` abre entrar, registar, recuperar a senha e termos e proíbe o resto; as outras páginas levam `noindex, nofollow`; o backoffice leva sempre `X-Robots-Tag`. Nenhuma página afirma certificação ou homologação da AGT.
 - **AGT desligada** (`AGT_ENVIRONMENT=disabled`): a emissão fiscal continua bloqueada até à Fase 9.
 - **EasyPay desligada** até o segredo estar no servidor; o ensaio real (D-34) liga-a com autorização.
-- **Planos:** a semente traz a versão 1 em rascunho. Publica-se no backoffice depois do primeiro arranque (passo 10; D-04 decidido a 05/11/2026: preços sem IVA).
+- **Planos:** a semente traz a versão 1 em rascunho. Publica-se no backoffice depois do primeiro arranque (passo 10; D-04 decidido a 05/11/2026: preços sem IVA, com o Imposto do Selo já incluído).
 - **Sentry e Umami** ligam-se no `app.env` (passo 5). Os eventos do Sentry vão limpos (sem utilizador, IP, cabeçalhos, cookies, corpos, NIF, email ou tokens); o Umami só conta as páginas públicas em `vninvoice.co.ao`.
 
 ## 1. Passo a passo do primeiro deploy
@@ -78,6 +78,17 @@ curl -s https://challenges.cloudflare.com/turnstile/v0/siteverify --data-urlenco
 ```
 
 Tem de aparecer `invalid-input-response`. Na Cloudflare, o widget «VN INVOICE produção» tem de ter os nomes `vninvoice.co.ao` e `admin.vninvoice.co.ao` na lista de hostnames.
+
+**Token do Sentry para os source maps (pilhas de erro legíveis).** Só se usa durante a construção da imagem: envia os mapas do código para o Sentry e apaga-os logo a seguir; nunca fica na imagem. Em sentry.io, organização `vn-invoice`, Settings, «Auth Tokens» (tokens da organização), «Create New Token», com o nome «build VN INVOICE». Copia-se o token (só aparece uma vez). No servidor:
+
+```bash
+cd /srv/vn-invoice/secrets
+install -m 600 /dev/null sentry_auth_token
+read -rs K && printf '%s' "$K" > sentry_auth_token && unset K
+wc -c sentry_auth_token
+```
+
+Sem token, cria-se o ficheiro vazio (`install -m 600 /dev/null /srv/vn-invoice/secrets/sentry_auth_token`): o build corre na mesma, sem mapas. O compose pede que o ficheiro exista.
 
 ### Passo 4. Enviar o código
 
@@ -168,17 +179,17 @@ Cria a conta sem senha. Em `https://admin.vninvoice.co.ao`: «Esqueceu a senha o
 
 ### Passo 9. Verificar
 
-- `https://vninvoice.co.ao/api/health` responde `ok`; `https://vninvoice.co.ao/robots.txt` diz `Disallow: /`.
-- `curl -sI https://vninvoice.co.ao/entrar | grep -i x-robots-tag` mostra `noindex, nofollow`.
+- `https://vninvoice.co.ao/api/health` responde `ok`; `https://vninvoice.co.ao/robots.txt` mostra `Allow` para `/entrar`, `/registar`, `/recuperar-senha` e `/termos` e `Disallow: /`.
+- `curl -sI https://admin.vninvoice.co.ao/backoffice/entrar | grep -i x-robots-tag` mostra `noindex, nofollow`.
 - Registo, entrada e nova senha mostram o Turnstile e aceitam um envio real; os emails chegam.
 - `https://admin.vninvoice.co.ao` abre a entrada da equipa; `https://admin.vninvoice.co.ao/app` dá 404.
 - `sudo ss -tlnp` mostra a 3000 só em `127.0.0.1` e o Postgres sem portas.
-- **Sentry:** `docker compose --env-file app.env run --rm tools sentry-check` envia um erro de ensaio com dados inventados. No Sentry, em Issues, o erro aparece com `[email]`, `[número]`, `[iban]`, `[telefone]` e `[token]` no lugar dos dados, sem utilizador nem cabeçalhos. Marca-se como resolvido.
+- **Sentry:** `docker compose --env-file app.env run --rm tools sentry-check` envia um erro de ensaio com dados inventados. No Sentry, em Issues, o erro aparece com `[email]`, `[número]`, `[iban]`, `[telefone]` e `[token]` no lugar dos dados, sem utilizador nem cabeçalhos. Marca-se como resolvido. Com o token do passo 3, em Releases aparece a versão `APP_VERSION` e os erros do browser mostram o código original nas pilhas.
 - **Umami:** abrir `https://vninvoice.co.ao/entrar` num browser normal (sem «Do Not Track»); a visita aparece em cloud.umami.is, site «VN INVOICE», em poucos minutos.
 
 ### Passo 10. Publicar os planos (D-04)
 
-No backoffice, em Comercial, Catálogo de planos: «Publicar» em cada rascunho (Start, Essencial, Pro, Max e Enterprise), com o motivo, por exemplo «Preços sem IVA decididos pelo responsável a 05/11/2026 (D-04)». Cada publicação fica na auditoria e **não se desfaz**: uma versão publicada não muda, um preço novo pede uma versão nova. Os pedidos de plano só funcionam com a EasyPay ligada (ensaio D-34).
+No backoffice, em Comercial, Catálogo de planos: «Publicar» em cada rascunho (Start, Essencial, Pro, Max e Enterprise), com o motivo, por exemplo «Preços sem IVA, com o Imposto do Selo incluído, decididos pelo responsável a 05/11/2026 (D-04)». Cada publicação fica na auditoria e **não se desfaz**: uma versão publicada não muda, um preço novo pede uma versão nova. Os pedidos de plano só funcionam com a EasyPay ligada (ensaio D-34).
 
 ## 2. Cópias de segurança cifradas
 
@@ -202,7 +213,27 @@ Cron do utilizador `deploy` (`crontab -e`), todos os dias às 04:15 de Luanda:
 
 Correr uma vez à mão para confirmar: `/srv/vn-invoice/code/deploy/production/backup.sh && ls -l /srv/vn-invoice/backups`.
 
-O script cifra o `pg_dump` sem o deixar em claro no disco, grava o SHA-256 e, com `rclone.conf`, envia para fora do servidor. **Destino por decidir** (lista de custos). Sem ele, a cópia fica só no servidor e o log diz isso.
+O script cifra o `pg_dump` sem o deixar em claro no disco, grava o SHA-256 e, com `rclone.conf`, envia para fora do servidor. Sem `rclone.conf`, a cópia fica só no servidor e o log diz isso.
+
+**Destino fora do servidor: Backblaze B2 (D-39).** Uma vez, no site da Backblaze:
+
+- Criar a conta escolhendo a região **EU Central** (escolhe-se no registo e não se muda depois).
+- Criar um contentor (*bucket*) **privado** com o nome `vn-invoice-backups`, com **Object Lock** ligado e a cifra do lado da Backblaze ligada. Se o nome estiver ocupado, escolhe-se outro e usa-se no cron (abaixo).
+- Nas definições do contentor: retenção por omissão em modo **Compliance**, **30 dias** (nenhuma cópia pode ser apagada antes disso, nem por quem tiver a chave); regras de ciclo de vida personalizadas: esconder os ficheiros 90 dias depois de enviados e apagá-los 1 dia depois de escondidos. Os 90 dias são provisórios até ao J-04.
+- Em «Application Keys», criar uma chave só para esse contentor, com acesso «Read and Write» e o nome «vn-invoice-servidor». Copiar o `keyID` e a `applicationKey` (só aparece uma vez).
+
+No servidor, a chave entra sem aparecer no ecrã nem no histórico (primeiro cola-se o `keyID` e Enter, depois a `applicationKey` e Enter):
+
+```bash
+cd /srv/vn-invoice/secrets
+install -m 600 /dev/null rclone.conf
+read -r ID && read -rs K && printf '[offsite]\ntype = b2\naccount = %s\nkey = %s\nhard_delete = false\n' "$ID" "$K" > rclone.conf && unset ID K
+rclone --config /srv/vn-invoice/secrets/rclone.conf ls offsite:vn-invoice-backups
+```
+
+O `ls` não mostra nada (contentor vazio) e não dá erro. Depois, a cópia à mão (acima) tem de terminar com «enviada para offsite:vn-invoice-backups» e o ficheiro aparece no contentor, na Backblaze. Com outro nome de contentor, o cron leva-o à frente: `15 3 * * * BACKUP_REMOTE=offsite:<nome> /srv/vn-invoice/code/deploy/production/backup.sh >> ...`.
+
+Para o teste de restauro, a cópia descarrega-se do contentor no site da Backblaze para a pasta `backups/` do projecto no Mac.
 
 **Teste de restauro (antes de abrir e depois todos os meses), no Mac:**
 
@@ -248,7 +279,22 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 
 ## 4. Pendente nesta fase
 
-- Monitorização externa e página de estado (serviço por escolher).
-- Destino das cópias fora do servidor.
-- Source maps no Sentry (pilhas legíveis): precisam de um token do Sentry no build, a passar como segredo de construção, nunca na imagem.
-- Termos e privacidade publicados (J-08, J-13).
+- Criar as contas do UptimeRobot (§5) e da Backblaze (§2) e o primeiro restauro real de uma cópia de produção.
+- Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`.
+
+## 5. Monitorização externa e página de estado (D-38)
+
+Depois do passo 9, em uptimerobot.com, conta no plano gratuito, com os avisos para o email do responsável. Três monitores, de 5 em 5 minutos:
+
+| Nome | Tipo | Endereço | Falha quando |
+|---|---|---|---|
+| VN INVOICE · aplicação e base | Keyword | `https://vninvoice.co.ao/api/health` | a palavra `"status":"ok"` não aparece (a base não responde ou o site caiu) |
+| VN INVOICE · entrada | HTTP(s) | `https://vninvoice.co.ao/entrar` | a página não responde com sucesso |
+| VN INVOICE · backoffice | HTTP(s) | `https://admin.vninvoice.co.ao/backoffice/entrar` | a página não responde com sucesso |
+
+Se o plano o deixar, junta-se o aviso de expiração do certificado e do domínio `vninvoice.co.ao`.
+
+**Página de estado:** «Status pages», nova página com o nome «VN INVOICE» e só os dois primeiros monitores (o backoffice fica de fora). O texto não fala de certificação nem de homologação. O endereço pode dar-se aos clientes mais tarde.
+
+**Ensaio:** com tudo no ar, `docker compose --env-file app.env stop app` no servidor; em menos de 10 minutos chega o email de falha; `docker compose --env-file app.env up -d app` e chega o de reposição.
+

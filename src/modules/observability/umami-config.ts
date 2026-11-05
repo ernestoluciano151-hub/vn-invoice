@@ -7,6 +7,8 @@
  * da app vêm da nossa base de dados (doc. 02). Sem query nem fragmento, com «Do Not Track» respeitado e os tokens tirados
  * do caminho antes de enviar (src/components/analytics/umami.tsx).
  */
+import { INDEXABLE_PATHS, matchesPath } from "../../lib/seo.ts";
+
 type Env = Record<string, string | undefined>;
 
 export type UmamiConfig = {
@@ -81,8 +83,8 @@ export function umamiConfig(): UmamiConfig | null {
  * As páginas que contam. Depois de entrar, a navegação é feita no browser (sem recarregar) e o script do
  * Umami continuaria a contar `/app` e o resto: o `data-before-send` cancela tudo o que não estiver aqui.
  */
-const PUBLIC_PATHS = ["/entrar", "/registar", "/recuperar-senha", "/nova-senha", "/convite", "/termos"];
+const PUBLIC_PATHS = [...INDEXABLE_PATHS, "/nova-senha", "/convite"];
 
 export function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return matchesPath(PUBLIC_PATHS, pathname);
 }

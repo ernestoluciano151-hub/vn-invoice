@@ -10,7 +10,7 @@ export function PlanPublish({ id, planName, version }: { id: string; planName: s
       label="Publicar"
       title={`Publicar ${planName} v${version}`}
       confirmLabel="Publicar"
-      text="Os clientes passam a poder comprar esta versão com estes preços e limites. Depois de publicada não muda: um preço novo pede uma versão nova. Os preços são sem IVA."
+      text="Os clientes passam a poder comprar esta versão com estes preços e limites. Depois de publicada não muda: um preço novo pede uma versão nova. Os preços são sem IVA e já incluem o Imposto do Selo."
       run={(reason) => publishPlanVersionAction(id, reason)}
     />
   );

@@ -133,7 +133,7 @@ export default async function Page() {
           <GlassCard className="overflow-x-auto p-0 sm:p-0">
             <h2 className="px-4 pt-4 font-display text-base font-bold text-ink sm:px-6 sm:pt-5">Catálogo de planos</h2>
             <p className="px-4 pb-2 text-[11px] text-ink-subtle sm:px-6">
-              Os preços são sem IVA e não se editam aqui. Um rascunho publica-se uma vez e depois não muda. Cada contrato fica preso à versão que a empresa pagou; uma versão nova vale para compras novas.
+              Os preços são sem IVA, já com o Imposto do Selo incluído, e não se editam aqui. Um rascunho publica-se uma vez e depois não muda. Cada contrato fica preso à versão que a empresa pagou; uma versão nova vale para compras novas.
             </p>
             <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="text-ink-muted">

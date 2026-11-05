@@ -55,7 +55,7 @@
 ## Pendente
 
 1. ~~Delegação de `vninvoice.co.ao`~~ ✅ publicada; o Caddy emitiu o certificado a 01/11/2026 (confirmado a 03/11/2026 em 8.8.8.8 e 1.1.1.1).
-2. `Dockerfile`, `compose.production.yaml` e Caddyfile (Fase 8; a app ainda não tem base de dados).
+2. ~~`Dockerfile`, compose e Caddyfile~~ ✅ preparados a 05/11/2026 (`deploy/production/`); procedimento em `deploy-producao.md`, por correr no servidor.
 3. Backups da BD com cópia **fora** do servidor (Contabo Object Storage ou outro) e teste de restauro.
 4. Monitorização (uptime, disco, certificados).
 5. Riscos de servidor único (sem alta disponibilidade): documentados em `docs/risks.md`; recuperação = reinstalação + restauro do último backup.

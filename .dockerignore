@@ -1,0 +1,23 @@
+# Nada de segredos, cópias da base, builds locais nem material de testes na imagem.
+.env*
+!.env.example
+*.pem
+*.key
+backups
+secrets
+node_modules
+.next
+.next-e2e
+.git
+.github
+.claude
+coverage
+playwright-report
+test-results
+e2e
+tests
+design-reference
+docs
+*.log
+.DS_Store
+playwright.config.ts

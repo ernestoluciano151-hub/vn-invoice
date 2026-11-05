@@ -36,8 +36,8 @@
 | Extensão de isolamento (`scopedToTenant`, `tenantDb`) com a regra pura `scopeQueryArgs` | ✅ Feito; hoje cobre a `audit_log`, a única tabela de negócio que já existe |
 | Suite de acesso cruzado (`npm run test:integration`, base `vninvoice_test` separada) | ✅ Feita: leitura, escrita, actualização e eliminação na base; rotas do Better Auth |
 | Contexto do pedido (`requireTenantContext`) | ✅ Feito: sessão, empresa activa e papel lidos no servidor em cada pedido |
-| Tabelas de negócio (clientes, artigos, documentos) e chaves únicas com `tenant_id` | ⏳ Por fazer: cada tabela nova entra em `TENANT_SCOPED_MODELS` e na suite |
-| Importador do localStorage | ⏳ Por fazer |
+| Tabelas de negócio (clientes, artigos, documentos) e chaves únicas com `tenant_id` | ✅ Feito na Fase 3 (`company_profile`, `customer`, `catalog_item`, `document`, `deleted_draft`), na extensão de isolamento e na suite |
+| Importador do localStorage | ✅ Feito na Fase 3 (importação a pedido, só rascunhos e pró-formas válidas) |
 
 ## Fase 2 · Autenticação e empresas
 - Better Auth com o adaptador Prisma e os plugins `organization`, `admin`, `twoFactor`, `captcha` (Turnstile) e `nextCookies`.
@@ -149,7 +149,7 @@
 | Activação idempotente, renovação que vigora no dia certo, trial que acaba no pagamento | ✅ Testado, incluindo duas reconsultas ao mesmo tempo |
 | Reconsulta de 5 em 5 minutos e expiração das tentativas fora do prazo | ✅ Testado |
 | Saída da fase (os cinco pontos acima) | ✅ Com o fornecedor falso. A homologação exige o ensaio real com o START (D-34) |
-| «Não renovar» (D-28), ecrã de configuração no backoffice, discrepâncias e conciliação diária | ⏳ Por fazer (os ecrãs dependem da Fase 6) |
+| «Não renovar» (D-28), ecrã de configuração no backoffice, discrepâncias e conciliação diária | ✅ Feito com a Fase 6 (conciliação diária com CSV a 05/11/2026); integrado na `main` a 05/11/2026 |
 | Prazo da referência (E-06) | ✅ Pedido e referência valem 72 horas (D-24), com 15 minutos de margem de confirmação; testado |
 
 ## Fase 6 · Backoffice
@@ -159,7 +159,7 @@
 - **Pedidos de eliminação da conta (D-28):** lista dos pedidos em aberto, tratamento auditado e o procedimento de eliminação que conserva os documentos fiscais e os registos obrigatórios (depende do J-04). Os pedidos já são registados em «A minha conta» desde 04/11/2026.
 - Página de lembrete com todas as definições comerciais em vigor: códigos promocionais (10/15/25/30%), prazos de pagamento, Termos, newsletter e outras (doc. 03 §3.4, pedido do responsável a 03/11/2026).
 - **Saída:** matriz de papéis da plataforma verde; nenhuma rota de edição de documentos emitidos; todas as acções sensíveis com registo de auditoria.
-- **Estado a 04/11/2026: implementada em desenvolvimento, 6.1 a 6.5 e a página de auditoria** (detalhe no doc. 03 §6). Matriz de papéis verde (testes de unidade e integração, página a página para os cinco papéis); nenhuma rota de confirmação de pagamento nem de edição de documentos (teste que procura essas funções no código do backoffice); auditoria só de acrescentar com gatilhos na base. **Falta para produção:** Caddy e variáveis do host `admin.` (Fase 8), o primeiro administrador no servidor e o domínio na chave do Turnstile. **A 05/11/2026 (autorizado pelo responsável, «avança»):** conciliação diária com CSV, indicadores do Chatwoot (página Suporte, por ligar) e acesso assistido (D-07), em desenvolvimento. Fica para depois: observabilidade (Fase 8), tratamento dos pedidos de eliminação (J-04), aprovação a dois.
+- **Estado a 04/11/2026: implementada em desenvolvimento, 6.1 a 6.5 e a página de auditoria** (detalhe no doc. 03 §6). Matriz de papéis verde (testes de unidade e integração, página a página para os cinco papéis); nenhuma rota de confirmação de pagamento nem de edição de documentos (teste que procura essas funções no código do backoffice); auditoria só de acrescentar com gatilhos na base. **Falta para produção:** Caddy e variáveis do host `admin.` (Fase 8), o primeiro administrador no servidor e o domínio na chave do Turnstile. **A 05/11/2026 (autorizado pelo responsável, «avança»):** conciliação diária com CSV, indicadores do Chatwoot (página Suporte, por ligar) e acesso assistido (D-07), em desenvolvimento. Fica para depois: observabilidade (Fase 8) e o tratamento dos pedidos de eliminação, que espera pelo J-04 (D-28: nada se apaga até lá). A aprovação a dois já está coberta pelas decisões anteriores (doc. 03 §3.4 e D-33): descontos só por códigos promocionais com percentagens fixas, criados apenas pelo `PLATFORM_ADMIN`, e nenhum pagamento se confirma à mão. **Integrada na `main` a 05/11/2026** (PR #1, depois da revisão).
 
 ## Fase 7 · Suporte e comunicação
 - Chatwoot: widget com identidade HMAC, caixa de email, indicadores no backoffice.
@@ -177,8 +177,21 @@
 - Segundo servidor (D-05).
 - **Lista de custos dos serviços externos** (pedido do responsável a 03/11/2026): cada serviço (Resend, Brevo, Sentry, Turnstile, EasyPay, alojamento e outros) com o plano recomendado, o limite que importa (por exemplo, a quota diária de envios do Resend) e o custo, para garantir o funcionamento regular antes de abrir ao público.
 - **Saída:** checklist de produção (`docs/deployment.md` §6 actualizado); restauro testado; termos e privacidade publicados (J-08; Termos e Condições já no registo, D-23, à espera do J-13).
+- **Estado a 05/11/2026 (autorizado pelo responsável, «avança com a fase 8»):**
+
+| Item | Estado |
+|---|---|
+| `Dockerfile` (alvos `app` e `tools`), `.dockerignore`, `deploy/production/compose.yaml` e `Caddyfile` | ✅ Feito e verificado localmente: imagem construída, a correr só de leitura e sem privilégios, `/api/health` responde, `tools status` lê as migrações; Caddyfile e compose validados |
+| Rota `/api/health` (só «ok» ou «unavailable») | ✅ Feito |
+| Sem indexação até à certificação (D-35): `robots.txt`, `noindex` e `X-Robots-Tag` | ✅ Feito e verificado na imagem |
+| Cópias cifradas fora do servidor (`backup.sh` com age e rclone) e restauro de uma cópia de produção no Mac (`RESTORE_CHECK_OFFLINE=1`) | ✅ Preparado. **Falta:** escolher o destino externo e o primeiro restauro real |
+| Procedimento de deploy, actualização e reversão | ✅ `docs/infra/deploy-producao.md`. **Falta:** o responsável correr os passos no servidor (DNS `admin`, segredos, primeiro arranque, primeiro administrador) |
+| Sentry e Umami | ⏳ Por fazer |
+| Monitorização externa e página de estado | ⏳ Por escolher o serviço |
+| Lista de custos | ✅ Rascunho em `docs/infra/custos-servicos.md`; preços a confirmar pelo responsável nas páginas oficiais |
 
 ## Fase 9 · Fiscal: regras, AGT e SAF-T
+- **Pendente até à certificação (decisão do responsável a 05/11/2026).** Nada desta fase se activa antes disso.
 - Etapas 2 a 4 da estratégia de preparação (D-31): motor fiscal e facturação, integração e validação técnica, preparação da certificação.
 - Histórico do perfil fiscal já gravado desde 04/11/2026 (`company_fiscal_changes`, D-30); falta mostrá-lo nas Configurações.
 - Modelo de regras alargado (doc. 06 §4).

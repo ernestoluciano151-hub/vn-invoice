@@ -127,6 +127,12 @@ test.describe("configurações: equipa e email", () => {
         expect(rows[0].changes).toEqual([{ field: "vatRegime", from: "general", to: "simplified" }]);
         const owner = await db.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
         expect(rows[0].changedBy).toBe(owner.id);
+        // E aparece no separador Empresa, com os nomes do ecrã e quem mudou.
+        const history = page.getByRole("list", { name: /Alterações ao perfil fiscal/ });
+        const line = history.getByRole("listitem").filter({ hasText: "Regime de IVA:" }).last(); // a linha, dentro da entrada
+        await expect(line).toContainText("Regime Geral");
+        await expect(line).toContainText("Regime Simplificado");
+        await expect(history.getByRole("listitem")).toHaveCount(2); // uma entrada com uma linha
       } finally {
         await db.$disconnect();
       }

@@ -3,9 +3,13 @@ import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { Brand } from "@/components/layout/brand";
 import { TermsText } from "@/components/terms/terms-text";
 import { GlassCard } from "@/components/ui/glass-card";
-import { indexable } from "@/lib/seo";
+import { publicPage } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Termos e Condições", ...indexable() };
+export const metadata: Metadata = publicPage({
+  path: "/termos",
+  title: "Termos e Condições",
+  description: "Termos e Condições do VN INVOICE, o software de facturação da Versão de Negócios para empresas em Angola.",
+});
 
 /** Página pública: quem se regista lê aqui o que aceita (D-23). */
 export default function Page() {

@@ -16,6 +16,12 @@
 
 ## 1. Fonte e versão
 
+> **Actualização (05/11/2026): a v2 foi lida na íntegra e passa a ser a referência do código.** As diferenças para a v1 estão em `v2-diferencas.md`; o que este documento diz das páginas que não mudaram continua válido.
+
+> **Nota (05/11/2026):** a mesma documentação v1 está publicada em `https://portaldoparceiro.minfin.gov.ao/doc-agt/faturacao-electronica/1/`. Lida aí a página «Gestão de Certificados e Chaves» (RSA mínimo 2048, PEM, portais de testes e produção). Registo do software: `registo-portal-parceiro.md`.
+
+> **Nota (05/11/2026):** a AGT tem também o DS.120 v1.1 (06/11/2025), especificação em PDF com REST e SOAP e os anexos que aqui faltam. Contradiz esta análise em vários pontos, incluindo o sentido de `unitPrice` e `unitPriceBase`. A v2 web, publicada em `portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/`, concorda com esta análise nesses pontos, o que indica que o DS.120 é anterior. Ver `ds120-especificacao-tecnica.md` e P-AGT-16. Os anexos estão na página «Anexos» da v2 (P-AGT-07). Esta análise continua a ser a referência do código.
+
 > **Correcção (29/10/2026):** existe uma documentação **v2** em `https://quiosqueagt.minfin.gov.ao/doc-agt/doc-agt/2/` (com anexos, incluindo a tabela oficial de isenções 6.4). A afirmação abaixo de que a "versão 2" não tinha conteúdo resultou de um caminho errado (`/doc-agt/2/`). Esta análise cobre **apenas a v1**; a v2 está por analisar (P-AGT-13).
 
 | Item | Valor |
@@ -49,7 +55,7 @@ Estes pontos **bloqueiam** a implementação definitiva da parte afectada até e
 | I-04 | Estrutura JWS | Canonicalização é apenas "recomendada" (sem espaços, sem quebras, aspas duplas). **Não define ordem das chaves**, nem formato de números decimais, nem escapes Unicode. Mas a secção "Como a API valida" diz que o servidor "reconstrói o JSON canónico". |
 | I-06 | Solicitar Série / Registar | `jwsSoftwareSignature` e `jwsDocumentSignature` com atributos `"minlength": 256, "maxlength": 256` — incompatível com um JWS compacto RS256 (bem mais longo). Noutro sítio diz "tamanho variável". |
 | I-07 | Solicitar Série | Tabela: campos assinados em `jwsSignature` = NIF, `establishmentNumber`, `seriesYear`, `documentType`. Bloco "Payload assinatura": inclui também `seriesContingencyIndicator`. |
-| I-08 | Listar Séries | Tabela diz que `jwsSignature` assina `taxRegistrationNumber` + `documentNo` (campo que não existe neste serviço). Bloco "Payload assinatura" só tem `taxRegistrationNumber`. A tabela descreve `documentListResult` (de outro serviço). |
+| I-08 | Listar Séries | Tabela diz que `jwsSignature` assina `taxRegistrationNumber` + `documentNo` (campo que não existe neste serviço). Bloco "Payload assinatura" só tem `taxRegistrationNumber`. A tabela descreve `documentListResult` (de outro serviço). **Resolvida na v2** (só `taxRegistrationNumber`). |
 | I-09 | Vários | Tipos inconsistentes: `seriesYear` "integer" mas exemplos em string; `establishmentNumber` "string" mas exemplo `10` numérico; `seriesStatus` com `minlength 2` mas valores de 1 carácter (`A`,`U`,`F`); `resultCode` integer vs `"1"`/`"2"` em string nos exemplos.; `authorizedQuantity` "integer" mas string no exemplo. |
 | I-10 | Listar Séries | Exemplo de resposta tem `seriresInfo` (gralha) vs `seriesInfo` na tabela. |
 | I-11 | Consultar Factura | Exemplo do pedido usa `invoiceNo`; tabela e payload de assinatura usam `documentNo`. |
@@ -69,6 +75,8 @@ Estes pontos **bloqueiam** a implementação definitiva da parte afectada até e
 | I-25 | Registar Factura | Exemplo envia `debitAmount: 0` **e** `creditAmount: 500`, mas o texto só permite um preenchido. `paymentReceipt`: o array chama-se `sourceDocuments` numa tabela e `sourceDocumentList` na seguinte. |
 | I-26 | Solicitar Série | Exemplo de resposta de sucesso traz `resultCode` e `errorList` no topo, fora de `seriesFEResult`. Janela do ano: "até 15 de Dezembro" (inclusivo) vs E33 "anteriores a 15 de Dezembro" (exclusivo) — o dia 15 é ambíguo. |
 | I-27 | Consultar Estado | Exemplo de resposta tem `requestErrorList` (não está na tabela de `statusResult`) e é JSON inválido (falta vírgula). |
+| I-28 | Listar Facturas (v2) | Os campos assinados passam a incluir `requestedPage`, mas o parâmetro de entrada chama-se `page`. |
+| I-29 | Registar Factura (v2) | `debitAmount` arredondado por excesso e `creditAmount` truncado, com exemplos sob o cabeçalho «Valor do taxContribution». A lista de tipos tem uma nota (*) sobre o Regime de Caixa sem asterisco em nenhum código (na página «Listar Facturas» está no RC, «Recibo de Caixa»). |
 
 **Nota sobre `iat` [HIP]** (antes I-05): o texto pede um objecto "contendo apenas os campos exigidos"; os exemplos usam bibliotecas JWT genéricas, algumas das quais acrescentam claims como `iat` por omissão. A doc. não diz se claims extra são toleradas — a implementação assina só os campos listados.
 

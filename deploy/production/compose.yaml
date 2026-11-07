@@ -2,9 +2,10 @@
 #
 # Regras (docs/infra/servidor-contabo.md): só o Caddy recebe tráfego de fora (80/443, rede do anfitrião, sob o
 # UFW); a aplicação escuta apenas em 127.0.0.1:3000 e a base não publica portas. Segredos só por Docker secrets,
-# a partir de /srv/vn-invoice/secrets (700, ficheiros 600). Nada de valores neste ficheiro.
+# a partir de /srv/vn-invoice/secrets (700; os que a aplicação lê são 640 do grupo vn-secrets, gid 10001, que só
+# os contentores app e tools recebem por group_add; docs/infra/deploy-producao.md, passo 3). Nada de valores aqui.
 #
-#   docker compose -f compose.yaml --env-file app.env build
+#   SENTRY_AUTH_TOKEN="$(cat /srv/vn-invoice/secrets/sentry_auth_token)" docker compose -f compose.yaml --env-file app.env build
 #   docker compose -f compose.yaml --env-file app.env run --rm tools migrate
 #   docker compose -f compose.yaml --env-file app.env up -d
 name: vn-invoice
@@ -63,6 +64,9 @@ services:
       - turnstile_secret_key
       # - vapid_private_key
       # - easypay_client_secret
+    # O «node» da imagem (uid 1000) lê os segredos (640, grupo vn-secrets) por este grupo extra. No servidor o
+    # uid 1000 é a conta «ubuntu», por isso não se dá leitura ao uid; o grupo não tem membros no servidor.
+    group_add: ["10001"]
     ports:
       # Só no loopback: o Caddy (rede do anfitrião) chega aqui; de fora não se chega.
       - "127.0.0.1:3000:3000"
@@ -92,6 +96,7 @@ services:
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
     secrets: [database_url]
+    group_add: ["10001"]
     networks: [internal]
 
   caddy:
@@ -120,7 +125,10 @@ secrets:
   platform_auth_secret: { file: /srv/vn-invoice/secrets/platform_auth_secret }
   resend_api_key: { file: /srv/vn-invoice/secrets/resend_api_key }
   turnstile_secret_key: { file: /srv/vn-invoice/secrets/turnstile_secret_key }
-  # Segredo de construção (source maps). Tem de existir; vazio, o build não envia mapas.
-  sentry_auth_token: { file: /srv/vn-invoice/secrets/sentry_auth_token }
+  # Segredo de construção (source maps). Vem de uma variável de ambiente só desse comando, lida do ficheiro
+  # /srv/vn-invoice/secrets/sentry_auth_token (docs/infra/deploy-producao.md, passo 6): o Compose recente constrói
+  # com o Bake, que recusa ler ficheiros fora da pasta do projecto sem autorização (fs.read) e o Compose não a
+  # deixa passar. Vazia ou ausente, o build corre sem mapas.
+  sentry_auth_token: { environment: SENTRY_AUTH_TOKEN }
   # vapid_private_key: { file: /srv/vn-invoice/secrets/vapid_private_key }
   # easypay_client_secret: { file: /srv/vn-invoice/secrets/easypay_client_secret }

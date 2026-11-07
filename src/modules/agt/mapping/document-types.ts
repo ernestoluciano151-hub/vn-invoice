@@ -31,8 +31,10 @@ const MAP: Record<InternalDocumentType, AgtDocumentType | null> = {
   // Não constam da lista oficial de documentType.
   transport_guide: null,
   order: null,
-  // RC é "Recibo em numerário (cash)" numa página e "Recibo Emitido" noutra; RG "Recibo Geral"/"Outros Recibos".
-  // A escolha depende do meio de pagamento e está pendente de confirmação.
+  // AGT-FE-v2 ("Listar Facturas"): RC é o "Recibo de Caixa", tratado como factura/recibo e só usado
+  // por contribuintes no Regime de Caixa do IVA; RG é o "Recibo Geral". O código do recibo de cada
+  // pagamento fica por confirmar com o contabilista (AGT-DOC-05); o envio com paymentReceipt
+  // também ainda não está suportado (P-AGT-12).
   receipt: null,
   // FIS-DOC-01: proforma não consta da lista oficial.
   proforma: null,
@@ -42,7 +44,10 @@ export function toAgtDocumentType(t: InternalDocumentType): AgtDocumentType | nu
   return MAP[t];
 }
 
-/** [DOC] lines não é preenchido em AR, RC, RG (aí usa-se paymentReceipt). */
+/**
+ * [DOC] lines não é preenchido em AR e RG (aí usa-se paymentReceipt). Na v1 o RC também constava;
+ * a v2 retira-o destas listas e trata-o como factura/recibo, com linhas.
+ */
 export function usesPaymentReceipt(t: AgtDocumentType): boolean {
-  return t === "AR" || t === "RC" || t === "RG";
+  return t === "AR" || t === "RG";
 }

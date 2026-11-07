@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { connection } from "next/server";
+import { SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -12,8 +13,11 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  // Base dos endereços canónicos e das imagens de partilha (src/lib/seo.ts).
+  metadataBase: new URL(SITE_URL),
   title: { default: "VN INVOICE", template: "%s · VN INVOICE" },
   description: "Versão de Negócios Invoice: facturação para empresas em Angola.",
+  applicationName: "VN INVOICE",
   // Sem indexação por omissão: só as páginas públicas a abrem (src/lib/seo.ts, decisão de 05/11/2026).
   robots: { index: false, follow: false },
 };

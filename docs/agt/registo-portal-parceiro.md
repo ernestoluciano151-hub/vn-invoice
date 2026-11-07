@@ -1,0 +1,173 @@
+# Registo do software no Portal do Parceiro (AGT): o que preencher
+
+> Criado a 05/11/2026 para o processo de certificação em curso. **Não é certificação nem homologação:** é a preparação dos formulários.
+>
+> **Fontes:**
+> - «Portal do Parceiro, Facturação Electrónica, Guia Rápido do Utilizador» (AGT, PDF de 13 páginas, sem versão nem data), entregue pelo responsável a 05/11/2026. Os campos abaixo foram lidos nas imagens dos ecrãs do guia.
+> - Documentação oficial da API, lida a 05/11/2026: `https://portaldoparceiro.minfin.gov.ao/doc-agt/faturacao-electronica/1/` (páginas «Gestão de Certificados e Chaves», «Registar Factura» e «Validar Documento»).
+> - DS.120 v1.1 (06/11/2025), especificação técnica em PDF entregue a 05/11/2026 (`ds120-especificacao-tecnica.md`).
+>
+> Marcas: **[GUIA]** está no guia; **[DOC]** está na documentação da API; **[HIP]** é a nossa leitura, por confirmar com a AGT.
+
+## 1. O caminho
+
+1. **Portal do Contribuinte** (`quiosqueagt.minfin.gov.ao`): entrar com o NIF e a senha da empresa produtora, «Serviços gerais», «Facturação Electrónica», «Torne-se parceiro» [GUIA].
+2. **Representantes** (opcional) [GUIA]: só se outra pessoa for fazer o registo em nome da empresa. Cada representante é registado com:
+   - NIF;
+   - datas de início e fim, ou «Tempo indeterminado»;
+   - módulos a que tem acesso;
+   - tipo de representação («Gestor» ou «Outros»).
+
+   **Situação (05/11/2026):** o responsável já entra no Portal do Parceiro com os dados do Portal do Contribuinte, como representante legal da empresa (acesso configurado a 05/11/2026 com o apoio de um técnico de informática da AGT). Não é preciso registar outro representante. Este acesso **não** é a credencial dos serviços da API (`sifphml`/`sifp`), que a documentação manda pedir por email. Por decisão do responsável (05/11/2026), o pedido saiu do email do §6; fica por obter antes de qualquer teste em homologação.
+3. **Portal do Parceiro** [DOC]: o de testes é `portaldoparceiro.hml.minfin.gov.ao` e o de produção é `portaldoparceiro.minfin.gov.ao`. Lá, «Serviços», «Facturação Electrónica», «Solicitar registo de software» [GUIA].
+4. **Consultar** [GUIA]: lista de software, de pedidos de certificação e de certificações. O estado aparece como «Deferido» ou «Indeferido».
+
+## 2. Formulário «Registo de solicitação de software» (três etapas)
+
+### Etapa 1: Informações do software
+
+| Campo | Proposta | Estado |
+|---|---|---|
+| Nome do software | `VN INVOICE` | **Decidido a 05/11/2026 pelo responsável.** É o valor por omissão de `AGT_PRODUCT_ID` (`src/modules/agt/config/environments.ts`). [HIP] Deve ser o mesmo valor que a aplicação envia em `productId` em cada pedido à AGT. No exemplo oficial, o nome «Meu ERP CERTO» aparece em `productId`, e o DS.120 descreve `productId` como «Nome do Software». Muda-se depois com dificuldade: escolher a grafia final já |
+| Registar versão | Marcar | Com a caixa marcada, aparecem os três campos seguintes [GUIA] |
+| Chave pública | Texto PEM `-----BEGIN PUBLIC KEY-----` … `-----END PUBLIC KEY-----` | **Pronto a gerar** (§3) |
+| Versão | `1.0` | **Decisão do responsável.** [HIP] Corresponde a `productVersion` (exemplo oficial «1.0.1»; no DS.120, «Versão do Software de Facturação»). Fica fixa na configuração da aplicação; o commit (`APP_VERSION`) é outra coisa |
+| Quais os documentos o sistema irá emitir | Ver §4 | **Decisão do responsável e do contabilista.** O guia avisa: um tipo esquecido obriga a nova certificação |
+| Anexo: Declaração do software (PDF, obrigatória) | Por obter | **Falta o modelo** (§5) |
+
+### Etapa 2: Informações do produtor
+
+Escolhe-se o perfil [GUIA]:
+
+- **Produtor** (a empresa que desenvolve o VN INVOICE e regista em nome próprio). Campos:
+  - NIF;
+  - nome;
+  - email;
+  - telemóvel;
+  - anexo «Declaração do Produtor» (obrigatório).
+- **Representante** (regista em nome do produtor). Campos:
+  - país de origem;
+  - tipo de documentação e respectivo número;
+  - nome do produtor;
+  - endereço e país do endereço;
+  - telemóvel e email;
+  - anexos «Declaração do produtor» e «Declaração do representante» (os dois obrigatórios).
+
+| O que é preciso | Onde está | Estado |
+|---|---|---|
+| Identificação legal da empresa produtora (NIF, denominação, endereço) | Indicada pelo responsável a 05/11/2026 | **Versão de Negócios SU, LDA**, NIF 5002174308; representante legal Ernesto Pinto Luciano; site `https://vninvoice.co.ao`. Perfil a escolher: **Produtor** (a empresa regista em nome próprio). Falta o endereço. Responde também à parte do J-08 (`docs/consolidacao/06`) sobre quem é o titular do VN INVOICE |
+| Email e telemóvel de contacto | Com o responsável | Por indicar no formulário. Sugestão: a conta de email de onde saiu o pedido do §6, para as respostas ficarem no mesmo sítio |
+| Declaração do produtor (e do representante, se houver) | | **Falta o modelo** (§5) |
+
+### Etapa 3: Resumo
+
+Mostra o nome do software, os dados do produtor e os anexos; termina em «Solicitar» [GUIA].
+
+### Registar uma versão nova depois
+
+«Registar versão» abre os campos da versão (chave pública, versão, documentos e declaração), preenchidos em duas etapas [GUIA]. [HIP] Cada `productVersion` nova pede este registo. **Perguntar à AGT** (§6) se uma actualização sem mudança fiscal também pede.
+
+## 3. Chave do software (para o campo «Chave pública»)
+
+**O que diz a documentação [DOC]:**
+- RSA, no mínimo 2048 bits, em formato PEM.
+- O produtor gera o par; a chave privada «nunca deve sair do ambiente do produtor».
+- A chave pública é submetida no Portal do Parceiro.
+- Se a privada for exposta: gera-se um par novo, actualiza-se a chave pública no portal e marca-se a antiga como revogada.
+
+**A nossa decisão [ARQ]:**
+- RSA 4096, cifrada com senha.
+- Um par para os testes (`hml`) e outro para a produção.
+- Nunca no Git, nunca na imagem.
+- No servidor, só como segredo (`docs/agt/authentication.md`).
+
+Gerar **no Mac do responsável** (não no servidor nem no repositório), um par por ambiente. Primeiro o de testes:
+
+```bash
+mkdir -p ~/vn-invoice-agt && chmod 700 ~/vn-invoice-agt && cd ~/vn-invoice-agt
+```
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -aes-256-cbc -out agt-software-hml.key.pem
+```
+
+Pede uma senha: guardar num cofre, junto de uma cópia do ficheiro.
+
+```bash
+openssl pkey -in agt-software-hml.key.pem -pubout -out agt-software-hml.pub.pem && chmod 600 agt-software-hml.key.pem
+```
+
+```bash
+cat agt-software-hml.pub.pem
+```
+
+Só o texto da **pública** (`BEGIN PUBLIC KEY`) se cola no campo «Chave pública». É o formato do exemplo oficial. Para produção, repete-se o mesmo com `prod` no nome, no Portal do Parceiro de produção.
+
+## 4. Tipos de documento a seleccionar
+
+A lista oficial do campo `documentType` tem 18 códigos [DOC «Registar Factura»]. Na aplicação:
+
+| Código AGT | Documento | No VN INVOICE | Proposta |
+|---|---|---|---|
+| FT | Factura | Existe | Seleccionar |
+| FR | Factura/Recibo | Existe | Seleccionar |
+| NC | Nota de Crédito | Existe (a partir da factura) | Seleccionar |
+| ND | Nota de Débito | Existe (a partir da factura) | Seleccionar |
+| FA | Factura de Adiantamento | Existe no catálogo | Seleccionar |
+| FG | Factura Global | Existe no catálogo | Seleccionar |
+| RG | Recibo Geral | O recibo existe; o envio ainda não está suportado | **Contabilista:** a v2 indica RG para o recibo de pagamento; confirmar (AGT-DOC-05) |
+| RC | Recibo de Caixa | Não existe | Só para contribuintes no Regime de Caixa do IVA (v2). Não seleccionar, salvo decisão em contrário |
+| AF | Factura/Recibo de Autofacturação | No catálogo, indisponível | **Responsável:** vai oferecer-se? Se sim, seleccionar já |
+| GF, AC, AR, TV, RE | Factura genérica, aviso de cobrança, aviso de cobrança/recibo, talão de venda, estorno | Não existem | Não seleccionar, salvo decisão em contrário |
+| RP, RA, CS, LD | Seguros (prémio, resseguro, co-seguro) | Não se aplicam | Não seleccionar |
+
+A pró-forma não consta da lista oficial e não se comunica (AGT-DOC-05).
+
+## 5. Declarações (software, produtor, representante)
+
+O guia só mostra os campos de carregamento em PDF; **não traz modelo nem diz o que a declaração tem de conter**. Não se redige nenhuma declaração por suposição (INSTRUCOES §3). Antes de preparar os PDF:
+
+- ver se o Portal do Parceiro (menu «Recursos») tem modelos para descarregar;
+- se não tiver, pedi-los à AGT (§6).
+
+Com o modelo, prepara-se aqui o texto e o anexo técnico com factos do código (tipos de documento, numeração, assinatura, imutabilidade, cópias).
+
+## 6. Pedido à AGT
+
+Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da documentação (v1 e v2) indica este endereço para pedir as credenciais e diz que o pedido deve ter o nome e o NIF da empresa.
+
+**Credenciais da API:** o responsável pediu para retirar o pedido de credenciais deste email (05/11/2026), por já ter acesso ao Portal do Parceiro. **O acesso ao portal não é a credencial da API:** o utilizador e a senha de `sifphml` continuam por obter e pedem-se à parte, quando a homologação avançar.
+
+**Estado:** **enviado a 05/11/2026** pelo Gmail da empresa, com o texto abaixo, depois de confirmado pelo responsável. As respostas vão para `docs/compliance/esclarecimentos/`.
+
+> Assunto: Produtor de software «VN INVOICE»: esclarecimentos para o registo no Portal do Parceiro
+>
+> Exmos. Senhores. A empresa Versão de Negócios SU, LDA, NIF 5002174308, desenvolve o software de facturação «VN INVOICE» (https://vninvoice.co.ao) e está a preparar o registo no Portal do Parceiro. Pedimos:
+> 1. Os modelos (ou o conteúdo obrigatório) da Declaração do Software, da Declaração do Produtor e, se aplicável, da Declaração do Representante.
+> 2. Que testes ou demonstrações fazem parte da certificação depois do pedido, e se a emissão em homologação tem de estar a funcionar antes.
+> 3. Se o «Nome do software» e a «Versão» do registo são os valores a enviar em `productId` e `productVersion`, e se cada actualização do software pede o registo de uma versão nova.
+> 4. Que a especificação em vigor é a documentação publicada no Portal do Parceiro (v1 e v2, `portaldoparceiro.minfin.gov.ao/doc-agt/`), e não o documento DS.120 v1.1 de 06/11/2025, que difere dela, por exemplo, no significado de `unitPrice` e `unitPriceBase`, na `schemaVersion` e no campo `documentCancelReason`. E qual das duas versões web devemos seguir.
+> 5. Sobre a v2: (a) na assinatura do `listarFacturas`, o campo é `requestedPage` ou `page`; (b) o arredondamento por excesso de `debitAmount` e o truncamento de `creditAmount` aplicam-se só ao montante da linha ou também ao cálculo de quantidade × preço e do desconto; (c) quando sai a especificação do `anularFactura` e se a certificação a exige; (d) confirmar que o recibo de pagamento de um contribuinte fora do Regime de Caixa do IVA é o RG.
+>
+> Com os melhores cumprimentos, Ernesto Pinto Luciano, Representante Legal, Versão de Negócios SU, LDA, NIF 5002174308
+
+## 7. O que a aplicação ainda precisa antes de a AGT a testar
+
+- **A integração com a AGT está desligada** (`AGT_ENVIRONMENT=disabled`) e a Fase 9 espera pela certificação (decisão de 05/11/2026). Se a certificação exigir emissão em homologação (pergunta 2 do §6), **a ordem tem de mudar:** a Fase 9 em homologação vem antes da certificação, sempre com credenciais de testes e nunca de produção.
+- **`softwareValidationNumber`:** a AGT atribui-o com a certificação (no exemplo oficial, «C_134»). Entra na configuração depois; até lá, nada se envia em produção.
+- **`validarDocumento`:** o adquirente confirma ou rejeita uma factura recebida e indica o IVA dedutível. Já está analisado (`technical-analysis.md` §6.7, I-24) e fora da primeira fase. Não é preciso para emitir, mas pode entrar nos testes da certificação (pergunta em P-AGT-10).
+- **Especificação em vigor:** o DS.120 contradiz a documentação web em campos que mexem nos valores enviados. A documentação web v1 e v2 concordam entre si e com o código, por isso seguimos a web e pedimos só a confirmação escrita (P-AGT-16).
+
+## 8. Checklist
+
+- [x] Grafia final do nome do software: `VN INVOICE` (05/11/2026).
+- [ ] Versão inicial (responsável; proposta `1.0`).
+- [x] Identificação legal do produtor: Versão de Negócios SU, LDA, NIF 5002174308 (05/11/2026).
+- [ ] Endereço, email e telemóvel do produtor para o formulário (responsável).
+- [ ] Tipos de documento, incluindo RG e AF (responsável e contabilista).
+- [ ] Par de chaves de testes gerado no Mac e pública pronta (§3).
+- [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5).
+- [x] Email à AGT enviado (§6) a 05/11/2026.
+- [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/`.
+- [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
+- [ ] Registo no Portal do Parceiro de testes e só depois no de produção.

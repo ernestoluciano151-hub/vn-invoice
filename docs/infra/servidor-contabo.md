@@ -14,7 +14,7 @@
 | Backup Contabo | Auto Backup **activo** (painel); snapshots: nenhum |
 | Consola de emergência | VNC no painel Contabo (usar se o SSH falhar) |
 | Domínio | `vninvoice.co.ao` — registado na Interweb a 01/11/2026 (válido até 01/11/2027, renovação anual) |
-| DNS | Nameservers `dns1`–`dns4.interweb.ao`; `A @ → 173.249.41.218` (TTL 1 h); `www` CNAME → `@`; TXT `_rlxparked` da Interweb mantido |
+| DNS | Desde 07/11/2026 na **Cloudflare** (plano gratuito, conta do responsável): nameservers `rick.ns.cloudflare.com` e `suzanne.ns.cloudflare.com`, alterados no painel da Interweb (que continua a ser o registador). Registos copiados da Interweb: `A @`, `A admin`, `A pagamentos-teste` → 173.249.41.218; `www` CNAME → `@`; `send` e `rsend` CNAME e `resend._domainkey` TXT (Resend); `_dmarc` e `_rlxparked` TXT. Proxy ligado só em `@`, `www` e `admin`. Ver `deploy-producao.md`, passo 7 |
 
 ## Acesso
 

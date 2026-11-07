@@ -88,7 +88,20 @@ read -rs K && printf '%s' "$K" > sentry_auth_token && unset K
 wc -c sentry_auth_token
 ```
 
-Sem token, cria-se o ficheiro vazio (`install -m 600 /dev/null /srv/vn-invoice/secrets/sentry_auth_token`): o build corre na mesma, sem mapas. O compose pede que o ficheiro exista.
+Sem token, cria-se o ficheiro vazio (`install -m 600 /dev/null /srv/vn-invoice/secrets/sentry_auth_token`): o build corre na mesma, sem mapas. O token entra na construção por uma variável de ambiente só desse comando (passo 6): o Compose recente constrói com o Bake, que recusa ler o ficheiro fora da pasta do projecto («additional privileges requested: … fs.read», visto a 06/11/2026).
+
+**Leitura pelos contentores.** O Compose (sem Swarm) liga cada segredo ao contentor com as permissões que o ficheiro tem no servidor, e a aplicação e as ferramentas correm como o utilizador `node` da imagem (uid 1000), enquanto o `deploy` é o uid 1001. Com 600, o contentor não lê e a aplicação não arranca («Não foi possível ler o ficheiro de DATABASE_URL_FILE», visto a 06/11/2026). No servidor, o uid 1000 é a conta `ubuntu` da imagem do Contabo, por isso não se dá leitura ao uid. Cria-se um grupo sem membros, `vn-secrets` (gid 10001), que só os contentores `app` e `tools` recebem (`group_add` no `compose.yaml`), e os ficheiros que a aplicação lê passam a 640 desse grupo:
+
+```bash
+getent group 10001 || echo "gid 10001 livre"
+sudo groupadd --gid 10001 vn-secrets
+cd /srv/vn-invoice/secrets
+sudo chgrp vn-secrets database_url better_auth_secret platform_auth_secret resend_api_key turnstile_secret_key
+chmod 640 database_url better_auth_secret platform_auth_secret resend_api_key turnstile_secret_key
+ls -ln
+```
+
+O primeiro comando tem de dizer «gid 10001 livre». No fim, os cinco ficheiros mostram `-rw-r----- 1 1001 10001`; o `postgres_password` e o `sentry_auth_token` ficam `1001 1001` em 600 (o Postgres lê o seu como root e o token só passa na construção). A pasta continua 700, por isso ninguém no servidor chega aos ficheiros pelo grupo. Um segredo novo (`vapid_private_key`, `easypay_client_secret`) ou um ficheiro recriado com `install` leva o mesmo `chgrp` e `chmod 640`.
 
 ### Passo 4. Enviar o código
 
@@ -143,8 +156,10 @@ Gravar com Ctrl+O, Enter, Ctrl+X. O resto fica como vem do exemplo.
 
 ```bash
 cd /srv/vn-invoice/code/deploy/production
-docker compose --env-file app.env build
+SENTRY_AUTH_TOKEN="$(cat /srv/vn-invoice/secrets/sentry_auth_token)" docker compose --env-file app.env build
 ```
+
+O token passa só para este comando: não fica no histórico (fica lá o `$(cat …)`), nem na imagem.
 
 Demora alguns minutos. Depois:
 
@@ -168,6 +183,30 @@ docker compose --env-file app.env logs -f caddy
 ```
 
 Espera-se por «certificate obtained successfully» para os nomes do Caddyfile e sai-se com Ctrl+C. Para voltar atrás: `docker compose --env-file app.env stop caddy` e `docker compose -f /srv/vn-invoice/app/placeholder/compose.yaml up -d`.
+
+### Passo 7b. Cloudflare à frente (feito a 07/11/2026)
+
+**Porquê.** Medido a 06 e 07/11/2026 a partir de Luanda: o servidor entrega um ficheiro de 370 KB em 15 ms localmente, mas a rota até Angola dá 7–50 KB/s e corta ligações SSH. Na Hetzner (Alemanha e Finlândia) mediu-se o mesmo, por isso mudar de servidor não resolve. A Cloudflare tem um ponto em Luanda («LAD»): a ligação e os ficheiros estáticos ficam perto de quem visita.
+
+**Como ficou.**
+
+- Zona `vninvoice.co.ao` na conta Cloudflare do responsável, plano gratuito. Os registos foram copiados um a um da Interweb (importação de ficheiro de zona, sem proxy) e só depois se trocaram os nameservers na Interweb («Gestão de Nameservers»). Sem DNSSEC.
+- SSL/TLS «Full (strict)»: a Cloudflare liga à origem por HTTPS e exige o certificado válido do Caddy. TLS mínimo 1.2.
+- Proxy (nuvem laranja) só em `@`, `www` e `admin`. O `pagamentos-teste` fica em «DNS only» (o túnel do ensaio EasyPay e o limite de 16 KB são do Caddy) e os registos do Resend nunca levam proxy.
+- Desligados: «Email Address Obfuscation» (reescreve o HTML e choca com a CSP) e «Bot Preference Sync» (acrescenta ao `robots.txt` um bloco `User-agent: *` / `Allow: /` que anula o `Disallow: /` decidido a 05/11/2026). «Always Use HTTPS» fica desligado: o Caddy já redirecciona e a porta 80 tem de chegar ao Caddy para renovar os certificados.
+- O Caddy só aceita o IP do visitante (`CF-Connecting-IP`) quando a ligação vem dos endereços da Cloudflare (`trusted_proxies` no `Caddyfile`, lista de cloudflare.com/ips-v4 e ips-v6) e passa-o à aplicação em `X-Forwarded-For`, que o Better Auth usa nos limites de tentativas. Conferir:
+
+```bash
+docker compose --env-file app.env logs caddy --since 10m | grep -oE '"(client_ip|remote_ip)":"[^"]*"' | paste - - | sort | uniq -c | sort -rn | head
+```
+
+Com proxy, o `remote_ip` é da Cloudflare e o `client_ip` é o do visitante; um `client_ip` da Cloudflare (`104.16`–`104.23`, `172.64`–`172.71`, `162.158`, `108.162`, …) quer dizer que a lista ou o cabeçalho falharam.
+
+**Verificar depois de mexer na Cloudflare:** `curl -s https://vninvoice.co.ao/robots.txt | head -2` começa por `User-Agent: *` (sem texto da Cloudflare); `curl -sI https://vninvoice.co.ao/entrar | grep -i cf-ray` termina em `-LAD`.
+
+**Voltar atrás:** desligar o proxy dos três registos (nuvem cinzenta) deixa tudo como antes, com o DNS na Cloudflare. Para tirar a Cloudflare de vez: repor os nameservers `dns1`–`dns4.interweb.ao` na Interweb (os registos lá continuam iguais).
+
+**Por confirmar:** a renovação dos certificados do Caddy com o proxy ligado (primeira por volta de 30 dias antes de expirar). Se falhar, usa-se o certificado de origem da Cloudflare no Caddy.
 
 ### Passo 8. Primeiro administrador do backoffice
 
@@ -270,7 +309,7 @@ cd /srv/vn-invoice/code/deploy/production && nano app.env
 4. Construir, migrar e trocar a aplicação:
 
 ```bash
-docker compose --env-file app.env build && docker compose --env-file app.env run --rm tools migrate && docker compose --env-file app.env up -d app
+SENTRY_AUTH_TOKEN="$(cat /srv/vn-invoice/secrets/sentry_auth_token)" docker compose --env-file app.env build && docker compose --env-file app.env run --rm tools migrate && docker compose --env-file app.env up -d app
 ```
 
 5. Voltar atrás sem migrações novas: repor o `APP_VERSION` anterior no `app.env` e `docker compose --env-file app.env up -d app` (a imagem antiga continua no servidor). Com migrações, nunca se desfazem: faz-se uma migração correctiva.
@@ -280,7 +319,8 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 ## 4. Pendente nesta fase
 
 - Criar as contas do UptimeRobot (§5) e da Backblaze (§2) e o primeiro restauro real de uma cópia de produção.
-- Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`.
+- Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`. A Cloudflare (proxy desde 07/11/2026) passa a ser subcontratante e entra no inventário e na política.
+- Os avisos do `reverse_proxy` no registo do Caddy mostram o caminho completo: o filtro que esconde tokens só se aplica ao registo de acessos.
 
 ## 5. Monitorização externa e página de estado (D-38)
 

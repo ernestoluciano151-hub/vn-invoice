@@ -20,6 +20,7 @@ import {
 } from "@/modules/plans/domain/catalog";
 import type { PendingOrder } from "@/modules/subscriptions/orders-store";
 import type { OrderPaymentView } from "@/components/subscription/order-payment";
+import { PLAN_PITCH, PRICE_TAX_NOTE } from "@/components/subscription/plan-pitch";
 
 /** O que a empresa pode pedir agora (lido no servidor). */
 export type OrderingView = {
@@ -35,14 +36,6 @@ export type OrderingView = {
 };
 
 const NO_ORDERING: OrderingView = { canOrder: false, forSale: [], pending: null, current: null, payment: { reference: false, attempt: null } };
-
-/** Para quem é cada plano, na voz do cliente. Sem números: os limites vêm do catálogo. */
-const PLAN_PITCH: Partial<Record<CatalogPlan["code"], string>> = {
-  START: "Comece hoje a passar facturas com aspecto profissional, sem compromisso nem fidelização.",
-  ESSENCIAL: "O seu negócio já não cabe num caderno. Tenha clientes, facturas e o que falta receber organizados num só sítio.",
-  PRO: "A sua equipa factura todos os dias? Trabalhem em conjunto e deixem de ficar sem documentos a meio do mês.",
-  MAX: "Para empresas com muito movimento. Mais pessoas a facturar e margem folgada para os meses mais fortes.",
-};
 
 const SUBSCRIPTION_FAQ: FaqItem[] = [
   {
@@ -82,7 +75,7 @@ const SUBSCRIPTION_FAQ: FaqItem[] = [
   },
   {
     question: "Os preços incluem IVA?",
-    answer: "Estamos a confirmar o enquadramento fiscal da subscrição com o contabilista. Quando estiver confirmado, fica escrito aqui.",
+    answer: PRICE_TAX_NOTE,
   },
   {
     question: "Preciso de mais utilizadores ou documentos do que o Max.",

@@ -144,7 +144,7 @@
 | Item | Estado |
 |---|---|
 | Cliente da API (token com `resource`, cache, cobranças, consulta, procura) | ✅ Testado com respostas fictícias na forma da documentação oficial. **Falta:** o ensaio real com o START (D-34) |
-| Webhook `POST /api/webhooks/easypay` (regista, responde, reconsulta depois) | ✅ Testado. DNS `pagamentos-teste` criado a 04/11/2026. **Falta:** aplicar o Caddy no servidor e configurar o webhook no portal |
+| Webhook `POST /api/webhooks/easypay` (regista, responde, reconsulta depois) | ✅ Testado. Em produção responde em `https://vninvoice.co.ao/api/webhooks/easypay` (hoje `503`, pagamentos desligados) e a Cloudflare deixa passar um `POST` de servidor (verificado a 08/11/2026). O subdomínio `pagamentos-teste` deixou de ser preciso. **Falta:** configurar o webhook no portal da EasyPay (passo 5 do ensaio revisto) |
 | Tentativas e referência gerada com o pedido, na página da subscrição | ✅ Testado (unidade, integração e e2e). Widget em espera (D-32) |
 | Activação idempotente, renovação que vigora no dia certo, trial que acaba no pagamento | ✅ Testado, incluindo duas reconsultas ao mesmo tempo |
 | Reconsulta de 5 em 5 minutos e expiração das tentativas fora do prazo | ✅ Testado |

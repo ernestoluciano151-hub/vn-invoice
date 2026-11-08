@@ -172,7 +172,7 @@ Como encaixam:
 Os segredos **nunca** passam pelo backoffice nem pela base de dados: assim não aparecem em ecrãs, exportações ou cópias de segurança. O backoffice mostra só o estado de cada configuração («definido», «em falta», «ambiente de teste») e o último webhook recebido.
 
 URLs que nós damos à EasyPay ao configurar a conta:
-- webhook (rota criada na Fase 5): `https://vninvoice.co.ao/api/webhooks/easypay` em produção; no ambiente de teste, `https://pagamentos-teste.vninvoice.co.ao/api/webhooks/easypay` (subdomínio no Contabo, decidido a 04/11/2026; falta o registo DNS e a configuração do Caddy);
+- webhook (rota criada na Fase 5): `https://vninvoice.co.ao/api/webhooks/easypay`. O subdomínio `pagamentos-teste` (04/11/2026) servia o ensaio a partir do Mac; com a aplicação em produção deixou de ser preciso (revisão de 08/11/2026, `docs/infra/ensaio-pagamento-real.md`). A 08/11/2026 um `POST` de cliente de servidor chegou à rota através da Cloudflare sem desafio;
 - regresso do widget (`data-redirect-uri`): `https://vninvoice.co.ao/app/pagamentos/retorno`.
 
 A página de pagamento precisa de autorizar o script do widget na política de segurança de conteúdos (CSP). Os outros domínios que o widget carrega só se conhecem no ambiente de teste; não se adivinham.
@@ -216,7 +216,7 @@ Escrita e testada **sem contactar a EasyPay**: os testes usam um fornecedor fals
 
 Testes: `tests/payments/easypay-client.test.ts` (9) e `tests/integration/payments.int.ts` (10).
 
-Falta: o Caddy do subdomínio no servidor (ficheiros prontos em `deploy/placeholder/`), as credenciais de produção postas pelo responsável e o ensaio com o plano START (D-34); ecrã de configuração no backoffice. O widget (E-10) fica em espera.
+Falta: ligar o segredo `easypay_client_secret` no compose de produção, as credenciais postas pelo responsável no servidor e o ensaio com o plano START na própria produção (D-34, procedimento revisto a 08/11/2026 em `docs/infra/ensaio-pagamento-real.md`); ecrã de estado e configuração no backoffice. O widget (E-10) fica em espera. A referência pública da AppyPay (`appypay.stoplight.io`) só mostrava a página de entrada a 08/11/2026; o ensaio confirma contra a API real o que foi lido a 01/11 e 04/11.
 
 **Conciliação diária (05/11/2026, desenvolvimento):** de hora a hora o servidor vê se a volta do dia já correu; a partir das 6h de Luanda compara cada cobrança dos últimos 30 dias com `GET /charges/{id}` e grava o resultado (`payment_reconciliation_runs` e `payment_reconciliation_items`, só de acrescentar). Não muda pagamentos nem activa planos: um pagamento que a EasyPay dá como pago e nós não continua a ser decidido pela reconsulta automática. Backoffice: `/backoffice/pagamentos/conciliacao`, com exportação CSV. Testes: `tests/payments/reconcile.test.ts` e `tests/integration/reconciliation.int.ts`. Limite: sem E-11, só as cobranças criadas pela app. Uma volta que falha não ocupa o dia: a hora seguinte tenta outra vez, até três falhas (índice único parcial, só para as voltas em curso ou concluídas).
 

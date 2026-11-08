@@ -52,9 +52,11 @@ services:
       PLATFORM_AUTH_SECRET_FILE: /run/secrets/platform_auth_secret
       RESEND_API_KEY_FILE: /run/secrets/resend_api_key
       TURNSTILE_SECRET_KEY_FILE: /run/secrets/turnstile_secret_key
+      # Pagamentos (D-34, ligado a 08/11/2026): o ficheiro tem de existir antes do deploy; em falta ou vazio, a
+      # aplicação não arranca, de propósito. Com EASYPAY_ENVIRONMENT=disabled no app.env o segredo fica por usar.
+      EASYPAY_CLIENT_SECRET_FILE: /run/secrets/easypay_client_secret
       # Ligar quando o ficheiro existir (um ficheiro vazio impede o arranque, de propósito):
       # VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key        (com PUSH_ENABLED=true)
-      # EASYPAY_CLIENT_SECRET_FILE: /run/secrets/easypay_client_secret (com EASYPAY_ENVIRONMENT=production)
       # CHATWOOT_HMAC_SECRET_FILE / CHATWOOT_REPORTS_TOKEN_FILE        (com CHATWOOT_ENABLED=true)
     secrets:
       - database_url
@@ -63,7 +65,7 @@ services:
       - resend_api_key
       - turnstile_secret_key
       # - vapid_private_key
-      # - easypay_client_secret
+      - easypay_client_secret
     # O «node» da imagem (uid 1000) lê os segredos (640, grupo vn-secrets) por este grupo extra. No servidor o
     # uid 1000 é a conta «ubuntu», por isso não se dá leitura ao uid; o grupo não tem membros no servidor.
     group_add: ["10001"]
@@ -131,4 +133,4 @@ secrets:
   # deixa passar. Vazia ou ausente, o build corre sem mapas.
   sentry_auth_token: { environment: SENTRY_AUTH_TOKEN }
   # vapid_private_key: { file: /srv/vn-invoice/secrets/vapid_private_key }
-  # easypay_client_secret: { file: /srv/vn-invoice/secrets/easypay_client_secret }
+  easypay_client_secret: { file: /srv/vn-invoice/secrets/easypay_client_secret }

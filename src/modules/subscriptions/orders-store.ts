@@ -216,6 +216,15 @@ export async function pendingOrder(db: PrismaClient, tenantId: string, now = new
 }
 
 /**
+ * Estado de um pedido desta empresa, para a página saber, sem se recarregar toda, quando o pagamento chegou.
+ * Lê só o estado (um registo, pela chave e pela empresa da sessão); um pedido de outra empresa é `null`.
+ */
+export async function orderStatus(db: PrismaClient, tenantId: string, orderId: string, now = new Date()): Promise<OrderStatus | null> {
+  const row = await db.subscriptionOrder.findFirst({ where: { id: orderId, tenantId }, select: { status: true, expiresAt: true } });
+  return row ? effectiveOrderStatus({ status: row.status as OrderStatus, expiresAt: row.expiresAt }, now) : null;
+}
+
+/**
  * Pedidos por pagar que passaram do prazo passam a expirados (condicional: cada um uma só vez). Um pedido com
  * referência na EasyPay ainda por fechar espera a margem de confirmação (SETTLEMENT_GRACE_MINUTES): um pagamento
  * feito no último minuto pode só ser confirmado depois do prazo.

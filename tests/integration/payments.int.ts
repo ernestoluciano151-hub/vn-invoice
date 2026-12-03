@@ -26,6 +26,7 @@ import { switchStartedContracts } from "../../src/modules/subscriptions/activati
 import { ORDER_MESSAGES } from "../../src/modules/subscriptions/domain/orders.ts";
 import { cancelOrder, expireOrders, ORDER_HAS_REFERENCE, placeOrder } from "../../src/modules/subscriptions/orders-store.ts";
 import { ensureSubscription } from "../../src/modules/subscriptions/store.ts";
+import { createPaymentReceivedNotifier } from "../../src/modules/subscriptions/payment-received-notifier.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const DAY = 86_400_000;
@@ -227,6 +228,73 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     assert.equal((await base.subscription.findUniqueOrThrow({ where: { tenantId: A.id } })).periodEndsAt?.getTime(), contract.endsAt.getTime());
     const mine = audits.filter((a) => a.tenantId === A.id).map((a) => a.action);
     assert.deepEqual(mine.sort(), ["payment.confirmed", "subscription.activated"]);
+  });
+
+  test("pagamento recebido: um email por pagamento, só aos proprietários, mesmo com duas confirmações ao mesmo tempo", async () => {
+    const A = await company("recebido");
+    // Proprietário e administrador: só o proprietário recebe (decisão do responsável, 03/12/2026).
+    const admin = `user-admin-${run}`;
+    await base.user.create({ data: { id: admin, name: "Admin", email: `delivered+admin-${run}@resend.dev`, emailVerified: true } });
+    await base.member.create({ data: { id: `member-owner-${run}`, organizationId: A.id, userId: owner, role: "owner", createdAt: new Date() } });
+    await base.member.create({ data: { id: `member-admin-${run}`, organizationId: A.id, userId: admin, role: "admin", createdAt: new Date() } });
+    const fake = fakeProvider();
+    const orderId = await order(A.id, "START", "MONTHLY");
+    const attempt = await referenceAttempt(A.id, orderId, fake);
+
+    const sent: { kind: string; to: string; subject: string; text: string }[] = [];
+    const notices: AuditEntry[] = [];
+    const notify = createPaymentReceivedNotifier(base, {
+      enqueue: async (kind, m) => void sent.push({ kind, to: m.to, subject: m.subject, text: m.text }),
+      audit: async (e) => void notices.push(e),
+      subscriptionUrl: "http://localhost:3000/app/subscription",
+      formatAmount: (amount) => `${amount} Kz`,
+    });
+    const calls: string[] = [];
+    const onPaid = async (paid: Parameters<typeof notify>[0]) => {
+      calls.push(paid.attemptId);
+      return notify(paid);
+    };
+
+    assert.equal(await settleAttempt(base, fake.provider, { attemptId: attempt.id }, { audit, onPaid }), "pending");
+    assert.equal(sent.length, 0, "por pagar: nenhum email");
+
+    fake.settleCharge(attempt.merchantTransactionId, { state: "paid" });
+    const outcomes = await Promise.all([
+      settleAttempt(base, fake.provider, { attemptId: attempt.id }, { audit, onPaid }),
+      settleAttempt(base, fake.provider, { attemptId: attempt.id }, { audit, onPaid }),
+    ]);
+    assert.deepEqual(outcomes.sort(), ["already_paid", "paid"]);
+    assert.deepEqual(calls, [attempt.id], "o aviso só se pede na confirmação");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].kind, "subscription");
+    assert.equal(sent[0].to, `delivered+payments-${run}@resend.dev`);
+    assert.equal(sent[0].subject, "Pagamento recebido: plano Start de Empresa recebido activo");
+    assert.match(sent[0].text, /Recebemos o pagamento de 6500\.00 Kz de Empresa recebido no VN INVOICE/);
+    assert.match(sent[0].text, new RegExp(`entidade 00123, referência ${attempt.reference!.number}\\.`));
+    assert.match(sent[0].text, /Este email confirma o pagamento e não substitui a factura\./);
+    assert.deepEqual(notices.map((n) => n.metadata), [{ kind: "payment_received", recipients: 1 }]);
+
+    // Pedido repetido (outra volta, ou a equipa a reconsultar): a chave única não deixa enviar outra vez.
+    const contract = await base.subscriptionContract.findFirstOrThrow({ where: { tenantId: A.id } });
+    const again = await notify({ tenantId: A.id, attemptId: attempt.id, contractId: contract.id, amount: "6500.00", paidAt: new Date(), startsAt: contract.startsAt, endsAt: contract.endsAt, reference: null });
+    assert.equal(again, "skipped");
+    assert.equal(sent.length, 1);
+  });
+
+  test("o aviso falhar não desfaz a confirmação", async () => {
+    const A = await company("aviso-falha");
+    const fake = fakeProvider();
+    const orderId = await order(A.id, "START", "MONTHLY");
+    const attempt = await referenceAttempt(A.id, orderId, fake);
+    fake.settleCharge(attempt.merchantTransactionId, { state: "paid" });
+    const outcome = await settleAttempt(base, fake.provider, { attemptId: attempt.id }, {
+      audit,
+      onPaid: async () => {
+        throw new Error("fila de emails em baixo");
+      },
+    });
+    assert.equal(outcome, "paid");
+    assert.equal((await base.subscription.findUniqueOrThrow({ where: { tenantId: A.id } })).status, "active");
   });
 
   test("valor diferente do pedido: revisão, sem contrato", async () => {

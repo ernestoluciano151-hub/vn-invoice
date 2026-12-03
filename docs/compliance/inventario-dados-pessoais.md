@@ -32,7 +32,7 @@ As cópias de segurança da base são cifradas (age) e guardadas no servidor e, 
 | Serviço | Região | O que recebe | O que não recebe |
 |---|---|---|---|
 | **Contabo** (alojamento) | UE | Tudo o que está no §2 (é o servidor) | |
-| **Resend** (email) | Por confirmar na conta | Email e nome do destinatário e o texto do email, incluindo os links de verificação, recuperação e convite (com o token de uso único); nos envios de documentos, o PDF anexado e o email do cliente final indicado pela empresa | Senhas |
+| **Resend** (email) | Por confirmar na conta | Email e nome do destinatário e o texto do email, incluindo os links de verificação, recuperação e convite (com o token de uso único); nos envios de documentos, o PDF anexado e o email do cliente final indicado pela empresa; no «Pagamento recebido» (desde 03/12/2026, só ao proprietário), o nome da empresa, o plano, o valor, a data e a entidade e referência pagas (sem telemóvel, cartão nem IBAN) | Senhas |
 | **Cloudflare Turnstile** (desafio anti-robôs) | Global | O pedido do browser no registo e na entrada (IP e sinais do browser, recolhidos pela Cloudflare) | Nome, email, NIF |
 | **Cloudflare** (DNS e proxy de `vninvoice.co.ao`, `www` e `admin`, desde 07/11/2026) | Global (atende no ponto mais próximo, Luanda) | Todo o tráfego desses nomes: a Cloudflare decifra o HTTPS e cifra-o de novo até ao servidor. Passam por ela o IP do visitante, os cabeçalhos e cookies de sessão e o conteúdo das páginas e formulários, incluindo dados fiscais. Guarda em cache só os ficheiros estáticos públicos (`/_next/static`) | O `pagamentos-teste` (webhook EasyPay) e o email, que não passam pelo proxy |
 | **EasyPay / AppyPay** (pagamentos) | Angola | Valor, identificador interno da cobrança, a descrição fixa «Subscricao VN INVOICE» | Nome, email ou NIF das pessoas |
@@ -40,7 +40,7 @@ As cópias de segurança da base são cifradas (age) e guardadas no servidor e, 
 | **Umami Cloud** (estatísticas) | UE | Visitas às páginas públicas: caminho sem query nem tokens, origem, idioma, ecrã, título da página; o IP chega como em qualquer pedido | Páginas da app e do backoffice (cancelado no browser); cookies (o Umami não usa) |
 | **Serviços de push dos browsers** (Google, Mozilla, Apple) | Global | A notificação cifrada para o endereço do browser | O conteúdo em claro (vai cifrado de ponta a ponta) |
 | **Chatwoot** (suporte, por instalar num servidor nosso) | UE (nosso servidor) | Nome da pessoa, id interno, empresa e papel, e o que a pessoa escrever na conversa | NIF, documentos, valores, emails de clientes (`src/modules/support/domain/identity.ts`) |
-| **Backblaze B2** (cópias da base, D-39) | UE (Amesterdão) | A cópia diária da base inteira, **cifrada com age antes de sair do servidor** (a chave privada fica só com o responsável) | A chave para a decifrar |
+| **Backblaze B2** (cópias da base, D-39; **ainda não recebe nada** a 24/11/2026: a conta tem de ser na região EU Central e está pedida ao apoio da Backblaze; até lá as cópias ficam só no servidor) | UE (Amesterdão) | A cópia diária da base inteira, **cifrada com age antes de sair do servidor** (a chave privada fica só com o responsável) | A chave para a decifrar |
 | **UptimeRobot** (monitorização, D-38) | UE (Eslováquia) | Nada pessoal: visita endereços públicos de 5 em 5 minutos | |
 | **Brevo e Listmonk** (marketing, Fase 7) | Por decidir | Só quem deu consentimento, depois do parecer (J-06) | Nada é enviado hoje |
 | **Microsoft 365** (`suporte@`, D-36) | Por confirmar | Os emails que as pessoas mandarem para o suporte | |

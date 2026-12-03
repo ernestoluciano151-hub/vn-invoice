@@ -10,6 +10,8 @@ import { newDocument } from "../src/modules/documents/domain/lifecycle.ts";
 import type { StoredDocument } from "../src/modules/documents/stored.ts";
 import { PAYMENTS_UNAVAILABLE } from "../src/modules/payments/domain/messages.ts";
 import { SUBSCRIPTION_EXPIRED } from "../src/modules/subscriptions/domain/messages.ts";
+import type { ProviderCharge } from "../src/modules/payments/domain/provider.ts";
+import { ensureReference, openAttempt, settleAttempt, type SettlementProvider } from "../src/modules/payments/store.ts";
 import { placeOrder } from "../src/modules/subscriptions/orders-store.ts";
 import { scopedToTenant } from "../src/modules/tenancy/tenant-client.ts";
 import { canRun, databaseUrl, issueProformaInPage, newTestAccount, registerWithCompany, removeTestAccount, seedProformaDraft } from "./helpers.ts";
@@ -200,6 +202,90 @@ test.describe("subscrição", () => {
       await expect(page).toHaveURL(/\/app\/conta$/);
     });
 
+    expect(errors).toEqual([]);
+  });
+});
+
+/**
+ * Fornecedor falso, só deste teste: a EasyPay está desligada nos e2e. Faz o papel da API (a referência e, depois,
+ * a cobrança paga) para o servidor confirmar como em produção. Nada daqui chega a um serviço externo.
+ */
+function fakeProvider() {
+  const charges = new Map<string, ProviderCharge>();
+  const provider: SettlementProvider = {
+    name: "fake-e2e",
+    async createReferenceCharge(input) {
+      const charge: ProviderCharge = {
+        providerChargeId: randomUUID(),
+        merchantTransactionId: input.merchantTransactionId,
+        amount: input.amount,
+        currency: "AOA",
+        state: "pending",
+        reference: { number: String(randomInt(100_000_000, 999_999_999)), entity: "00123", dueDate: new Date(Date.now() + 86_400_000).toISOString() },
+        feeAmount: null,
+      };
+      charges.set(charge.providerChargeId, charge);
+      return { ...charge };
+    },
+    async getCharge(id) {
+      const charge = charges.get(id);
+      return charge ? { ...charge } : null;
+    },
+    async findChargeByMerchantTransactionId(merchantTransactionId) {
+      const found = [...charges.values()].find((c) => c.merchantTransactionId === merchantTransactionId);
+      return found ? { ...found } : null;
+    },
+  };
+  const pay = () => charges.forEach((c) => void (c.state = "paid"));
+  return { provider, pay };
+}
+
+test.describe("pagamento confirmado com a página aberta", () => {
+  test.skip(!canRun, "sem BETTER_AUTH_SECRET ou DATABASE_URL");
+  const account = newTestAccount("e2e-paid");
+
+  test.afterAll(async () => {
+    await removeTestAccount(account.email);
+  });
+
+  // Ensaio real de 03/12/2026: o servidor confirmou 9 segundos depois do pagamento, mas a página continuou em
+  // «À espera de pagamento». Agora pergunta de 5 em 5 segundos e mostra o plano sem o cliente recarregar.
+  test("a página mostra «Pagamento recebido» e o plano activo sem recarregar", async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await registerWithCompany(page, account);
+    const { tenantId, userId } = await seedProformaDraft(account, `delivered+paid-${randomUUID().slice(0, 8)}@resend.dev`);
+    await putPlansOnSale(tenantId);
+
+    const fake = fakeProvider();
+    const db = createPrismaClient(databaseUrl!);
+    try {
+      const placed = await placeOrder(db, tenantId, userId, { planCode: "PRO", duration: "QUARTERLY" });
+      expect(placed.ok, JSON.stringify(placed)).toBe(true);
+      if (!placed.ok) return;
+      const opened = await openAttempt(db, { tenantId, orderId: placed.orderId, userId, channel: "reference" });
+      expect(opened.ok).toBe(true);
+      if (!opened.ok) return;
+      const attempt = await ensureReference(db, fake.provider, { tenantId, attemptId: opened.attempt.id, description: "Subscricao VN INVOICE" });
+
+      await page.goto("/app/subscription");
+      const card = page.getByRole("region", { name: "Pedido por pagar" });
+      await expect(card.getByText(attempt.reference!.number)).toBeVisible();
+      await expect(card.getByText("À espera de pagamento")).toBeVisible();
+      await expect(page.getByText(/A compra de um plano abre quando/)).toHaveCount(0);
+
+      // O cliente paga e o servidor confirma na «API» (o que o webhook ou a reconsulta fazem em produção).
+      fake.pay();
+      expect(await settleAttempt(db, fake.provider, { attemptId: attempt.id }, { audit: async () => {} })).toBe("paid");
+
+      // Sem recarregar: a verificação de 5 em 5 segundos dá pelo pagamento.
+      await expect(page.getByText("Pagamento recebido")).toBeVisible({ timeout: 12_000 });
+      await expect(card).toHaveCount(0);
+      await expect(page.getByText("Activa", { exact: true })).toBeVisible();
+    } finally {
+      await db.$disconnect();
+    }
     expect(errors).toEqual([]);
   });
 });

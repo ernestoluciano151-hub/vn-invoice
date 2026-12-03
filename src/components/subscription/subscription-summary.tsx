@@ -64,8 +64,7 @@ export function SubscriptionSummary({ view }: { view: SubscriptionSummaryView })
       </div>
       <p className="text-xs leading-relaxed text-ink-subtle">
         Contam para os documentos do mês as facturas, facturas-recibo, globais, de adiantamento e notas de débito. Notas de crédito, recibos e
-        pró-formas não contam. A compra de um plano abre quando os pagamentos por referência no Multicaixa Express ou ATM estiverem
-        disponíveis.
+        pró-formas não contam.
       </p>
     </GlassCard>
   );

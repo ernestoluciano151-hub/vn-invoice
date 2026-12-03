@@ -12,7 +12,7 @@ import { createPrismaClient } from "../../src/lib/server/prisma-factory.ts";
 import { databaseErrorCode } from "../../src/lib/server/database-error.ts";
 import type { AuditEntry } from "../../src/modules/audit/domain/audit-entry.ts";
 import { ORDER_MESSAGES } from "../../src/modules/subscriptions/domain/orders.ts";
-import { cancelOrder, pendingOrder, placeOrder, quoteFor } from "../../src/modules/subscriptions/orders-store.ts";
+import { cancelOrder, orderStatus, pendingOrder, placeOrder, quoteFor } from "../../src/modules/subscriptions/orders-store.ts";
 import { createSubscriptionScheduler } from "../../src/modules/subscriptions/scheduler.ts";
 import { ensureSubscription } from "../../src/modules/subscriptions/store.ts";
 import { scopedToTenant } from "../../src/modules/tenancy/tenant-client.ts";
@@ -133,7 +133,10 @@ describe("pedidos de plano e códigos promocionais", { skip: !url && "sem TEST_D
 
     assert.deepEqual(await placeOrder(base, A.id, owner, { planCode: "MAX", duration: "ANNUAL" }), { ok: false, error: ORDER_MESSAGES.pendingExists });
     assert.equal((await pendingOrder(base, A.id))?.id, placed.orderId);
+    assert.equal(await orderStatus(base, A.id, placed.orderId), "pending");
+    assert.equal(await orderStatus(base, A.id, placed.orderId, new Date(now.getTime() + 72 * HOUR)), "expired", "fora do prazo já não está por pagar");
     assert.equal(await cancelOrder(base, A.id, placed.orderId), true);
+    assert.equal(await orderStatus(base, A.id, placed.orderId), "cancelled");
     assert.equal(await cancelOrder(base, A.id, placed.orderId), false, "cancelar duas vezes não faz nada");
     assert.equal(await pendingOrder(base, A.id), null);
     assert.ok((await placeOrder(base, A.id, owner, { planCode: "MAX", duration: "ANNUAL" })).ok);
@@ -267,6 +270,8 @@ describe("pedidos de plano e códigos promocionais", { skip: !url && "sem TEST_D
     assert.ok(placed.ok);
     assert.equal(await cancelOrder(base, B.id, placed.orderId), false);
     assert.equal(await pendingOrder(base, B.id), null);
+    assert.equal(await orderStatus(base, B.id, placed.orderId), null, "B não sabe o estado do pedido de A");
+    assert.equal(await orderStatus(base, A.id, randomUUID()), null);
     assert.equal(await scopedToTenant(base, B.id).subscriptionOrder.count({ where: { id: placed.orderId } }), 0);
     assert.equal((await base.subscriptionOrder.findUniqueOrThrow({ where: { id: placed.orderId } })).status, "pending");
   });

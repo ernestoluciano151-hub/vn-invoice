@@ -89,8 +89,11 @@ propósito). Por isso o ficheiro cria-se **antes** do deploy do compose novo.
 - A conta bancária de liquidação aparece verificada (E-07).
 - Na aplicação de referências «VERSAO REF BCS», separador Programador: a chave do método (`REF_…`).
 - Na página de credenciais: o `client_id` e o `client_secret` (válido até 29/07/2027).
-- O `resource` (Merchant Resource) da operação «Get a token». Se o portal não o mostrar, pede-se ao gestor
-  comercial da EasyPay.
+- O `resource` não está no portal: é fixo por ambiente e vem no guia «07 - Gerir e criar Client Secret & Client ID» do portal EasyPay do Banco BCS (`easypay.bancobcs.ao`), enviado pelo banco ao responsável e recebido a 03/12/2026. Produção
+  `bee57785-7a19-4f1c-9c8d-aa03f2f0e333`; teste `2aed7612-de64-46b5-9e59-1f48f8902d14`. Não é segredo. O mesmo
+  conjunto de guias (08 e 09) confirma o separador Programador da aplicação REF, a chave do método («Métodos de
+  pagamento (Chaves)», que aparece como `REF_…`) e o formulário do webhook (nome, descrição, URL, método HTTP).
+  Os PDFs não entram no repositório: o exemplo do guia 07 traz um `client_id` e um `client_secret` que não são nossos.
 
 ### 2. Agente (depois de autorizado): ligar o segredo no compose
 
@@ -116,7 +119,7 @@ No `app.env` (`/srv/vn-invoice/code/deploy/production/app.env`), com um editor, 
 EASYPAY_ENVIRONMENT=production
 EASYPAY_ALLOW_PRODUCTION=true
 EASYPAY_TOKEN_URL=https://login.microsoftonline.com/auth.appypay.co.ao/oauth2/token
-EASYPAY_TOKEN_RESOURCE=<Merchant Resource, um UUID>
+EASYPAY_TOKEN_RESOURCE=bee57785-7a19-4f1c-9c8d-aa03f2f0e333
 EASYPAY_CLIENT_ID=<client_id>
 EASYPAY_REF_METHOD=REF_<chave do método>
 ```
@@ -166,3 +169,31 @@ Na aplicação de referências, separador Programador: «Activar webhook». Em W
 
 O responsável decide se as vendas ficam abertas (EasyPay ligada) ou se volta a desligar até ao F-17 (ver Riscos).
 O resultado fica no doc. 07 (Fase 5) e no doc. 05 §9.
+
+## Resultado (03/12/2026)
+
+O ensaio passou. O responsável pagou o START mensal no Multicaixa Express e o plano activou-se sozinho, sem
+nenhum passo à mão. Os dados vêm da base de produção (consulta só de leitura feita pelo responsável) e dos ecrãs.
+
+| Momento (hora de Luanda) | O quê |
+|---|---|
+| 11:38 e 11:39 | Duas tentativas anteriores falharam: a API de produção da EasyPay respondia `500.30`. Os pedidos ficaram cancelados e as tentativas expiradas, sem cobrança. A EasyPay confirmou a falha do lado deles e a correcção por volta das 12:20 |
+| 12:26:08 | Pedido, tentativa e referência criados (entidade 11620, «VERSÃO DE NEGÓCIOS»). Chegou logo um webhook `Pending` |
+| 12:27:28 | Pagamento de 6 500,00 Kz no Multicaixa Express (hora do comprovativo) |
+| 12:27:35 | Webhook `Success` recebido (7 segundos depois do pagamento) |
+| 12:27:36 | Consulta da cobrança na API e tentativa fechada como paga |
+| 12:27:37 | `payment.confirmed` e `subscription.activated` na auditoria: plano Start pago até 3 de Janeiro de 2027 |
+
+- **A confirmação veio pelo webhook**, verificado na API, como desenhado. A reconsulta de 5 em 5 minutos não foi precisa.
+- **Comissão** (`fee_amount`): 25,00 Kz em 6 500,00 Kz.
+- **Prazo da referência devolvido pela EasyPay: 24 horas** (até 04/12/2026 às 12:26), e não as 72 horas que os
+  textos e os Termos indicam (E-06). Fica por decidir com o responsável: aceitar as 24 horas (textos e Termos, J-13)
+  ou pedir 72 horas à EasyPay.
+- **Página:** o servidor confirmou 9 segundos depois do pagamento, mas a página relia-se de 15 em 15 segundos e
+  pareceu atrasada. Passou a perguntar de 5 em 5 segundos (e logo ao voltar à página) e a dizer «Pagamento
+  recebido» (e2e `pagamento confirmado com a página aberta`). Saiu também a frase que dizia que a compra de um
+  plano ainda não abria.
+- **Sem email nem SMS ao cliente:** a EasyPay não avisa o pagador. Passou a sair o nosso email «Pagamento recebido»
+  (texto aprovado pelo responsável a 03/12/2026, só ao proprietário, com a frase de que não substitui a factura).
+  O SMS da EasyPay obrigaria a enviar-lhes o telemóvel do cliente (inventário de dados pessoais).
+- **Falta:** a conciliação do dia seguinte no backoffice sem diferenças.

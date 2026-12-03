@@ -249,7 +249,7 @@ export function PendingOrderCard({ order, canCancel, payment }: { order: Pending
         promoDiscount={order.promoDiscount}
         total={order.amountDue}
       />
-      <OrderPayment amount={order.amountDue} expiresAt={order.expiresAt} payment={payment} canPay={canCancel} />
+      <OrderPayment orderId={order.id} amount={order.amountDue} expiresAt={order.expiresAt} payment={payment} canPay={canCancel} />
       {canCancel && !payment.attempt?.reference && (
         <div className="flex justify-end">
           <GlassButton variant="ghost" size="sm" onClick={() => setConfirming(true)}>

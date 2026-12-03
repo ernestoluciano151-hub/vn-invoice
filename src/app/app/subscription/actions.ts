@@ -9,9 +9,9 @@ import { refresh } from "next/cache";
 import { prisma } from "@/lib/server/prisma";
 import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenant-action";
 import { recordAudit } from "@/modules/audit/recorder";
-import type { OrderQuote } from "@/modules/subscriptions/domain/orders";
+import type { OrderQuote, OrderStatus } from "@/modules/subscriptions/domain/orders";
 import type { SubscriptionStatus } from "@/modules/subscriptions/domain/status";
-import { cancelOrder, ORDER_HAS_REFERENCE, placeOrder, quoteFor, type OrderInput } from "@/modules/subscriptions/orders-store";
+import { cancelOrder, ORDER_HAS_REFERENCE, orderStatus, placeOrder, quoteFor, type OrderInput } from "@/modules/subscriptions/orders-store";
 import { ensureSubscription } from "@/modules/subscriptions/store";
 import { paymentProvider } from "@/lib/server/payments";
 import { PAYMENTS_UNAVAILABLE } from "@/modules/payments/domain/messages";
@@ -119,4 +119,18 @@ export async function cancelSubscriptionOrder(orderId: string): Promise<ActionRe
   await recordAudit({ action: "subscription.order_cancelled", tenantId, actorId: userId, targetType: "subscription_order", targetId: id });
   refresh();
   return ok(undefined);
+}
+
+/**
+ * Estado do pedido por pagar, para a página saber quando o pagamento chegou sem se recarregar toda. Qualquer
+ * membro que vê a subscrição pode perguntar; a empresa vem da sessão e um pedido de outra empresa não existe.
+ * Só lê: quem confirma o pagamento é o servidor, pelo aviso da EasyPay verificado na API.
+ */
+export async function subscriptionOrderStatus(orderId: string): Promise<ActionResult<OrderStatus>> {
+  const guard = await tenantAction("subscription", "view");
+  if (!guard.ok) return guard;
+  const id = String(orderId);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return failure("Este pedido não existe.");
+  const status = await orderStatus(prisma, guard.value.tenantId, id);
+  return status ? ok(status) : failure("Este pedido não existe.");
 }

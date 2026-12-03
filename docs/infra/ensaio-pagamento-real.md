@@ -169,3 +169,30 @@ Na aplicação de referências, separador Programador: «Activar webhook». Em W
 
 O responsável decide se as vendas ficam abertas (EasyPay ligada) ou se volta a desligar até ao F-17 (ver Riscos).
 O resultado fica no doc. 07 (Fase 5) e no doc. 05 §9.
+
+## Resultado (03/12/2026)
+
+O ensaio passou. O responsável pagou o START mensal no Multicaixa Express e o plano activou-se sozinho, sem
+nenhum passo à mão. Os dados vêm da base de produção (consulta só de leitura feita pelo responsável) e dos ecrãs.
+
+| Momento (hora de Luanda) | O quê |
+|---|---|
+| 11:38 e 11:39 | Duas tentativas anteriores falharam: a API de produção da EasyPay respondia `500.30`. Os pedidos ficaram cancelados e as tentativas expiradas, sem cobrança. A EasyPay confirmou a falha do lado deles e a correcção por volta das 12:20 |
+| 12:26:08 | Pedido, tentativa e referência criados (entidade 11620, «VERSÃO DE NEGÓCIOS»). Chegou logo um webhook `Pending` |
+| 12:27:28 | Pagamento de 6 500,00 Kz no Multicaixa Express (hora do comprovativo) |
+| 12:27:35 | Webhook `Success` recebido (7 segundos depois do pagamento) |
+| 12:27:36 | Consulta da cobrança na API e tentativa fechada como paga |
+| 12:27:37 | `payment.confirmed` e `subscription.activated` na auditoria: plano Start pago até 3 de Janeiro de 2027 |
+
+- **A confirmação veio pelo webhook**, verificado na API, como desenhado. A reconsulta de 5 em 5 minutos não foi precisa.
+- **Comissão** (`fee_amount`): 25,00 Kz em 6 500,00 Kz.
+- **Prazo da referência devolvido pela EasyPay: 24 horas** (até 04/12/2026 às 12:26), e não as 72 horas que os
+  textos e os Termos indicam (E-06). Fica por decidir com o responsável: aceitar as 24 horas (textos e Termos, J-13)
+  ou pedir 72 horas à EasyPay.
+- **Página:** o servidor confirmou 9 segundos depois do pagamento, mas a página relia-se de 15 em 15 segundos e
+  pareceu atrasada. Passou a perguntar de 5 em 5 segundos (e logo ao voltar à página) e a dizer «Pagamento
+  recebido» (e2e `pagamento confirmado com a página aberta`). Saiu também a frase que dizia que a compra de um
+  plano ainda não abria.
+- **Sem email nem SMS ao cliente:** não existe ainda o email «Pagamento recebido»; o texto espera aprovação do
+  responsável. O SMS da EasyPay obrigaria a enviar-lhes o telemóvel do cliente (inventário de dados pessoais).
+- **Falta:** a conciliação do dia seguinte no backoffice sem diferenças.

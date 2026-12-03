@@ -2,14 +2,20 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { subscriptionOrderStatus } from "@/app/app/subscription/actions";
+import { useToast } from "@/components/ui/toast";
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import { PAYMENTS_UNAVAILABLE } from "@/modules/payments/domain/messages";
 import type { AttemptView } from "@/modules/payments/store";
 
 const DATE_TIME = new Intl.DateTimeFormat("pt-AO", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Luanda" });
 
-/** De quanto em quanto tempo a página volta a ler o pedido no servidor enquanto espera pelo pagamento. */
-const REFRESH_MS = 15_000;
+/**
+ * De quanto em quanto tempo a página pergunta ao servidor se o pedido já foi pago. A pergunta só lê o estado do
+ * pedido; a página inteira só volta a ser lida quando ele muda. No ensaio real de 03/12/2026 o servidor confirmou
+ * 9 segundos depois do pagamento, mas a página, que se relia de 15 em 15 segundos, pareceu atrasada.
+ */
+const CHECK_MS = 5_000;
 
 /** O que a página sabe sobre o pagamento do pedido (lido no servidor). */
 export type OrderPaymentView = {
@@ -28,26 +34,59 @@ function deadline(orderExpiresAt: string, dueAt: string | null): Date {
 /**
  * Pagamento do pedido por referência (por agora o único meio, decidido a 04/11/2026). A referência gera-se com
  * o pedido; aqui só se mostra. Não há confirmação à mão: quando a EasyPay avisa que a referência foi paga, o
- * servidor confirma na API e activa o plano. Enquanto espera, a página volta a ler o estado no servidor, para o
- * plano aparecer assim que estiver activo.
+ * servidor confirma na API e activa o plano. Enquanto espera, e só com a página à vista, pergunta pelo estado do
+ * pedido; quando deixa de estar por pagar, a página volta a ser lida e, se foi pago, diz «Pagamento recebido».
+ * Também pergunta logo ao voltar à página (por exemplo, depois de pagar no Multicaixa Express no telemóvel).
  */
-export function OrderPayment({ amount, expiresAt, payment, canPay }: { amount: string; expiresAt: string; payment: OrderPaymentView; canPay: boolean }) {
+export function OrderPayment({
+  orderId,
+  amount,
+  expiresAt,
+  payment,
+  canPay,
+}: {
+  orderId: string;
+  amount: string;
+  expiresAt: string;
+  payment: OrderPaymentView;
+  canPay: boolean;
+}) {
   const router = useRouter();
+  const toast = useToast();
   const waiting = Boolean(payment.attempt?.reference);
 
   useEffect(() => {
     if (!waiting) return;
     const until = new Date(expiresAt).getTime();
-    const tick = () => {
-      if (document.visibilityState === "visible" && Date.now() < until) router.refresh();
+    let busy = false;
+    let done = false;
+    const check = async () => {
+      if (done || busy || document.visibilityState !== "visible" || Date.now() >= until) return;
+      busy = true;
+      try {
+        const result = await subscriptionOrderStatus(orderId);
+        if (done || !result.ok || result.value === "pending") return;
+        done = true;
+        if (result.value === "paid") toast({ tone: "success", title: "Pagamento recebido", description: "O plano já está activo." });
+        router.refresh();
+      } catch {
+        // Sem rede por momentos (comum ao voltar de outra aplicação): pergunta-se outra vez na próxima volta.
+      } finally {
+        busy = false;
+      }
     };
-    const timer = window.setInterval(tick, REFRESH_MS);
-    document.addEventListener("visibilitychange", tick);
+    const timer = window.setInterval(check, CHECK_MS);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
     return () => {
+      done = true;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
     };
-  }, [waiting, expiresAt, router]);
+  }, [waiting, orderId, expiresAt, router, toast]);
 
   const { attempt } = payment;
   if (attempt?.reference) {

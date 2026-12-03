@@ -8,8 +8,18 @@
 
 ARG NODE_IMAGE=node:24-bookworm-slim
 
+# Base das fases que correm o Prisma CLI (gerar o cliente e migrar). A imagem slim não traz o OpenSSL; sem ele o
+# Prisma não sabe que versão usar, avisa («Prisma failed to detect the libssl/openssl version») e descarrega o
+# motor de migrações para o OpenSSL 1.1. Com o pacote, descarrega o do OpenSSL 3, que precisa da libssl.so.3 em
+# tempo de execução: por isso a construção (onde o motor é descarregado) e as ferramentas (onde corre) partem
+# ambas desta base. A aplicação não usa motores do Prisma (adaptador pg) e fica sem o pacote. Ensaiado a 24/11/2026.
+FROM ${NODE_IMAGE} AS prisma-base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*
+
 # Dependências (inclui as de desenvolvimento, precisas para o build e para o Prisma CLI).
-FROM ${NODE_IMAGE} AS deps
+FROM prisma-base AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -42,7 +52,7 @@ RUN --mount=type=secret,id=sentry_auth_token,required=false \
 
 # Ferramentas: migrações e scripts de operação, com o node_modules completo. Corre só quando é chamado
 # (perfil «tools» no compose), nunca fica a correr.
-FROM ${NODE_IMAGE} AS tools
+FROM prisma-base AS tools
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false
 COPY --from=build /app/node_modules ./node_modules

@@ -40,7 +40,7 @@ As cópias de segurança da base são cifradas (age) e guardadas no servidor e, 
 | **Umami Cloud** (estatísticas) | UE | Visitas às páginas públicas: caminho sem query nem tokens, origem, idioma, ecrã, título da página; o IP chega como em qualquer pedido | Páginas da app e do backoffice (cancelado no browser); cookies (o Umami não usa) |
 | **Serviços de push dos browsers** (Google, Mozilla, Apple) | Global | A notificação cifrada para o endereço do browser | O conteúdo em claro (vai cifrado de ponta a ponta) |
 | **Chatwoot** (suporte, por instalar num servidor nosso) | UE (nosso servidor) | Nome da pessoa, id interno, empresa e papel, e o que a pessoa escrever na conversa | NIF, documentos, valores, emails de clientes (`src/modules/support/domain/identity.ts`) |
-| **Backblaze B2** (cópias da base, D-39) | UE (Amesterdão) | A cópia diária da base inteira, **cifrada com age antes de sair do servidor** (a chave privada fica só com o responsável) | A chave para a decifrar |
+| **Backblaze B2** (cópias da base, D-39; **ainda não recebe nada** a 24/11/2026: a conta tem de ser na região EU Central e está pedida ao apoio da Backblaze; até lá as cópias ficam só no servidor) | UE (Amesterdão) | A cópia diária da base inteira, **cifrada com age antes de sair do servidor** (a chave privada fica só com o responsável) | A chave para a decifrar |
 | **UptimeRobot** (monitorização, D-38) | UE (Eslováquia) | Nada pessoal: visita endereços públicos de 5 em 5 minutos | |
 | **Brevo e Listmonk** (marketing, Fase 7) | Por decidir | Só quem deu consentimento, depois do parecer (J-06) | Nada é enviado hoje |
 | **Microsoft 365** (`suporte@`, D-36) | Por confirmar | Os emails que as pessoas mandarem para o suporte | |

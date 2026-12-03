@@ -89,8 +89,11 @@ propósito). Por isso o ficheiro cria-se **antes** do deploy do compose novo.
 - A conta bancária de liquidação aparece verificada (E-07).
 - Na aplicação de referências «VERSAO REF BCS», separador Programador: a chave do método (`REF_…`).
 - Na página de credenciais: o `client_id` e o `client_secret` (válido até 29/07/2027).
-- O `resource` (Merchant Resource) da operação «Get a token». Se o portal não o mostrar, pede-se ao gestor
-  comercial da EasyPay.
+- O `resource` não está no portal: é fixo por ambiente e vem no guia «07 - Gerir e criar Client Secret & Client ID» do portal EasyPay do Banco BCS (`easypay.bancobcs.ao`), enviado pelo banco ao responsável e recebido a 03/12/2026. Produção
+  `bee57785-7a19-4f1c-9c8d-aa03f2f0e333`; teste `2aed7612-de64-46b5-9e59-1f48f8902d14`. Não é segredo. O mesmo
+  conjunto de guias (08 e 09) confirma o separador Programador da aplicação REF, a chave do método («Métodos de
+  pagamento (Chaves)», que aparece como `REF_…`) e o formulário do webhook (nome, descrição, URL, método HTTP).
+  Os PDFs não entram no repositório: o exemplo do guia 07 traz um `client_id` e um `client_secret` que não são nossos.
 
 ### 2. Agente (depois de autorizado): ligar o segredo no compose
 
@@ -116,7 +119,7 @@ No `app.env` (`/srv/vn-invoice/code/deploy/production/app.env`), com um editor, 
 EASYPAY_ENVIRONMENT=production
 EASYPAY_ALLOW_PRODUCTION=true
 EASYPAY_TOKEN_URL=https://login.microsoftonline.com/auth.appypay.co.ao/oauth2/token
-EASYPAY_TOKEN_RESOURCE=<Merchant Resource, um UUID>
+EASYPAY_TOKEN_RESOURCE=bee57785-7a19-4f1c-9c8d-aa03f2f0e333
 EASYPAY_CLIENT_ID=<client_id>
 EASYPAY_REF_METHOD=REF_<chave do método>
 ```

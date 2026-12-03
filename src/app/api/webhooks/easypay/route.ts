@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { recordAudit } from "@/modules/audit/recorder";
+import { paymentErrorSummary } from "@/modules/payments/domain/error-summary";
 import { handleWebhook } from "@/modules/payments/http/webhook-handler";
 import { recordWebhook, settleAttempt } from "@/modules/payments/store";
 import { paymentProvider } from "@/lib/server/payments";
@@ -18,6 +19,6 @@ export async function POST(request: Request) {
     settle: (attemptId, notice) =>
       settleAttempt(prisma, provider!, { attemptId, chargeIdHint: notice.providerChargeId }, { audit: recordAudit }),
     afterResponse: (task) => after(task),
-    onError: (stage, error) => console.error(`[pagamentos] webhook (${stage}) falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`),
+    onError: (stage, error) => console.error(`[pagamentos] webhook (${stage}) falhou: ${paymentErrorSummary(error)}`),
   });
 }

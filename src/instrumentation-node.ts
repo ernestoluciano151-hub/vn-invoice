@@ -57,10 +57,11 @@ async function startSubscriptionScheduler() {
  */
 async function startPaymentReconsult() {
   const { reconsultPayments } = await import("./lib/server/payments");
+  const { paymentErrorSummary } = await import("./modules/payments/domain/error-summary");
   const INTERVAL_MS = 5 * 60_000;
   const run = () =>
     reconsultPayments().catch((error: unknown) => {
-      console.error(`[pagamentos] reconsulta falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+      console.error(`[pagamentos] reconsulta falhou: ${paymentErrorSummary(error)}`);
     });
   const timer = setInterval(run, INTERVAL_MS);
   timer.unref();
@@ -72,10 +73,11 @@ async function startPaymentReconsult() {
  */
 async function startPaymentReconciliation() {
   const { reconcilePayments } = await import("./lib/server/payments");
+  const { paymentErrorSummary } = await import("./modules/payments/domain/error-summary");
   const INTERVAL_MS = 60 * 60_000;
   const run = () =>
     reconcilePayments().catch((error: unknown) => {
-      console.error(`[pagamentos] conciliação falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+      console.error(`[pagamentos] conciliação falhou: ${paymentErrorSummary(error)}`);
     });
   const timer = setInterval(run, INTERVAL_MS);
   timer.unref();

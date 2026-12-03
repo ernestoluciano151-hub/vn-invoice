@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client.ts";
+import { paymentErrorSummary } from "./domain/error-summary.ts";
 import type { PaymentProvider } from "./domain/provider.ts";
 import { luandaDay, RECONCILE_WINDOW_DAYS, reconcileCharge, shouldRunToday } from "./domain/reconcile.ts";
 
@@ -91,7 +92,7 @@ export async function runDailyReconciliation(
     return { outcome: "done", runId, checked, differences, notChecked };
   } catch (error) {
     await db.paymentReconciliationRun
-      .update({ where: { id: runId }, data: { status: "failed", finishedAt: now(), error: error instanceof Error ? error.name : "erro desconhecido" } })
+      .update({ where: { id: runId }, data: { status: "failed", finishedAt: now(), error: paymentErrorSummary(error) } })
       .catch(() => undefined);
     return { outcome: "failed", runId };
   }

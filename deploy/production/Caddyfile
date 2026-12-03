@@ -2,7 +2,7 @@
 # O Caddy corre na rede do anfitrião e chega à aplicação em 127.0.0.1:3000. HTTPS automático (Let's Encrypt).
 #
 # Indexação (decisão do responsável a 05/11/2026): no site, só as páginas públicas se indexam, pelo
-# robots.txt e pelo `noindex` da aplicação (src/lib/seo.ts). O backoffice e o endereço de ensaio levam
+# robots.txt e pelo `noindex` da aplicação (src/lib/seo.ts). O backoffice leva
 # sempre X-Robots-Tag «noindex, nofollow».
 
 # Cloudflare à frente (proxy, 07/11/2026): só os pedidos que chegam dos endereços da Cloudflare podem dizer quem é o
@@ -14,6 +14,21 @@
 		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
 		trusted_proxies_strict
 		client_ip_headers CF-Connecting-IP
+	}
+	# Registo geral (erros do reverse_proxy, certificados, arranque). Os erros de um pedido trazem o pedido
+	# inteiro, com cabeçalhos (cookies de sessão) e o caminho com tokens; por isso leva o mesmo filtro do registo
+	# de acessos em (common). Manter os dois filtros iguais. Ensaiado com o caddy:2.10-alpine a 24/11/2026.
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				request>uri regexp "(/(?:reset-password|verify-email|convite)/)[^/?]+|\?.*" "${1}[omitido]"
+			}
+		}
 	}
 }
 
@@ -34,6 +49,7 @@
 		# Sem cabeçalhos nem cookies no registo: só método, caminho, estado e tempo. A query sai toda e os
 		# tokens no caminho (recuperação da senha, verificação do email, convites) ficam «[omitido]», porque
 		# não se guardam tokens em registos (CLAUDE.md). Ensaiado com o caddy:2.10-alpine a 05/11/2026.
+		# O mesmo filtro está no `log default` das opções globais (registo de erros).
 		format filter {
 			wrap json
 			fields {
@@ -71,29 +87,5 @@ admin.vninvoice.co.ao {
 	}
 }
 
-# Webhook do ensaio de pagamentos em desenvolvimento (D-32), por túnel SSH inverso até ao computador de
-# desenvolvimento. Com a aplicação em produção, a EasyPay passa a usar https://vninvoice.co.ao/api/webhooks/easypay;
-# este nome fica só enquanto o ensaio em desenvolvimento for preciso e depois sai.
-pagamentos-teste.vninvoice.co.ao {
-	request_body {
-		max_size 16KB
-	}
-	@webhook {
-		method POST
-		path /api/webhooks/easypay
-	}
-	handle @webhook {
-		reverse_proxy 127.0.0.1:18080 {
-			header_up Host localhost:3000
-		}
-	}
-	handle {
-		respond 404
-	}
-	header {
-		Strict-Transport-Security "max-age=86400"
-		X-Content-Type-Options "nosniff"
-		X-Robots-Tag "noindex, nofollow"
-		-Server
-	}
-}
+# O site `pagamentos-teste` (webhook do ensaio por túnel SSH, D-32) saiu a 24/11/2026: a EasyPay usa
+# https://vninvoice.co.ao/api/webhooks/easypay. O registo DNS apaga-se na Cloudflare depois deste Caddyfile estar no servidor.

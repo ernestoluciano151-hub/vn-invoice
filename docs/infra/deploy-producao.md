@@ -10,7 +10,7 @@
 |---|---|
 | `https://vninvoice.co.ao` | Entrada, registo e área de cliente (`/app`) |
 | `https://admin.vninvoice.co.ao` | Backoffice da equipa (D-33). Registo DNS `admin` (A → 173.249.41.218) criado a 05/11/2026 |
-| `https://pagamentos-teste.vninvoice.co.ao` | Só o webhook do ensaio em desenvolvimento (túnel); sai quando deixar de ser preciso |
+| ~~`https://pagamentos-teste.vninvoice.co.ao`~~ | Saiu do `Caddyfile` a 24/11/2026 (o webhook da EasyPay é `https://vninvoice.co.ao/api/webhooks/easypay`); o registo DNS apaga-se na Cloudflare depois de o `Caddyfile` novo estar no servidor |
 
 - **Indexação só das páginas públicas (D-35, revisto a 05/11/2026).** O `robots.txt` abre entrar, registar, recuperar a senha e termos e proíbe o resto; as outras páginas levam `noindex, nofollow`; o backoffice leva sempre `X-Robots-Tag`. Nenhuma página afirma certificação ou homologação da AGT.
 - **AGT desligada** (`AGT_ENVIRONMENT=disabled`): a emissão fiscal continua bloqueada até à Fase 9.
@@ -192,7 +192,7 @@ Espera-se por «certificate obtained successfully» para os nomes do Caddyfile e
 
 - Zona `vninvoice.co.ao` na conta Cloudflare do responsável, plano gratuito. Os registos foram copiados um a um da Interweb (importação de ficheiro de zona, sem proxy) e só depois se trocaram os nameservers na Interweb («Gestão de Nameservers»). Sem DNSSEC.
 - SSL/TLS «Full (strict)»: a Cloudflare liga à origem por HTTPS e exige o certificado válido do Caddy. TLS mínimo 1.2.
-- Proxy (nuvem laranja) só em `@`, `www` e `admin`. O `pagamentos-teste` fica em «DNS only» (o túnel do ensaio EasyPay e o limite de 16 KB são do Caddy) e os registos do Resend nunca levam proxy.
+- Proxy (nuvem laranja) só em `@`, `www` e `admin`. O `pagamentos-teste` estava em «DNS only» e sai (24/11/2026). Os registos do Resend nunca levam proxy.
 - Desligados: «Email Address Obfuscation» (reescreve o HTML e choca com a CSP) e «Bot Preference Sync» (acrescenta ao `robots.txt` um bloco `User-agent: *` / `Allow: /` que anula o `Disallow: /` decidido a 05/11/2026). «Always Use HTTPS» fica desligado: o Caddy já redirecciona e a porta 80 tem de chegar ao Caddy para renovar os certificados.
 - O Caddy só aceita o IP do visitante (`CF-Connecting-IP`) quando a ligação vem dos endereços da Cloudflare (`trusted_proxies` no `Caddyfile`, lista de cloudflare.com/ips-v4 e ips-v6) e passa-o à aplicação em `X-Forwarded-For`, que o Better Auth usa nos limites de tentativas. Conferir:
 
@@ -206,7 +206,7 @@ Com proxy, o `remote_ip` é da Cloudflare e o `client_ip` é o do visitante; um 
 
 **Voltar atrás:** desligar o proxy dos três registos (nuvem cinzenta) deixa tudo como antes, com o DNS na Cloudflare. Para tirar a Cloudflare de vez: repor os nameservers `dns1`–`dns4.interweb.ao` na Interweb (os registos lá continuam iguais).
 
-**Por confirmar:** a renovação dos certificados do Caddy com o proxy ligado (primeira por volta de 30 dias antes de expirar). Se falhar, usa-se o certificado de origem da Cloudflare no Caddy.
+**Renovação dos certificados com o proxy ligado.** Verificado a 24/11/2026, de fora: os certificados do Caddy (Let's Encrypt) valem de 06/11/2026 a 04/02/2027, e um pedido HTTP a `/.well-known/acme-challenge/…` através da Cloudflare chega ao Caddy (a mesma resposta `308` do Caddy, não o `301` da Cloudflare). O desafio HTTP-01 tem, por isso, caminho. A primeira renovação real acontece perto de 05/01/2027 (um terço da validade por gastar); **confirmar nessa altura** com `echo | openssl s_client -connect 173.249.41.218:443 -servername vninvoice.co.ao 2>/dev/null | openssl x509 -noout -dates` (data nova em `notAfter`) ou procurar «certificate obtained successfully» no registo do Caddy. Se falhar, usa-se o certificado de origem da Cloudflare no Caddy.
 
 ### Passo 8. Primeiro administrador do backoffice
 
@@ -320,7 +320,8 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 
 - Criar as contas do UptimeRobot (§5) e da Backblaze (§2) e o primeiro restauro real de uma cópia de produção.
 - Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`. A Cloudflare (proxy desde 07/11/2026) passa a ser subcontratante e entra no inventário e na política.
-- Os avisos do `reverse_proxy` no registo do Caddy mostram o caminho completo: o filtro que esconde tokens só se aplica ao registo de acessos.
+- ~~Os avisos do `reverse_proxy` no registo do Caddy mostram o caminho completo~~: resolvido a 24/11/2026. Ensaiado com o `caddy:2.10-alpine`: o registo de erros (`http.log.error`) levava o pedido inteiro, com o token no caminho e todos os cabeçalhos (incluindo cookies). O `log default` das opções globais passou a ter o mesmo filtro do registo de acessos.
+- Confirmar perto de 05/01/2027 a primeira renovação dos certificados atrás da Cloudflare (passo 7b).
 
 ## 5. Monitorização externa e página de estado (D-38)
 

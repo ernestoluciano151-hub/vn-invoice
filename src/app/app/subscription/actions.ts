@@ -15,6 +15,7 @@ import { cancelOrder, ORDER_HAS_REFERENCE, placeOrder, quoteFor, type OrderInput
 import { ensureSubscription } from "@/modules/subscriptions/store";
 import { paymentProvider } from "@/lib/server/payments";
 import { PAYMENTS_UNAVAILABLE } from "@/modules/payments/domain/messages";
+import { paymentErrorSummary } from "@/modules/payments/domain/error-summary";
 import { ensureReference, openAttempt, PAYMENT_MESSAGES, type AttemptView } from "@/modules/payments/store";
 
 export type OrderQuoteView = OrderQuote & { planName: string; status: SubscriptionStatus; periodEndsAt: string | null };
@@ -101,7 +102,7 @@ async function referenceFor(
     await recordAudit({ action: "payment.reference_created", tenantId, actorId: userId, targetType: "payment_attempt", targetId: attempt.id });
     return { ok: true, attempt };
   } catch (error) {
-    console.error(`[pagamentos] referência falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+    console.error(`[pagamentos] referência falhou: ${paymentErrorSummary(error)}`);
     return { ok: false, error: PAYMENT_MESSAGES.referenceFailed };
   }
 }

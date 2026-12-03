@@ -2,7 +2,10 @@ import { recordAudit } from "@/modules/audit/recorder";
 import { createEasyPayProvider, type EasyPayProvider } from "@/modules/payments/easypay/client";
 import { EasyPayConfigError, isEasyPayApiReady, loadEasyPayConfig, type EasyPayConfig } from "@/modules/payments/easypay/config";
 import { runDailyReconciliation } from "@/modules/payments/reconciliation-store";
-import { reconsultAttempts, settleAttempt, type SettlementOutcome } from "@/modules/payments/store";
+import { reconsultAttempts, settleAttempt, type SettlementDeps, type SettlementOutcome } from "@/modules/payments/store";
+import { formatMoney } from "@/modules/invoicing/domain/money";
+import { createPaymentReceivedNotifier } from "@/modules/subscriptions/payment-received-notifier";
+import { emailOutbox } from "./email-outbox";
 import { prisma } from "./prisma";
 
 /**
@@ -45,11 +48,25 @@ export function paymentChannels(): { reference: boolean; widget: false } {
   return { reference: Boolean(config && isEasyPayApiReady(config)), widget: false };
 }
 
+/**
+ * O que acontece em todas as confirmações (webhook, reconsulta de rotina e reconsulta pedida pela equipa):
+ * auditoria e o email «Pagamento recebido» ao proprietário (texto aprovado a 03/12/2026).
+ */
+export const settlementDeps: SettlementDeps = {
+  audit: recordAudit,
+  onPaid: createPaymentReceivedNotifier(prisma, {
+    enqueue: (kind, message) => emailOutbox.enqueue(kind, message),
+    audit: recordAudit,
+    subscriptionUrl: `${process.env.BETTER_AUTH_URL}/app/subscription`,
+    formatAmount: (amount) => formatMoney(amount),
+  }),
+};
+
 /** Uma volta da reconsulta das tentativas por pagar (sem a API configurada, não faz nada). */
 export async function reconsultPayments() {
   const provider = paymentProvider();
   if (!provider) return null;
-  return reconsultAttempts(prisma, provider, { audit: recordAudit });
+  return reconsultAttempts(prisma, provider, settlementDeps);
 }
 
 /**
@@ -60,7 +77,7 @@ export async function reconsultPayments() {
 export async function recheckPaymentAttempt(attemptId: string): Promise<SettlementOutcome | "unavailable"> {
   const provider = paymentProvider();
   if (!provider) return "unavailable";
-  return settleAttempt(prisma, provider, { attemptId }, { audit: recordAudit });
+  return settleAttempt(prisma, provider, { attemptId }, settlementDeps);
 }
 
 /** Conciliação do dia com a EasyPay (doc. 05 §9 regra 5), a partir das 6h de Luanda. Sem a API, não corre. */

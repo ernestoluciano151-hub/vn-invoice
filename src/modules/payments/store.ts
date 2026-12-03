@@ -12,6 +12,7 @@ import type { AuditEntry } from "../audit/domain/audit-entry.ts";
 import { effectiveOrderStatus, type OrderStatus } from "../subscriptions/domain/orders.ts";
 import { activatePaidOrder } from "../subscriptions/activation.ts";
 import { SETTLEMENT_GRACE_MINUTES } from "../subscriptions/config/policy.ts";
+import { paymentErrorSummary } from "./domain/error-summary.ts";
 import { newMerchantTransactionId } from "./domain/merchant-transaction-id.ts";
 import type { PaymentProvider, ProviderCharge } from "./domain/provider.ts";
 import { verifyProviderCharge, type DiscrepancyReason } from "./domain/verify-charge.ts";
@@ -19,6 +20,24 @@ import type { WebhookNotice } from "./easypay/webhook.ts";
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 type Audit = (entry: AuditEntry) => Promise<void>;
+
+/** Pagamento acabado de confirmar (uma só vez por tentativa), para avisar a empresa. */
+export type ConfirmedPayment = {
+  tenantId: string;
+  attemptId: string;
+  contractId: string;
+  amount: string;
+  paidAt: Date;
+  startsAt: Date;
+  endsAt: Date;
+  reference: { entity: string | null; number: string } | null;
+};
+export type SettlementDeps = {
+  audit: Audit;
+  now?: () => Date;
+  /** Chamado depois da confirmação, fora da transacção. Um erro aqui não desfaz nem repete a confirmação. */
+  onPaid?: (paid: ConfirmedPayment) => Promise<unknown>;
+};
 
 export type PaymentChannel = "reference" | "widget";
 export type AttemptStatus = "pending" | "paid" | "failed" | "expired" | "discrepancy";
@@ -194,7 +213,7 @@ export async function settleAttempt(
   db: PrismaClient,
   provider: SettlementProvider,
   input: { attemptId: string; chargeIdHint?: string | null },
-  deps: { audit: Audit; now?: () => Date },
+  deps: SettlementDeps,
 ): Promise<SettlementOutcome> {
   const now = deps.now ?? (() => new Date());
   const before = await db.paymentAttempt.findUniqueOrThrow({ where: { id: input.attemptId } });
@@ -213,7 +232,7 @@ export async function settleAttempt(
   }
   const verdict = verifyProviderCharge({ merchantTransactionId: before.merchantTransactionId, amount: before.amount.toFixed(2), currency: "AOA" }, charge);
 
-  type Decision = { outcome: SettlementOutcome; audits: AuditEntry[] };
+  type Decision = { outcome: SettlementOutcome; audits: AuditEntry[]; paid?: ConfirmedPayment };
   const decision: Decision = await db.$transaction(async (tx: Tx): Promise<Decision> => {
     await tx.$queryRaw`SELECT 1 FROM "payment_attempts" WHERE "id" = ${before.id}::uuid FOR UPDATE`;
     const row = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: before.id } });
@@ -270,8 +289,19 @@ export async function settleAttempt(
     });
     if (!activation.ok) return discrepancy(activation.reason === "amount_mismatch" ? "amount_mismatch" : "order_not_payable");
     await tx.paymentAttempt.update({ where: { id: row.id }, data: { ...learned, status: "paid", closedAt: at } });
+    const number = row.referenceNumber ?? sameCharge?.reference?.number ?? null;
     return {
       outcome: "paid",
+      paid: {
+        tenantId: row.tenantId,
+        attemptId: row.id,
+        contractId: activation.contractId,
+        amount: row.amount.toFixed(2),
+        paidAt: at,
+        startsAt: activation.startsAt,
+        endsAt: activation.endsAt,
+        reference: number ? { entity: row.referenceEntity ?? sameCharge?.reference?.entity ?? null, number } : null,
+      },
       audits: [
         { ...base, action: "payment.confirmed", metadata: { amount: row.amount.toFixed(2), channel: row.channel } },
         {
@@ -285,6 +315,14 @@ export async function settleAttempt(
     };
   });
   for (const entry of decision.audits) await deps.audit(entry);
+  if (decision.paid && deps.onPaid) {
+    try {
+      await deps.onPaid(decision.paid);
+    } catch (error) {
+      // O pagamento já está confirmado e o plano activo: o aviso falhar não muda isso. Sem a mensagem (dados).
+      console.error(`[pagamentos] aviso de pagamento recebido falhou: ${paymentErrorSummary(error)}`);
+    }
+  }
   return decision.outcome;
 }
 
@@ -296,7 +334,7 @@ export async function settleAttempt(
 export async function reconsultAttempts(
   db: PrismaClient,
   provider: SettlementProvider,
-  deps: { audit: Audit; now?: () => Date; staleMs?: number; batch?: number },
+  deps: SettlementDeps & { staleMs?: number; batch?: number },
 ): Promise<{ checked: number; paid: number; expired: number; discrepancies: number; errors: number }> {
   const now = deps.now ?? (() => new Date());
   const since = new Date(now().getTime() - (deps.staleMs ?? 10 * 60_000));

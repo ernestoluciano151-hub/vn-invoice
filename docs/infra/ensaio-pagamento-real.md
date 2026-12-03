@@ -193,6 +193,7 @@ nenhum passo à mão. Os dados vêm da base de produção (consulta só de leitu
   pareceu atrasada. Passou a perguntar de 5 em 5 segundos (e logo ao voltar à página) e a dizer «Pagamento
   recebido» (e2e `pagamento confirmado com a página aberta`). Saiu também a frase que dizia que a compra de um
   plano ainda não abria.
-- **Sem email nem SMS ao cliente:** não existe ainda o email «Pagamento recebido»; o texto espera aprovação do
-  responsável. O SMS da EasyPay obrigaria a enviar-lhes o telemóvel do cliente (inventário de dados pessoais).
+- **Sem email nem SMS ao cliente:** a EasyPay não avisa o pagador. Passou a sair o nosso email «Pagamento recebido»
+  (texto aprovado pelo responsável a 03/12/2026, só ao proprietário, com a frase de que não substitui a factura).
+  O SMS da EasyPay obrigaria a enviar-lhes o telemóvel do cliente (inventário de dados pessoais).
 - **Falta:** a conciliação do dia seguinte no backoffice sem diferenças.

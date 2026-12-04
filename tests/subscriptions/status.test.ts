@@ -32,14 +32,15 @@ test("o trial dura 30 dias desde o início e acaba ao segundo", () => {
   assert.equal(effectiveStatus(trial, at("2026-12-03T10:00:00Z")), "expired");
 });
 
-test("período pago: activo, depois 7 dias em atraso (D-13), depois expirado", () => {
+test("período pago: activo até ao fim, depois expirado, sem tolerância (D-13, 04/12/2026)", () => {
   const end = at("2027-02-01T00:00:00Z");
   const sub = { status: "active" as const, trialEndsAt: at("2026-12-03T10:00:00Z"), periodEndsAt: end };
-  assert.equal(GRACE_DAYS, 7);
+  assert.equal(GRACE_DAYS, 0);
+  assert.equal(graceEndsAt(end).getTime(), end.getTime());
   assert.equal(effectiveStatus(sub, at("2027-01-31T23:59:59Z")), "active");
-  assert.equal(effectiveStatus(sub, end), "past_due");
-  assert.equal(effectiveStatus({ ...sub, status: "past_due" }, new Date(graceEndsAt(end).getTime() - 1)), "past_due");
-  assert.equal(effectiveStatus({ ...sub, status: "past_due" }, graceEndsAt(end)), "expired");
+  assert.equal(effectiveStatus(sub, end), "expired");
+  // Um registo antigo ainda em atraso também expira no fim do período.
+  assert.equal(effectiveStatus({ ...sub, status: "past_due" }, end), "expired");
   // Cancelar mantém o acesso até ao fim do período pago, sem tolerância.
   assert.equal(effectiveStatus({ ...sub, status: "cancelled" }, at("2027-01-15T00:00:00Z")), "cancelled");
   assert.equal(effectiveStatus({ ...sub, status: "cancelled" }, end), "expired");
@@ -83,15 +84,14 @@ test("limites: os do contrato quando existe, senão os do trial", () => {
     now,
   });
   assert.deepEqual(paid.limits, { users: 2, documentsPerMonth: 50 });
-  // Em atraso, os dias contam até ao fim da tolerância.
+  // Sem tolerância, o fim do período pago pausa a conta.
   const late = resolveEntitlements({
     subscription: { status: "active", trialEndsAt: trial.trialEndsAt, periodEndsAt: at("2026-11-09T00:00:00Z") },
     contractLimits: { users: 2, documentsPerMonth: 50 },
     trialLimits: LIMITS,
     now,
   });
-  assert.equal(late.status, "past_due");
-  assert.equal(late.daysLeft, 6);
+  assert.equal(late.status, "expired");
 });
 
 test("a faixa só aparece quando há alguma coisa a fazer", () => {

@@ -51,7 +51,11 @@ export default async function Page() {
             <Rule label="Avisos do fim da experiência">{settings.trialNoticeDays.join(", ")} dias antes</Rule>
             <Rule label="Prazo de uma referência">{settings.paymentWindowHours} horas</Rule>
             <Rule label="Tolerância depois do prazo">{settings.settlementGraceMinutes} minutos para a confirmação da EasyPay chegar</Rule>
-            <Rule label="Período de carência">{settings.graceDays} dias de pagamento em atraso depois do fim do período pago, antes de a subscrição expirar</Rule>
+            <Rule label="Período de carência">
+              {settings.graceDays === 0
+                ? "Nenhum: a conta pausa no fim do período pago"
+                : `${settings.graceDays} dias de pagamento em atraso depois do fim do período pago, antes de a subscrição expirar`}
+            </Rule>
             <Rule label="Avisos de renovação">
               Mensal: {settings.renewalNoticeDays.monthly.join(", ")} dias antes. Trimestral, semestral e anual: {settings.renewalNoticeDays.longer.join(", ")} dias antes.
             </Rule>

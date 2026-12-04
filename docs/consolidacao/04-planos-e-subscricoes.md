@@ -118,7 +118,7 @@ Mantém-se a máquina de estados da P0:
 
 - `trialing`
 - `active`
-- `past_due` (tolerância de 7 dias, D-13)
+- `past_due` (sem tolerância desde 04/12/2026, D-13: fica no modelo, mas a conta passa logo a `expired` no fim do período pago)
 - `expired`
 - `suspended`
 - `cancelled`
@@ -131,7 +131,7 @@ Todas as transições acontecem no servidor e ficam auditadas.
 | Upgrade | **Decidido (D-12):** imediato quando o nível é igual ou acima e a duração igual ou maior (sem ser o mesmo plano). Os dias que faltam do contrato em vigor convertem-se em desconto: valor pago × dias inteiros que faltam ÷ dias do contrato, aos Kz para baixo. O contrato antigo fica para trás; o novo começa no pagamento com a duração completa |
 | Downgrade | **Decidido (D-12):** nível abaixo ou menos meses ficam para a renovação: o novo plano começa quando o actual acaba. Pode pedir-se a qualquer altura e cancelar enquanto não estiver pago. Ninguém sai da equipa (os convites ficam bloqueados enquanto houver pessoas a mais) e, se o mês já passou do novo limite, só se volta a emitir no mês seguinte |
 | Preço | **O do dia do pedido**, congelado no pedido (decisão do responsável, 03/11/2026) |
-| Pedido por pagar | Um de cada vez por empresa. Compra e upgrade esperam 24 h (o prazo da referência, D-24); a renovação espera até a conta pausar. A compra começa no pagamento, também durante o trial, que termina nesse momento (escolha do cliente, está nos Termos) |
+| Pedido por pagar | Um de cada vez por empresa. Todos esperam 24 h (o prazo da referência, D-24, 04/12/2026); a renovação nunca passa do fim do período pago, quando a conta pausa (D-13). A compra começa no pagamento, também durante o trial, que termina nesse momento (escolha do cliente, está nos Termos) |
 | Cancelamento | Acesso até ao fim do período pago; não há reembolso automático |
 | Código promocional | **Decidido (D-21):** criado só pelo super administrador; 10, 15, 25 ou 30%; nunca ENTERPRISE; pode ser só para a primeira subscrição; validado no servidor (prazo, utilizações totais e por empresa, planos e durações); fica reservado enquanto o pedido espera e conta como usado quando é pago; nunca se junta ao desconto do upgrade. O desconto fica no pedido e depois no contrato |
 | Factura da subscrição | **Decidido (D-22), na apresentação:** tudo o que se factura no mês aparece na factura desse mês, com cada desconto. O enquadramento fiscal espera pelo contabilista (F-17) |
@@ -151,7 +151,7 @@ Todas as transições acontecem no servidor e ficam auditadas.
   - `UNIQUE (payment_id)` no contrato;
   - cada evento recebido da EasyPay fica registado com chave única;
   - a transição de estado é condicional (`WHERE status = 'pending'`).
-- **Prazos (D-24, decidido 03/11/2026):** a referência vale 24 h e depois é cancelada automaticamente (a AppyPay usa 72 h por omissão, por isso o prazo de 24 h tem de ser pedido ao criar a cobrança; confirmar o campo na documentação da API na Fase 5, sem inventar). A aprovação no Multicaixa Express tem cerca de 1 minuto e meio. Cada meio disponível no gateway segue a mesma dinâmica. Uma referência expirada não activa nada; o cliente gera outra.
+- **Prazos (D-24, 04/12/2026):** a referência vale 24 h, a validade configurada no portal EasyPay, e depois expira, com o pedido. A aprovação no Multicaixa Express tem cerca de 1 minuto e meio. Cada meio disponível no gateway segue a mesma dinâmica. Uma referência expirada não activa nada; o cliente gera outra.
 - **Renovação:** a referência é gerada antes do fim do período (15 dias nos planos trimestrais ou mais longos; proposta de 7 dias no START, que é mensal).
 - **Até haver credenciais de teste e o webhook configurado, nada se simula.** O ecrã de pagamento mostra «pagamento ainda indisponível», não uma referência inventada.
 - A Versão de Negócios emite ao subscritor o documento fiscal da subscrição, conforme o enquadramento (F-17).

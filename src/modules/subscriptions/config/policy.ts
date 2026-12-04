@@ -2,8 +2,12 @@
  * Regras comerciais das subscrições (docs/consolidacao/04 §5 e §6). Não são regras fiscais.
  */
 
-/** Dias de «pagamento em atraso» depois do fim do período pago, antes de expirar (D-13). */
-export const GRACE_DAYS = 7;
+/**
+ * Dias de «pagamento em atraso» depois do fim do período pago, antes de expirar (D-13). Sem tolerância
+ * (decidido pelo responsável a 04/12/2026, substitui os 7 dias de 03/11/2026): a conta pausa no fim do período
+ * pago. O estado «past_due» fica no modelo, mas com 0 dias nunca chega a valer.
+ */
+export const GRACE_DAYS = 0;
 
 /** Avisos antes do fim do trial, em dias (doc. 04 §5). */
 export const TRIAL_NOTICE_DAYS = [15, 7, 3, 1] as const;
@@ -22,11 +26,11 @@ export function renewalNoticeDays(duration: "MONTHLY" | "QUARTERLY" | "SEMIANNUA
 }
 
 /**
- * Prazo de pagamento (decidido pelo responsável a 04/11/2026, substitui as 24 horas de 03/11/2026): a
- * referência (entidade e referência) gera-se quando o cliente escolhe o plano e vale 72 horas, o prazo da
- * AppyPay por omissão; passado esse prazo expira, e o pedido com ela. Por agora só há pagamento por referência.
+ * Prazo de pagamento: a referência (entidade e referência) gera-se quando o cliente escolhe o plano e vale
+ * 24 horas, a validade configurada no portal da EasyPay (indicada pelo responsável a 04/12/2026, substitui as
+ * 72 horas de 04/11/2026); passado esse prazo expira, e o pedido com ela. Por agora só há pagamento por referência.
  */
-export const PAYMENT_WINDOW_SECONDS = { REFERENCE: 72 * 60 * 60 } as const;
+export const PAYMENT_WINDOW_SECONDS = { REFERENCE: 24 * 60 * 60 } as const;
 
 /**
  * Validade de um pedido por pagar, em horas: a da referência. Passado o prazo, o pedido é cancelado sozinho

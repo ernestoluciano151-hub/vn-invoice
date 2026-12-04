@@ -190,9 +190,9 @@ export function quoteOrder(input: {
 }
 
 /**
- * Até quando o pedido espera pelo pagamento: o prazo da referência, gerada com o pedido (72 horas). Uma
- * renovação nunca passa do dia em que a conta pausa (depois disso já não há período para continuar e é uma
- * compra nova).
+ * Até quando o pedido espera pelo pagamento: o prazo da referência, gerada com o pedido (24 horas). Uma
+ * renovação nunca passa do momento em que a conta pausa, que sem tolerância é o fim do período pago (depois
+ * disso já não há período para continuar e é uma compra nova).
  */
 export function orderExpiresAt(kind: OrderKind, now: Date, periodEndsAt: Date | null): Date {
   const reference = new Date(now.getTime() + ORDER_VALID_HOURS * HOUR_MS);

@@ -56,7 +56,7 @@ const SUBSCRIPTION_FAQ: FaqItem[] = [
   {
     question: "Quanto tempo tenho para pagar?",
     answer:
-      "72 horas desde que gera a referência. Depois disso a referência expira, e o pedido com ela. Para pagar mais tarde, escolha o plano outra vez.",
+      "24 horas desde que gera a referência. Depois disso a referência expira, e o pedido com ela. Para pagar mais tarde, escolha o plano outra vez.",
   },
   {
     question: "Posso passar para um plano maior a meio?",

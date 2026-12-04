@@ -25,7 +25,7 @@ const DATE = new Intl.DateTimeFormat("pt-AO", { day: "numeric", month: "long", y
 const DATE_TIME = new Intl.DateTimeFormat("pt-AO", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Luanda" });
 
 const PAYMENT_NEXT =
-  "Ao gerar a referência, o pedido fica no topo desta página com a entidade, a referência e o valor, para pagar no Multicaixa Express, num ATM ou no internet banking. A referência vale 72 horas. O plano fica disponível assim que o pagamento for confirmado.";
+  "Ao gerar a referência, o pedido fica no topo desta página com a entidade, a referência e o valor, para pagar no Multicaixa Express, num ATM ou no internet banking. A referência vale 24 horas. O plano fica disponível assim que o pagamento for confirmado.";
 
 function startsText(q: OrderQuoteView): string {
   switch (q.startsOn) {

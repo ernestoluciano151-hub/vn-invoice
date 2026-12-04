@@ -69,8 +69,8 @@ export const NOTICE_MESSAGES: Record<NoticeKind, NoticeMessage> = {
   renewal_past_due: {
     subject: "A subscrição de {empresa} está por renovar",
     paragraphs: [
-      "O período pago da subscrição de {empresa} no VN INVOICE terminou. Tem 7 dias para renovar antes de a conta pausar.",
-      "Até lá continua a trabalhar normalmente.",
+      "O período pago da subscrição de {empresa} no VN INVOICE terminou e a conta fica pausada até ser renovada.",
+      "Renove a subscrição para continuar a trabalhar.",
     ],
     approved: false,
   },

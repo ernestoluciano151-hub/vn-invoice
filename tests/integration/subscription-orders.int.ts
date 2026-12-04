@@ -129,12 +129,12 @@ describe("pedidos de plano e códigos promocionais", { skip: !url && "sem TEST_D
     const row = await base.subscriptionOrder.findUniqueOrThrow({ where: { id: placed.orderId } });
     assert.equal(row.status, "pending");
     assert.equal(row.planVersionId, A.versions.PRO);
-    assert.equal(row.expiresAt.getTime(), now.getTime() + 72 * HOUR, "o prazo da referência gerada com o pedido");
+    assert.equal(row.expiresAt.getTime(), now.getTime() + 24 * HOUR, "o prazo da referência gerada com o pedido");
 
     assert.deepEqual(await placeOrder(base, A.id, owner, { planCode: "MAX", duration: "ANNUAL" }), { ok: false, error: ORDER_MESSAGES.pendingExists });
     assert.equal((await pendingOrder(base, A.id))?.id, placed.orderId);
     assert.equal(await orderStatus(base, A.id, placed.orderId), "pending");
-    assert.equal(await orderStatus(base, A.id, placed.orderId, new Date(now.getTime() + 72 * HOUR)), "expired", "fora do prazo já não está por pagar");
+    assert.equal(await orderStatus(base, A.id, placed.orderId, new Date(now.getTime() + 24 * HOUR)), "expired", "fora do prazo já não está por pagar");
     assert.equal(await cancelOrder(base, A.id, placed.orderId), true);
     assert.equal(await orderStatus(base, A.id, placed.orderId), "cancelled");
     assert.equal(await cancelOrder(base, A.id, placed.orderId), false, "cancelar duas vezes não faz nada");
@@ -176,7 +176,7 @@ describe("pedidos de plano e códigos promocionais", { skip: !url && "sem TEST_D
     assert.equal(placed.quote.daysDiscount, "0.00");
     const row = await base.subscriptionOrder.findUniqueOrThrow({ where: { id: placed.orderId } });
     assert.equal(row.currentContractId, current.id);
-    assert.equal(row.expiresAt.getTime(), now.getTime() + 72 * HOUR, "a renovação também espera só o prazo da referência");
+    assert.equal(row.expiresAt.getTime(), now.getTime() + 24 * HOUR, "a renovação também espera só o prazo da referência");
     assert.ok(row.expiresAt < new Date(current.endsAt.getTime() + 7 * DAY));
   });
 

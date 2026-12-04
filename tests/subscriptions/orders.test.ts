@@ -167,17 +167,17 @@ describe("valor do pedido", () => {
 });
 
 describe("prazos e períodos", () => {
-  test("todos os pedidos esperam 72 horas, o prazo da referência; a renovação nunca passa do dia em que a conta pausa", () => {
-    const H72 = 72 * 3_600_000;
-    assert.equal(orderExpiresAt("purchase", NOW, null).getTime(), NOW.getTime() + H72);
-    assert.equal(orderExpiresAt("upgrade", NOW, new Date("2026-12-01T00:00:00.000Z")).getTime(), NOW.getTime() + H72);
-    assert.equal(orderExpiresAt("renewal", NOW, new Date("2026-12-01T00:00:00.000Z")).getTime(), NOW.getTime() + H72);
-    // O período acaba amanhã: a conta pausa 7 dias depois, ainda depois das 72 horas.
-    const soon = new Date(NOW.getTime() + 24 * 3_600_000);
-    assert.equal(orderExpiresAt("renewal", NOW, soon).getTime(), NOW.getTime() + H72);
-    // O período acabou há 6 dias e meio: a conta pausa daqui a 12 horas, antes das 72.
-    const ended = new Date(NOW.getTime() - (6 * 24 + 12) * 3_600_000);
-    assert.equal(orderExpiresAt("renewal", NOW, ended).getTime(), NOW.getTime() + 12 * 3_600_000);
+  test("todos os pedidos esperam 24 horas, o prazo da referência; a renovação nunca passa do fim do período pago", () => {
+    const H24 = 24 * 3_600_000;
+    assert.equal(orderExpiresAt("purchase", NOW, null).getTime(), NOW.getTime() + H24);
+    assert.equal(orderExpiresAt("upgrade", NOW, new Date("2026-12-01T00:00:00.000Z")).getTime(), NOW.getTime() + H24);
+    assert.equal(orderExpiresAt("renewal", NOW, new Date("2026-12-01T00:00:00.000Z")).getTime(), NOW.getTime() + H24);
+    // O período acaba daqui a 2 dias: as 24 horas cabem.
+    const later = new Date(NOW.getTime() + 48 * 3_600_000);
+    assert.equal(orderExpiresAt("renewal", NOW, later).getTime(), NOW.getTime() + H24);
+    // O período acaba daqui a 12 horas: sem tolerância, a conta pausa nessa altura, antes das 24.
+    const soon = new Date(NOW.getTime() + 12 * 3_600_000);
+    assert.equal(orderExpiresAt("renewal", NOW, soon).getTime(), soon.getTime());
     assert.equal(effectiveOrderStatus({ status: "pending", expiresAt: NOW }, NOW), "expired");
     assert.equal(effectiveOrderStatus({ status: "pending", expiresAt: new Date(NOW.getTime() + 1) }, NOW), "pending");
   });

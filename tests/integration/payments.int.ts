@@ -337,14 +337,14 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     assert.equal(await settleAttempt(base, fake.provider, { attemptId: openedB.attempt.id, chargeIdHint: forged }, { audit }), "paid");
   });
 
-  test("72 horas: confirmado na margem depois do prazo activa; depois da margem vai para revisão", async () => {
+  test("24 horas: confirmado na margem depois do prazo activa; depois da margem vai para revisão", async () => {
     // Pago no último minuto, confirmado 5 minutos depois do prazo: a AppyPay só aceita dentro da validade.
     const A = await company("margem");
     const fake = fakeProvider();
     const placedAt = new Date();
     const orderA = await order(A.id, "PRO", "QUARTERLY", placedAt);
     const expiresA = (await base.subscriptionOrder.findUniqueOrThrow({ where: { id: orderA } })).expiresAt;
-    assert.equal(expiresA.getTime(), placedAt.getTime() + 72 * HOUR);
+    assert.equal(expiresA.getTime(), placedAt.getTime() + 24 * HOUR);
     const attemptA = await referenceAttempt(A.id, orderA, fake);
     // Durante a margem o pedido com referência ainda não expira (nem pela tarefa, nem por um pedido novo).
     const inGrace = new Date(expiresA.getTime() + 5 * 60_000);
@@ -360,7 +360,7 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     const orderB = await order(B.id);
     const attemptB = await referenceAttempt(B.id, orderB, fake);
     fake.settleCharge(attemptB.merchantTransactionId, { state: "paid" });
-    const late = () => new Date(Date.now() + 72 * HOUR + 16 * 60_000);
+    const late = () => new Date(Date.now() + 24 * HOUR + 16 * 60_000);
     assert.equal(await settleAttempt(base, fake.provider, { attemptId: attemptB.id }, { audit, now: late }), "discrepancy");
     const row = await base.paymentAttempt.findUniqueOrThrow({ where: { id: attemptB.id } });
     assert.equal(row.discrepancyReason, "order_not_payable");
@@ -380,10 +380,10 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     const C = await company("reconsulta");
     const stale = await referenceAttempt(C.id, await order(C.id), fake);
     // Dentro da margem continua por pagar (ainda pode chegar a confirmação); depois dela, expira.
-    const inGrace = () => new Date(Date.now() + 72 * HOUR + 5 * 60_000);
+    const inGrace = () => new Date(Date.now() + 24 * HOUR + 5 * 60_000);
     await reconsultAttempts(base, fake.provider, { audit, now: inGrace, batch: 100_000 });
     assert.equal((await base.paymentAttempt.findUniqueOrThrow({ where: { id: stale.id } })).status, "pending");
-    const later = () => new Date(Date.now() + 72 * HOUR + 16 * 60_000);
+    const later = () => new Date(Date.now() + 24 * HOUR + 16 * 60_000);
     await reconsultAttempts(base, fake.provider, { audit, now: later, batch: 100_000 });
     const row = await base.paymentAttempt.findUniqueOrThrow({ where: { id: stale.id } });
     assert.equal(row.status, "expired");

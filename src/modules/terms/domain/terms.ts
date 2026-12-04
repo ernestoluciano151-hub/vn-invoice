@@ -6,9 +6,9 @@
  */
 
 /** Muda sempre que o texto abaixo mudar; a versão nova pede nova aceitação a todas as pessoas. */
-export const TERMS_VERSION = "2026-11-04";
+export const TERMS_VERSION = "2026-12-04";
 
-export const TERMS_UPDATED_AT = "4 de Novembro de 2026";
+export const TERMS_UPDATED_AT = "4 de Dezembro de 2026";
 
 /** Frase da caixa do registo (e da página de aceitação). */
 export const TERMS_CHECKBOX = "Li e aceito os Termos e Condições.";
@@ -46,7 +46,7 @@ export const TERMS_SECTIONS: readonly TermsSection[] = [
     title: "Pagamento",
     paragraphs: [
       "Os planos pagam-se por referência (entidade e referência) no Multicaixa Express, num ATM ou no internet banking. Não há pagamentos por transferência nem envio de comprovativos.",
-      "A referência é gerada quando escolhe o plano e vale 72 horas. Depois disso expira, e o pedido com ela; para pagar mais tarde, escolha o plano outra vez.",
+      "A referência é gerada quando escolhe o plano e vale 24 horas. Depois disso expira, e o pedido com ela; para pagar mais tarde, escolha o plano outra vez.",
       "A subscrição activa-se sozinha assim que a EasyPay confirma o pagamento. Ninguém confirma pagamentos à mão. Todos os descontos do mês aparecem na factura da subscrição desse mês.",
       "Não há débito automático nem reembolsos automáticos. Cancelar a renovação mantém o acesso até ao fim do período pago.",
     ],
@@ -54,7 +54,8 @@ export const TERMS_SECTIONS: readonly TermsSection[] = [
   {
     title: "Renovação e conta pausada",
     paragraphs: [
-      "Avisamos antes do fim do período pago, por email e na aplicação. Depois do fim, há 7 dias para renovar.",
+      "Avisamos antes do fim do período pago, por email e na aplicação. Não há prazo extra depois do fim: se a subscrição não for renovada até lá, a conta fica pausada nesse momento.",
+      "Renove com tempo. A referência de uma renovação deixa de valer quando o período pago termina, mesmo que ainda não tenham passado as 24 horas.",
       "O período de experiência não se prolonga. Se a subscrição não for paga nesse prazo, ou se a experiência terminar sem um plano pago, a conta da empresa fica pausada até ser regularizada. Com a conta pausada pára tudo o que é da empresa: emitir, anular, registar pagamentos, enviar, consultar, descarregar e exportar documentos e relatórios, clientes, artigos, configurações e utilizadores.",
       "A única forma de regularizar é pagar um plano. Assim que o pagamento chega, a conta volta a funcionar.",
       "Com a conta pausada, os dados ficam guardados e nada é apagado. A conta pessoal de cada pessoa (senha, verificação em dois passos, autorizações de comunicação e sair) continua disponível.",

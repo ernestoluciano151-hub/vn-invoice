@@ -160,8 +160,8 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
       {compact ? (
         <TotalBox label="Total" value={formatMoney(totals.total)} compact />
       ) : (
-        <div className="relative grid break-inside-avoid grid-cols-1 gap-4 sm:grid-cols-12">
-          <div className="flex flex-col gap-2.5 sm:col-span-7">
+        <div className="relative grid break-inside-avoid grid-cols-12 gap-4">
+          <div className="flex flex-col gap-2.5 col-span-7">
             {totals.taxes.length > 0 && (
               <div className={cn(PANEL, "overflow-hidden")}>
                 <table className="w-full border-collapse text-left">
@@ -190,7 +190,7 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
               lines={company.bankAccounts.map((b) => `${b.kind === "other" ? b.label : BANK_ACCOUNT_KINDS.find((k) => k.id === b.kind)?.label}: ${b.value}`)}
             />
           </div>
-          <div className={cn(PANEL, "flex flex-col gap-1 self-start px-3 py-2.5 sm:col-span-5")}>
+          <div className={cn(PANEL, "flex flex-col gap-1 self-start px-3 py-2.5 col-span-5")}>
             <p className={cn(LABEL, "mb-1")}>Sumário</p>
             <dl className="flex flex-col gap-0.5">
               {[

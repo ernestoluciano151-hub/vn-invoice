@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { docCssVariables } from "@/lib/design/document-tokens";
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import { kwanzaAmountInWords } from "@/modules/invoicing/domain/amount-in-words";
@@ -81,8 +80,8 @@ export function ReceiptPaper({ receipt, company, documents }: { receipt: StoredD
         </tbody>
       </table>
 
-      <div className="relative grid grid-cols-1 sm:grid-cols-12">
-        <div className={cn("sm:col-span-5 sm:col-start-8")}>
+      <div className="relative grid grid-cols-12">
+        <div className="col-span-5 col-start-8">
           <TotalBox label="Total recebido" value={formatMoney(total)} words={words} />
         </div>
       </div>

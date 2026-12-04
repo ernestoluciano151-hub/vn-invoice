@@ -28,7 +28,8 @@ export type DocumentPaperData = {
 };
 
 /** Documento A4 desenhado a partir dos dados reais, igual ao PDF (desenho «Eco-Suave Corporativa»). */
-export function DocumentPaper({ data, compact }: { data: DocumentPaperData; compact?: boolean }) {
+/** `copyLabel`: a via impressa (Original, Duplicado, Triplicado); sem ela, o papel não leva marca de via. */
+export function DocumentPaper({ data, compact, copyLabel }: { data: DocumentPaperData; compact?: boolean; copyLabel?: string }) {
   const { draft, totals, company } = data;
   const type = getDocumentType(data.type);
   const method = PAYMENT_METHODS.find((m) => m.id === draft.paymentMethodId)?.label;
@@ -68,7 +69,7 @@ export function DocumentPaper({ data, compact }: { data: DocumentPaperData; comp
         compact={compact}
       />
 
-      <PaperTitle title={type.label} number={data.number} cancelled={data.state === "cancelled"} cancelledLabel="Anulada" compact={compact} />
+      <PaperTitle title={type.label} number={data.number} cancelled={data.state === "cancelled"} cancelledLabel="Anulada" compact={compact} copyLabel={compact ? undefined : copyLabel} />
 
       <MetaTable cells={meta} />
 

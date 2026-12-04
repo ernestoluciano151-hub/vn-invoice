@@ -243,7 +243,20 @@ dialog::backdrop {
    */
   body:has(> .print-root) > :not(.print-root),
   body:has(> .print-root) dialog { display: none !important; }
+  /*
+   * A altura mínima do ecrã (min-h-dvh, para o fundo) não vale no papel: o Safari do iPhone mantinha-a e
+   * a sobra passava para uma página em branco no fim.
+   */
+  html:has(> body > .print-root),
+  body:has(> .print-root) {
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
   .print-root { display: block; width: 100%; }
+  /* Cada via (Original, Duplicado, Triplicado) começa numa página nova. */
+  .print-root .print-copy + .print-copy { break-before: page; page-break-before: always; }
   .print-root .print-area {
     /* Bloco simples em vez de flex: todos os navegadores (Safari incluído) o partem bem entre páginas. */
     display: block !important;

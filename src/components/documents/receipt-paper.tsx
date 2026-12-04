@@ -14,7 +14,7 @@ import { ClosingNotes, DRAFT_MARK, MetaTable, NotesPanel, PaperHeader, PaperTitl
  * tal como ficaram nesse documento: o recibo não recalcula impostos. Retenções, IVA cativo e Selo ainda não
  * são tratados (P-LEG-05, P-LEG-08).
  */
-export function ReceiptPaper({ receipt, company, documents }: { receipt: StoredDocument; company: CompanySnapshot; documents: readonly StoredDocument[] }) {
+export function ReceiptPaper({ receipt, company, documents, copyLabel }: { receipt: StoredDocument; company: CompanySnapshot; documents: readonly StoredDocument[]; copyLabel?: string }) {
   const { draft, payment } = receipt;
   const total = receiptTotal(payment);
   const words = kwanzaAmountInWords(total);
@@ -36,7 +36,7 @@ export function ReceiptPaper({ receipt, company, documents }: { receipt: StoredD
         customerAddress={customer?.address ? [customer.address, customer.municipality, customer.province, customer.country].filter(Boolean).join(", ") : undefined}
       />
 
-      <PaperTitle title="Recibo" number={receipt.number} cancelled={receipt.status === "cancelled"} cancelledLabel="Anulado" />
+      <PaperTitle title="Recibo" number={receipt.number} cancelled={receipt.status === "cancelled"} cancelledLabel="Anulado" copyLabel={copyLabel} />
 
       <MetaTable
         cells={[

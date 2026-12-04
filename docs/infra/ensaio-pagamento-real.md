@@ -187,8 +187,10 @@ nenhum passo à mão. Os dados vêm da base de produção (consulta só de leitu
 - **A confirmação veio pelo webhook**, verificado na API, como desenhado. A reconsulta de 5 em 5 minutos não foi precisa.
 - **Comissão** (`fee_amount`): 25,00 Kz em 6 500,00 Kz.
 - **Prazo da referência devolvido pela EasyPay: 24 horas** (até 04/12/2026 às 12:26), e não as 72 horas que os
-  textos e os Termos indicam (E-06). Fica por decidir com o responsável: aceitar as 24 horas (textos e Termos, J-13)
-  ou pedir 72 horas à EasyPay.
+  textos e os Termos indicam (E-06). A AppyPay explicou por email (03/12/2026) que o prazo se define no portal
+  EasyPay, de 1 segundo a 100 anos. O responsável escolheu 72 horas e configura-as no portal; textos e Termos
+  ficam como estão. A referência que expira sem pagamento chega como `Expired` (código 245) e fecha a tentativa
+  como expirada, sem ir para revisão.
 - **Página:** o servidor confirmou 9 segundos depois do pagamento, mas a página relia-se de 15 em 15 segundos e
   pareceu atrasada. Passou a perguntar de 5 em 5 segundos (e logo ao voltar à página) e a dizer «Pagamento
   recebido» (e2e `pagamento confirmado com a página aberta`). Saiu também a frase que dizia que a compra de um

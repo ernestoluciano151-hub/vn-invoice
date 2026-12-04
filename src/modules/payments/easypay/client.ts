@@ -28,8 +28,8 @@ export class EasyPayApiError extends Error {
 
 const TOKEN_MARGIN_MS = 60_000;
 const TIMEOUT_MS = 30_000;
-/** «Short description or notes. No special characters are allowed.» [DOC] */
-const DESCRIPTION_MAX = 60;
+/** «Short description or notes. No special characters are allowed.» [DOC]. Até 50 caracteres (AppyPay, email de 03/12/2026). */
+export const DESCRIPTION_MAX = 50;
 
 export type EasyPayProvider = PaymentProvider & {
   /** Procura a cobrança pelo nosso identificador (para as que o widget criou e cujo webhook não chegou). */

@@ -23,6 +23,7 @@ describe("conciliação: comparação de uma cobrança", () => {
     assert.deepEqual(reconcileCharge(ours("failed"), charge({ state: "failed" })), { result: "match" });
     assert.deepEqual(reconcileCharge(ours("expired"), charge({ state: "pending" })), { result: "match" });
     assert.deepEqual(reconcileCharge(ours("expired"), charge({ state: "failed" })), { result: "match" });
+    assert.deepEqual(reconcileCharge(ours("expired"), charge({ state: "expired" })), { result: "match" });
   });
 
   test("cada diferença tem o seu nome", () => {
@@ -38,6 +39,8 @@ describe("conciliação: comparação de uma cobrança", () => {
     assert.equal(kind(ours("expired"), charge()), "paid_not_recorded");
     assert.equal(kind(ours("paid"), charge({ state: "pending" })), "recorded_not_paid");
     assert.equal(kind(ours("pending"), charge({ state: "failed" })), "state_mismatch");
+    assert.equal(kind(ours("pending"), charge({ state: "expired" })), "state_mismatch");
+    assert.equal(kind(ours("paid"), charge({ state: "expired" })), "recorded_not_paid");
     assert.equal(kind(ours("pending"), charge({ state: "unknown" })), "unknown_state");
     assert.equal(kind(ours("discrepancy"), charge()), "under_review");
   });

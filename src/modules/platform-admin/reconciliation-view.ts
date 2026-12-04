@@ -85,7 +85,7 @@ export async function reconciliationRun(id: string, now = new Date()) {
   };
 }
 
-const PROVIDER_STATE_LABELS: Record<string, string> = { pending: "Por pagar", paid: "Paga", failed: "Falhada", unknown: "Desconhecido" };
+const PROVIDER_STATE_LABELS: Record<string, string> = { pending: "Por pagar", paid: "Paga", failed: "Falhada", expired: "Expirada", unknown: "Desconhecido" };
 
 /** O CSV de uma volta: todas as cobranças comparadas, com a comissão. Sem NIF, telefone nem dados do pagador. */
 export async function reconciliationCsv(id: string): Promise<{ day: string; csv: string; rows: number } | null> {

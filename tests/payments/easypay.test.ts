@@ -129,6 +129,8 @@ test("estados da AppyPay são traduzidos e um estado desconhecido não vira pago
   assert.equal(toProviderChargeState("Pending"), "pending");
   assert.equal(toProviderChargeState("Success"), "paid");
   assert.equal(toProviderChargeState("Failed"), "failed");
+  assert.equal(toProviderChargeState("Expired"), "expired");
+  assert.equal(toProviderChargeState("expired"), "unknown");
   assert.equal(toProviderChargeState("success"), "unknown");
   assert.equal(toProviderChargeState(undefined), "unknown");
 });
@@ -163,6 +165,7 @@ test("valor alterado no widget, identificador trocado ou cobrança inexistente v
 test("pendente e falhado não activam", () => {
   assert.deepEqual(verifyProviderCharge(expected, charge({ state: "pending" })), { outcome: "pending" });
   assert.deepEqual(verifyProviderCharge(expected, charge({ state: "failed" })), { outcome: "failed" });
+  assert.deepEqual(verifyProviderCharge(expected, charge({ state: "expired" })), { outcome: "expired" });
 });
 
 // ---------- Protecção da rota ----------

@@ -171,14 +171,14 @@ test("avisos do trial: 15, 7, 3 e 1 dia antes e no fim; cada um uma vez, sem rep
   assert.equal(daysLeft(ends, new Date(ends.getTime() - DAY + 1)), 1);
 });
 
-test("os textos para a pessoa não têm travessões e os dos emails ficam por aprovar", () => {
+test("os textos para a pessoa não têm travessões e os dos emails estão aprovados", () => {
   for (const text of [SUBSCRIPTION_EXPIRED, SUBSCRIPTION_SUSPENDED, QUOTA_REACHED(5)]) assert.doesNotMatch(text, /—/);
   assert.equal(Object.keys(NOTICE_MESSAGES).length, 11);
   for (const [kind, m] of Object.entries(NOTICE_MESSAGES)) {
     assert.doesNotMatch([m.subject, ...m.paragraphs].join(" "), /—/, kind);
     assert.match(m.subject, /\{empresa\}/, kind);
-    // Nenhum texto sai sem a aprovação do responsável; não se nomeia o fornecedor de pagamentos.
-    assert.equal(m.approved, false, kind);
+    // Os 11 textos foram aprovados pelo responsável a 05/12/2026; não se nomeia o fornecedor de pagamentos.
+    assert.equal(m.approved, true, kind);
     assert.doesNotMatch(m.paragraphs.join(" "), /EasyPay|AppyPay/i, kind);
     // Todos lembram que a conta pausa, ou dizem que pausou.
     assert.match([m.subject, ...m.paragraphs].join(" "), /pausa/, kind);

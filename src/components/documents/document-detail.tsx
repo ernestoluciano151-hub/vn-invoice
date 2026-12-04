@@ -55,6 +55,7 @@ import { useCompanySettings } from "@/components/settings/use-company-settings";
 import { defaultEmailMessage } from "@/modules/company/domain/company-form";
 import { useDocuments } from "./use-documents";
 import { DocumentPaper } from "./document-paper";
+import { PrintablePaper } from "./printable-paper";
 import { ReceiptPaper } from "./receipt-paper";
 import { ReasonDialog } from "./reason-dialog";
 import { SendDocumentDialog } from "./send-document-dialog";
@@ -453,11 +454,13 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
 
         <div className="min-w-0 xl:col-span-8">
           <div className="mx-auto max-w-[760px]">
-            {isReceipt ? (
-              <ReceiptPaper receipt={doc} company={paperData(doc, company, today).company} documents={documents} />
-            ) : (
-              <DocumentPaper data={paperData(doc, company, today)} />
-            )}
+            <PrintablePaper>
+              {isReceipt ? (
+                <ReceiptPaper receipt={doc} company={paperData(doc, company, today).company} documents={documents} />
+              ) : (
+                <DocumentPaper data={paperData(doc, company, today)} />
+              )}
+            </PrintablePaper>
           </div>
         </div>
       </div>

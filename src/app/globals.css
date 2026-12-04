@@ -225,6 +225,9 @@ dialog::backdrop {
 }
 
 /* ---------- Impressão: apenas o documento A4 ---------- */
+/* Cópia do papel para a impressão (`PrintablePaper`), no fim do body: nunca aparece no ecrã. */
+.print-root { display: none; }
+
 @media print {
   /* «Página X de N» no rodapé, nos navegadores com caixas de margem (Chrome 131+); os outros ignoram. */
   @page {
@@ -232,18 +235,33 @@ dialog::backdrop {
     margin: 12mm 12mm 16mm;
     @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #94a3b8; }
   }
-  body { background: #fff !important; }
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area {
-    position: absolute;
-    inset: 0;
+  html, body { background: #fff !important; }
+  /*
+   * Com um documento na página, só a sua cópia é impressa. O resto sai do desenho (display: none, não
+   * visibility: hidden): não ocupa espaço, por isso não há páginas em branco antes do documento, e o papel
+   * não fica preso a uma janela com deslocamento, onde só a parte visível saía.
+   */
+  body:has(> .print-root) > :not(.print-root),
+  body:has(> .print-root) dialog { display: none !important; }
+  .print-root { display: block; width: 100%; }
+  .print-root .print-area {
+    /* Bloco simples em vez de flex: todos os navegadores (Safari incluído) o partem bem entre páginas. */
+    display: block !important;
+    overflow: visible !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    /* As margens são as da página (@page), como no PDF do servidor. */
+    padding: 0 !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     border: 0 !important;
     /* Os fundos claros e o filete azul do desenho Eco-Suave saem como no ecrã (pouca tinta). */
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+  /* O espaço entre blocos que o flex dava (gap-4); a marca de água é absoluta e não conta. */
+  .print-root .print-area > * + * { margin-top: 1rem; }
+  .print-root .print-area > [aria-hidden]:first-child + * { margin-top: 0; }
   /* O cabeçalho da tabela repete-se em cada página e nenhuma linha se parte a meio. */
   .print-area thead { display: table-header-group; }
   .print-area tr { break-inside: avoid; }

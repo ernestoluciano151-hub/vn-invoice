@@ -4,6 +4,7 @@ import { FileText, Printer, ShieldAlert } from "lucide-react";
 import { GlassButton } from "@/components/ui/button";
 import { GlassModal } from "@/components/ui/modal";
 import { DocumentPaper, type DocumentPaperData } from "@/components/documents/document-paper";
+import { PrintablePaper } from "@/components/documents/printable-paper";
 
 export function DocumentPreviewCard({ data, onOpen }: { data: DocumentPaperData; onOpen: () => void }) {
   return (
@@ -45,7 +46,9 @@ export function DocumentPreviewModal({ open, onClose, data }: { open: boolean; o
       }
     >
       <div className="mx-auto max-w-[680px]">
-        <DocumentPaper data={data} />
+        <PrintablePaper>
+          <DocumentPaper data={data} />
+        </PrintablePaper>
       </div>
     </GlassModal>
   );

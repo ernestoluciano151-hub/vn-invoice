@@ -80,25 +80,6 @@ export function existingAccountAttemptEmail(input: {
 }
 
 /**
- * Envio de um documento ao cliente da empresa, com o PDF original em anexo. A mensagem opcional é escrita
- * por quem envia e vai como texto (escapada); o assunto não aceita quebras de linha.
- */
-export function documentEmail(input: { companyName: string; documentLabel: string; number: string; total: string; message?: string }): EmailContent {
-  const oneLine = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
-  const company = oneLine(input.companyName) || "a empresa";
-  const label = oneLine(input.documentLabel);
-  const message = input.message?.trim();
-  return build({
-    subject: `${label} ${oneLine(input.number)} de ${company}`,
-    paragraphs: [
-      `Segue em anexo o documento ${label} ${oneLine(input.number)}, de ${company}, no valor de ${input.total}.`,
-      ...(message ? [message] : []),
-      `Este email foi enviado por ${company} através do ${PRODUCT}. Para qualquer questão sobre o documento, responda a esta mensagem.`,
-    ],
-  });
-}
-
-/**
  * Avisos da subscrição à empresa (fim do trial). Os textos vêm do catálogo aprovado pelo responsável
  * (src/modules/subscriptions/domain/notice-messages.ts); o nome da empresa entra escapado.
  */

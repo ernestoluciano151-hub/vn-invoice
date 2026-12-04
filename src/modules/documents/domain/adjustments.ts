@@ -13,7 +13,7 @@
  * - Ordem segura (regra observada no FactPlus, base legal por confirmar): não se
  *   credita um documento com recibos emitidos; anula-se primeiro o recibo.
  */
-import { Money, ZERO, formatMoney, formatQuantity, parseDecimalInput } from "../../invoicing/domain/money.ts";
+import { Money, ZERO, formatDecimalInput, formatMoney, formatQuantity, parseDecimalInput } from "../../invoicing/domain/money.ts";
 import { calculateLine } from "../../invoicing/domain/calculate.ts";
 import { toLineInput, type DraftErrors, type LineErrors } from "../../invoicing/domain/validate.ts";
 import { PAYMENT_TERMS, addDaysIso } from "../../invoicing/config/commercial-terms.ts";
@@ -96,7 +96,7 @@ export function creditLines(origin: StoredDocument, all: readonly StoredDocument
     .filter((l) => remaining.get(l.key)?.base.gt(0))
     .map((l) => {
       const r = remaining.get(l.key)!;
-      const quantity = formatQuantity(r.quantity.gt(0) ? r.quantity : r.originalQuantity);
+      const quantity = formatDecimalInput(r.quantity.gt(0) ? r.quantity : r.originalQuantity);
       const copy: DraftLine = { ...l, key: lineKey(), quantity, originLineKey: l.key };
       delete copy.operationDate;
       return copy;

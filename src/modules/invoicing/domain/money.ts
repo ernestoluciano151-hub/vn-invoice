@@ -49,9 +49,14 @@ export function parseDecimalInput(raw: string): string | null {
   return new Money(s).toString();
 }
 
-const GROUP_SEPARATOR = " "; // espaço inseparável: 1 234 567,89
+/**
+ * Ponto nos milhares e vírgula nas casas decimais: «1.234.567,89» (decidido pelo responsável a 03/12/2026, igual
+ * na aplicação, nos PDFs e nos emails). Um número agrupado assim só serve para ler: num campo editável usa-se
+ * `formatDecimalInput`, porque «1.234» sem vírgula seria lido como 1,234.
+ */
+const GROUP_SEPARATOR = ".";
 
-/** Formata um decimal com 2 casas: "1 234 567,89". Determinístico em servidor e browser. */
+/** Formata um decimal com 2 casas: "1.234.567,89". Determinístico em servidor e browser. */
 export function formatDecimal(value: Decimal.Value, places = 2): string {
   const fixed = new Money(value).toFixed(places, Decimal.ROUND_HALF_UP);
   const negative = fixed.startsWith("-");
@@ -60,11 +65,16 @@ export function formatDecimal(value: Decimal.Value, places = 2): string {
   return `${negative ? "-" : ""}${grouped}${frac ? `,${frac}` : ""}`;
 }
 
+/** Valor para um campo editável: vírgula decimal, sem milhares e sem zeros inúteis ("1234,5"). `parseDecimalInput` lê-o de volta. */
+export function formatDecimalInput(value: Decimal.Value): string {
+  return new Money(value).toFixed().replace(".", ",");
+}
+
 export type CurrencyCode = "AOA";
 
 const CURRENCY_SYMBOL: Record<CurrencyCode, string> = { AOA: "Kz" };
 
-/** "1 234,56 Kz" */
+/** "1.234,56 Kz" (espaço inseparável antes do símbolo). */
 export function formatMoney(value: Decimal.Value, currency: CurrencyCode = "AOA"): string {
   return `${formatDecimal(value)} ${CURRENCY_SYMBOL[currency]}`;
 }

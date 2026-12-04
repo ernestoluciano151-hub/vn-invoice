@@ -93,7 +93,7 @@
 | Importação, a pedido, dos dados guardados no browser (só rascunhos e pró-formas válidas) | ✅ Feito |
 | Totais recalculados no servidor na emissão | ✅ Feito (M2, autorizada a 03/11/2026): o servidor recalcula com o Fiscal Engine e o catálogo real e só congela se baterem com os que a pessoa viu; senão recusa sem gastar número. Testado (unidade, integração e e2e) |
 | Autor real no histórico dos documentos: o servidor carimba cada evento novo com o nome de quem tem a sessão | ✅ Feito e testado (integração e e2e) |
-| PDF original na emissão: tabela `document_pdf` (BYTEA), SHA-256 conferido pela base, sem substituição nem apagamento (triggers), descarga com o mesmo SHA-256 e auditoria | ✅ Feito e testado; modelo `a4-v1` com React-PDF |
+| PDF original na emissão: tabela `document_pdf` (BYTEA), SHA-256 conferido pela base, sem substituição nem apagamento (triggers), descarga com o mesmo SHA-256 e auditoria | ✅ Feito e testado; modelo `a4-v1` (desde 03/12/2026, `a4-v2`, D-40) com React-PDF |
 | Envio por email com o PDF original anexado, pela fila `email_outbox` (Resend), com auditoria e evento «Enviado» no histórico | ✅ Feito e testado (e2e com endereço de teste do Resend) |
 | Mensagens de email da empresa (Configurações › Email): um texto para facturas, notas e pró-formas e outro para recibos, até 1000 caracteres, já escrito na janela de envio e alterável em cada envio | ✅ Feito a 03/11/2026 e testado (unidade e e2e) |
 | Cópias de segurança e teste de recuperação (`npm run db:backup`, `npm run db:restore-check`): SHA-256 da cópia, contagens, cada PDF conferido, triggers presentes | ✅ Feito; cópia adulterada recusada. Cópias cifradas fora do servidor ficam para a Fase 8 |

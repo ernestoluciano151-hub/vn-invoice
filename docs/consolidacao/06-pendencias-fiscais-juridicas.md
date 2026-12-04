@@ -95,6 +95,16 @@ Preparadas a 03/11/2026 para enviar com os textos actuais (`src/modules/communic
 | Histórico de versões | `version` (número) | Tabela `fiscal_rule_versions` só de acrescentar, com autor, data e motivo |
 | Impostos | `IVA`, `IS`, `IEC`, `CEOC`, `NS`, `NONE` | Acrescentar `II` (Imposto Industrial, retenções) e `IRT` **só** quando houver regras validadas para eles |
 
+### Apresentação dos documentos (D-40, 03/12/2026)
+
+| Pendência | Estado | O que falta |
+|---|---|---|
+| Selo ORIGINAL / DUPLICADO / 2.ª VIA (RJF-PRINT-01: triplicado e «2.ª via, em conformidade com a original» nas reimpressões) | Fica para depois, por decisão do responsável | Confirmar a regra com o contabilista ou o jurista; depois, decidir se o selo vai no PDF guardado ou só na reimpressão (o original guardado não muda) |
+| QR da AGT no documento | Espaço preparado e vazio (`FiscalMarks.agtQrDataUrl`) | Só existe para documentos validados pela AGT; conteúdo e formato a ler na documentação oficial (P-AGT) |
+| Frase do software validado com o excerto da assinatura | Espaço preparado e vazio (`FiscalMarks.softwareCertificationText`) | Número de validação real e assinatura (hash) dos documentos; o texto vem da configuração, nunca escrito no código |
+| Link assinado para descarregar o PDF a partir do email | Fase seguinte | O email mantém o PDF em anexo; o botão já está preparado (só https) |
+| Envio do lembrete de pagamento | Só o modelo existe | Decidir quando e a quem se envia, e o consentimento |
+
 ## 5. Como uma pendência se fecha
 
 1. Resposta escrita do profissional ou da entidade, arquivada em `docs/compliance/esclarecimentos/` com data e autor.

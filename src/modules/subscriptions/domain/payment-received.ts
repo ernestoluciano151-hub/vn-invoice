@@ -18,7 +18,7 @@ export const DURATION_LABELS: Record<string, string> = {
 export type PaymentReceivedInput = {
   planName: string;
   duration: string;
-  /** Valor pago, já formatado (ex.: «6 500,00 Kz»). */
+  /** Valor pago, já formatado (ex.: «6.500,00 Kz»). */
   amount: string;
   paidAt: Date;
   startsAt: Date;

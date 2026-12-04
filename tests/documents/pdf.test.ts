@@ -97,3 +97,65 @@ test("recibo: PDF próprio, com os valores congelados de cada documento pago e o
     assert.equal(pdf.templateVersion, RECEIPT_TEMPLATE_VERSION);
   }
 });
+
+/** Textos da árvore React-PDF (o PDF sai comprimido; a árvore é o que se desenha). */
+function texts(node: unknown, out: string[] = []): string[] {
+  if (typeof node === "string") out.push(node);
+  else if (Array.isArray(node)) node.forEach((n) => texts(n, out));
+  else if (node && typeof node === "object" && "props" in node) texts((node as { props: { children?: unknown } }).props.children, out);
+  return out;
+}
+function images(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) node.forEach((n) => images(n, out));
+  else if (node && typeof node === "object" && "props" in node) {
+    const props = (node as { props: { src?: unknown; children?: unknown } }).props;
+    if (typeof props.src === "string") out.push(props.src.slice(0, 30));
+    images(props.children, out);
+  }
+  return out;
+}
+const pageCount = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;
+
+test("desenho Eco-Suave (a4-v2): letra Plus Jakarta Sans no repositório, valores com ponto nos milhares", async () => {
+  const { existsSync } = await import("node:fs");
+  const { documentPdfElement, RECEIPT_TEMPLATE_VERSION } = await import("../../src/modules/documents/pdf/template.ts");
+  assert.equal(PDF_TEMPLATE_VERSION, "a4-v2");
+  assert.equal(RECEIPT_TEMPLATE_VERSION, "a4-recibo-v2");
+  for (const f of ["Regular", "SemiBold", "Bold", "Italic"]) assert.ok(existsSync(`public/fonts/plus-jakarta-sans/PlusJakartaSans-${f}.ttf`));
+  assert.ok(existsSync("public/fonts/plus-jakarta-sans/OFL.txt"));
+  const all = texts(documentPdfElement(data("issued")));
+  assert.ok(all.includes("Factura pró-forma n.º PP 2026/7"));
+  assert.ok(all.includes("Contribuinte: 5000000001"));
+  assert.ok(all.includes("30.000,00 Kz"));
+  assert.ok(all.includes("Este documento não serve de factura"));
+});
+
+test("sem documento validado, nada de QR da AGT nem de frase de software validado; com os dados, aparecem", async () => {
+  const { documentPdfElement, receiptPdfElement } = await import("../../src/modules/documents/pdf/template.ts");
+  const plain = documentPdfElement(data("issued"));
+  assert.ok(!texts(plain).some((t) => /validad|certificad|AGT QR/i.test(t)));
+  assert.deepEqual(images(plain).filter((s) => !s.startsWith("data:image/png")), []);
+  const qr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const marked = documentPdfElement({ ...data("issued"), fiscalMarks: { agtQrDataUrl: qr, softwareCertificationText: "Frase vinda da configuração" } });
+  assert.ok(texts(marked).includes("Frase vinda da configuração"));
+  assert.equal(images(marked).length, images(plain).length + 1);
+  const receipt = receiptPdfElement({ number: "RG 1", state: "issued", company, customer: null, issueDate: TODAY, mechanism: "TB", rows: [], total: "10", notes: "" });
+  assert.ok(!texts(receipt).some((t) => /validad|certificad/i.test(t)));
+});
+
+test("25 linhas: duas páginas, linhas inteiras e totais só no fim; isenção com o texto do catálogo da AGT", async () => {
+  const { documentPdfElement } = await import("../../src/modules/documents/pdf/template.ts");
+  const many = data("issued");
+  many.draft.lines = Array.from({ length: 25 }, (_, i) => ({ ...newLine(`m${i}`), code: `A${i}`, description: `Artigo ${i + 1}`, quantity: "1", unitPrice: "1000" }));
+  many.totals = calculateDocument(many.draft.lines.map(toLineInput), many.rates);
+  assert.equal(pageCount((await renderDocumentPdf(many)).content), 2);
+  assert.equal(pageCount((await renderDocumentPdf(data("issued"))).content), 1);
+
+  const exempt = data("issued");
+  const isento = exempt.rates.find((r) => r.requiresExemptionReason);
+  assert.ok(isento, "o catálogo tem uma taxa com motivo de isenção");
+  exempt.draft.lines = [{ ...newLine("e1"), description: "Isento", quantity: "1", unitPrice: "1000", taxRateId: isento.id, exemptionCode: "M11" }];
+  exempt.totals = calculateDocument(exempt.draft.lines.map(toLineInput), exempt.rates);
+  const { findExemptionReason } = await import("../../src/modules/fiscal-engine/catalog/agt-exemption-reasons.ts");
+  assert.ok(texts(documentPdfElement(exempt)).includes(`M11: ${findExemptionReason("M11")!.mention}`));
+});

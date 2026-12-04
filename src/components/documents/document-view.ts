@@ -28,6 +28,7 @@ export function paperData(doc: StoredDocument, company: CompanySettings, today: 
     company: doc.company ?? companySnapshot(company),
     draft: doc.draft,
     totals: documentTotals(doc, today),
+    issuedAt: doc.issuedAt,
     rates: documentRates(doc, today),
   };
 }

@@ -39,6 +39,7 @@
 | F-18 | Retenção na fonte sobre serviços de software por subscrição, quando o cliente é uma empresa | Valor a receber das subscrições | (novo) | **DECISÃO PROVISÓRIA DE PRODUTO 04/11/2026 (D-29):** não se aplica automaticamente; o enquadramento vai à AGT no processo de verificação. Falta a orientação oficial e o parecer do contabilista |
 | F-19 | Códigos promocionais e descontos: como aparecem no documento da subscrição (desconto comercial na linha ou no total) | Facturação própria | (novo) | PENDENTE |
 | F-20 | Âmbito do SAF-T (AO) que o VN INVOICE tem de exportar: facturação, inventário e contabilidade; se um software validado tem de exportar o SAF-T de facturação mesmo com a dispensa de quem emite factura electrónica (comunicado da AGT de 24/03/2026, RJF-SAFT-01, por verificar); prazos (DP 71/25, art. 24.º, n.º 1, als. d) e e)); onde se obtém o XSD oficial em vigor | Exportações, D-31 | (novo, 04/12/2026) | PENDENTE. O XSD também se pede à AGT (`docs/agt/saft-ao.md`). Sem XSD oficial não se escreve código SAF-T |
+| F-21 | Vias impressas de facturas e documentos equivalentes: se a lei angolana exige um número de vias e uma marca em cada uma («Original», «Duplicado», «Triplicado») ou outra designação | Impressão (`documents/domain/print-copies.ts`) | (novo, 04/12/2026) | PENDENTE. Hoje é uma preferência do titular («N.º de cópias»), marcada como «Original», «Duplicado» e «Triplicado» só na impressão do navegador. Muda-se quando houver resposta |
 
 ## 3. Pendências jurídicas (jurista)
 

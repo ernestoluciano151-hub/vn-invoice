@@ -36,6 +36,7 @@ import { LinesSection } from "./lines-section";
 import { NotesSection } from "./notes-section";
 import { FinancialSummary } from "./financial-summary";
 import { DocumentPreviewCard, DocumentPreviewModal } from "./document-preview";
+import { printCopyLabels } from "@/modules/documents/domain/print-copies";
 import { AdvancesSection, OriginSection, PeriodSection } from "./related-sections";
 import { ReceiptEditor } from "@/components/payments/receipt-editor";
 
@@ -387,7 +388,7 @@ function EditorBody({
         </GlassButton>
       </div>
 
-      <DocumentPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} data={paper} />
+      <DocumentPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} data={paper} copies={printCopyLabels(company.documents.copies, draft.customer?.billing)} />
 
       <GlassModal
         open={dialog?.kind === "confirm"}

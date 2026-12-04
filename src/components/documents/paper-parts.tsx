@@ -62,7 +62,7 @@ export function PaperHeader({ company, customerLabel, customerName, customerAddr
   );
 }
 
-export function PaperTitle({ title, number, cancelled, cancelledLabel, compact }: { title: string; number: string | null; cancelled: boolean; cancelledLabel: string; compact?: boolean }) {
+export function PaperTitle({ title, number, cancelled, cancelledLabel, compact, copyLabel }: { title: string; number: string | null; cancelled: boolean; cancelledLabel: string; compact?: boolean; copyLabel?: string }) {
   return (
     <div className="relative">
       <div className="flex flex-wrap items-end justify-between gap-2 pb-1.5">
@@ -78,6 +78,8 @@ export function PaperTitle({ title, number, cancelled, cancelledLabel, compact }
           </h2>
           {!number && <span className="text-[10px] text-(--doc-subtle)">Número atribuído na emissão</span>}
           {cancelled && <span className="rounded-[4px] border border-(--doc-danger) px-1.5 py-px text-[9px] font-bold uppercase text-(--doc-danger)">{cancelledLabel}</span>}
+          {/* Via impressa (Original, Duplicado, Triplicado), pelo N.º de cópias configurado. */}
+          {copyLabel && <span className="rounded-[4px] border border-(--doc-line-strong) px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-(--doc-muted)">{copyLabel}</span>}
         </div>
         {!compact && <span className={LABEL}>Moeda: Kwanza (Kz)</span>}
       </div>

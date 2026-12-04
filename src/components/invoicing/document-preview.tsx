@@ -5,6 +5,7 @@ import { GlassButton } from "@/components/ui/button";
 import { GlassModal } from "@/components/ui/modal";
 import { DocumentPaper, type DocumentPaperData } from "@/components/documents/document-paper";
 import { PrintablePaper } from "@/components/documents/printable-paper";
+import type { CopyLabel } from "@/modules/documents/domain/print-copies";
 
 export function DocumentPreviewCard({ data, onOpen }: { data: DocumentPaperData; onOpen: () => void }) {
   return (
@@ -27,7 +28,8 @@ export function DocumentPreviewCard({ data, onOpen }: { data: DocumentPaperData;
   );
 }
 
-export function DocumentPreviewModal({ open, onClose, data }: { open: boolean; onClose: () => void; data: DocumentPaperData }) {
+/** `copies`: as vias da impressão (N.º de cópias do cliente ou da empresa). */
+export function DocumentPreviewModal({ open, onClose, data, copies }: { open: boolean; onClose: () => void; data: DocumentPaperData; copies: readonly CopyLabel[] }) {
   return (
     <GlassModal
       open={open}
@@ -46,9 +48,7 @@ export function DocumentPreviewModal({ open, onClose, data }: { open: boolean; o
       }
     >
       <div className="mx-auto max-w-[680px]">
-        <PrintablePaper>
-          <DocumentPaper data={data} />
-        </PrintablePaper>
+        <PrintablePaper copies={copies} render={(copy) => <DocumentPaper data={data} copyLabel={copy} />} />
       </div>
     </GlassModal>
   );

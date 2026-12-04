@@ -255,7 +255,11 @@ describe("planos, subscrições e quotas", { skip: !url && "sem TEST_DATABASE_UR
       },
       subscriptionUrl: "http://localhost:3000/app/subscription",
     };
-    const unapproved = createSubscriptionScheduler(base, deps);
+    // Os textos reais estão aprovados (05/12/2026); aqui confirma-se que um texto por aprovar nunca sai.
+    const unapprovedMessages = Object.fromEntries(
+      Object.entries(NOTICE_MESSAGES).map(([k, m]) => [k, { ...m, approved: false }]),
+    ) as Record<NoticeKind, NoticeMessage>;
+    const unapproved = createSubscriptionScheduler(base, { ...deps, messages: unapprovedMessages });
     await unapproved.tick();
     assert.equal((await base.subscription.findUniqueOrThrow({ where: { tenantId: A } })).status, "expired");
     assert.equal(audits.filter((a) => a.tenantId === A && a.action === "subscription.status_changed").length, 1);

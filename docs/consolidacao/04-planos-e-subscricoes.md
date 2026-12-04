@@ -110,7 +110,7 @@ Notas que continuam em aberto:
   - a única via para regularizar é pagar;
   - no servidor: uma guarda única (`tenantAction`) recusa todas as acções e rotas da empresa menos as da subscrição; as páginas da empresa, a ajuda, o PDF e a exportação levam à página da conta pausada (`/app/pausada`) em vez de mostrarem um erro; os ganchos do Better Auth recusam convites, aceitações, mudanças de papel, saídas forçadas e alterações da empresa, mesmo pela API;
   - nada é apagado. Risco jurídico em J-12.
-- **Avisos de renovação** (período pago): a 15, 7, 3 e 1 dia do fim (7, 3 e 1 no START), quando entra em atraso e quando a conta pausa, por email (textos aprovados pelo responsável a 05/11/2026, D-37) e na faixa da app. A mensagem é sempre a mesma: renovar a tempo para a conta não pausar.
+- **Avisos de renovação** (período pago): a 15, 7, 3 e 1 dia do fim (7, 3 e 1 no START), quando entra em atraso e quando a conta pausa, por email (textos aprovados pelo responsável a 05/11/2026 e confirmados, com o aviso de atraso já sem tolerância, a 05/12/2026, D-37) e na faixa da app. A mensagem é sempre a mesma: renovar a tempo para a conta não pausar.
 
 ## 6. Estados e transições
 

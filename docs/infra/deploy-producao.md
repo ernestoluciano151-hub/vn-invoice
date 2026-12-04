@@ -238,7 +238,7 @@ Uma vez, **no Mac**:
 age-keygen -o ~/vn-invoice-backup.key
 ```
 
-A chave privada fica no Mac (com cópia num cofre), nunca no servidor. O comando mostra a linha `Public key: age1…`; essa vai para o servidor:
+A chave privada fica com o responsável, nunca no servidor: o conteúdo do ficheiro vai para as notas do item `vn-invoice-backup.key` na app Palavras-passe do Mac (sincronizada pelo iCloud) e a linha `AGE-SECRET-KEY-1…` para o porta-chaves «início de sessão» (serviço `vn-invoice-backup-age`, comando abaixo), **antes** de a pública ir para o servidor. Sem ela nenhuma cópia abre. O comando mostra a linha `Public key: age1…`; essa vai para o servidor:
 
 ```bash
 printf '%s\n' '<age1... a chave pública>' > /srv/vn-invoice/secrets/backup_recipient.txt
@@ -261,23 +261,40 @@ O script cifra o `pg_dump` sem o deixar em claro no disco, grava o SHA-256 e, co
 - Nas definições do contentor: retenção por omissão em modo **Compliance**, **30 dias** (nenhuma cópia pode ser apagada antes disso, nem por quem tiver a chave); regras de ciclo de vida personalizadas: esconder os ficheiros 90 dias depois de enviados e apagá-los 1 dia depois de escondidos. Os 90 dias são provisórios até ao J-04.
 - Em «Application Keys», criar uma chave só para esse contentor, com acesso «Read and Write» e o nome «vn-invoice-servidor». Copiar o `keyID` e a `applicationKey` (só aparece uma vez).
 
-No servidor, a chave entra sem aparecer no ecrã nem no histórico (primeiro cola-se o `keyID` e Enter, depois a `applicationKey` e Enter):
+No servidor, a chave entra sem aparecer no ecrã nem no histórico. O comando pede cada valor pelo nome e não grava nada se algum vier vazio: em `keyID:` cola-se o `keyID` da chave do contentor (25 caracteres, não o da *Master Application Key*) e Enter; em `applicationKey:` cola-se a chave **antes** de carregar Enter (não aparece nada no ecrã). Tem de aparecer «gravado»; se não aparecer, repete-se o comando e **nunca** se cola a chave na linha de comandos (ficaria no histórico; nesse caso: `history -c`, confirmar que `grep -c '^K003' ~/.bash_history` dá 0 e apagar a chave na Backblaze).
 
 ```bash
-cd /srv/vn-invoice/secrets
-install -m 600 /dev/null rclone.conf
-read -r ID && read -rs K && printf '[offsite]\ntype = b2\naccount = %s\nkey = %s\nhard_delete = false\n' "$ID" "$K" > rclone.conf && unset ID K
+cd /srv/vn-invoice/secrets && install -m 600 /dev/null rclone.conf
+cd /srv/vn-invoice/secrets && read -rp 'keyID: ' ID && read -rsp 'applicationKey: ' K && echo && [ -n "$ID" ] && [ -n "$K" ] && printf '[offsite]\ntype = b2\naccount = %s\nkey = %s\nhard_delete = false\n' "$ID" "$K" > rclone.conf && echo "gravado" ; unset ID K
+awk -F' = ' 'NF==2 {printf "%s: %d caracteres\n", $1, length($2)}' /srv/vn-invoice/secrets/rclone.conf
 rclone --config /srv/vn-invoice/secrets/rclone.conf ls offsite:vn-invoice-backups
 ```
 
-O `ls` não mostra nada (contentor vazio) e não dá erro. Depois, a cópia à mão (acima) tem de terminar com «enviada para offsite:vn-invoice-backups» e o ficheiro aparece no contentor, na Backblaze. Com outro nome de contentor, o cron leva-o à frente: `15 3 * * * BACKUP_REMOTE=offsite:<nome> /srv/vn-invoice/code/deploy/production/backup.sh >> ...`.
+O `awk` mostra só os tamanhos (`account` 25, `key` 31). O `ls` não mostra nada (contentor vazio) e não dá erro; «account not found» quer dizer credenciais vazias ou erradas. Depois, a cópia à mão (acima) tem de terminar com «enviada para offsite:vn-invoice-backups» e o ficheiro aparece no contentor, na Backblaze. Com outro nome de contentor, o cron leva-o à frente: `15 3 * * * BACKUP_REMOTE=offsite:<nome> /srv/vn-invoice/code/deploy/production/backup.sh >> ...`.
 
-Para o teste de restauro, a cópia descarrega-se do contentor no site da Backblaze para a pasta `backups/` do projecto no Mac.
+Para o teste de restauro, a cópia (`.dump.age` e `.sha256`) descarrega-se do contentor no site da Backblaze para a pasta `backups/` do projecto no Mac (fora do git), e confere-se: `shasum -a 256 vn-invoice-….dump.age` tem de dar o valor do `.sha256`.
+
+Guardar a chave no porta-chaves (uma vez; o `security` pede-a duas vezes sem a mostrar; cola-se só a linha `AGE-SECRET-KEY-1…`):
+
+```bash
+security add-generic-password -a vn-invoice -s vn-invoice-backup-age -l "VN INVOICE, chave age das cópias" -w
+```
+
+Com ela no porta-chaves, o restauro lê-a directamente (o macOS pede autorização na primeira vez):
+
+```bash
+security find-generic-password -s vn-invoice-backup-age -w | age-keygen -y
+security find-generic-password -s vn-invoice-backup-age -w | age -d -i - -o backups/prod.dump backups/vn-invoice-AAAAMMDD-HHMMSS.dump.age && ls -l backups/prod.dump
+```
+
+Sem o porta-chaves, a chave entra pelo `read` do zsh (não aparece no ecrã nem passa por ficheiro): corre-se o comando e **só depois** se copia, nas notas, a linha `AGE-SECRET-KEY-1…` (74 caracteres) e se cola. Copiar o comando depois da chave substitui a área de transferência (foi o que falhou a 04/12/2026). O `age-keygen -y` tem de mostrar a mesma `age1…` que `secrets/backup_recipient.txt` no servidor; o `age -d` corre na mesma janela.
 
 **Teste de restauro (antes de abrir e depois todos os meses), no Mac:**
 
 ```bash
-age -d -i ~/vn-invoice-backup.key -o backups/prod.dump vn-invoice-AAAAMMDD-HHMMSS.dump.age
+read -rs 'K?Chave age: ' && echo && printf '%s\n' "$K" | age-keygen -y
+printf '%s\n' "$K" | age -d -i - -o backups/prod.dump backups/vn-invoice-AAAAMMDD-HHMMSS.dump.age && ls -l backups/prod.dump; unset K
+pbcopy < /dev/null
 ```
 
 ```bash
@@ -318,7 +335,7 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 
 ## 4. Pendente nesta fase
 
-- Criar as contas do UptimeRobot (§5) e da Backblaze (§2) e o primeiro restauro real de uma cópia de produção.
+- ~~Backblaze e primeiro restauro real~~: feito a 04/12/2026 (§2). Repetir o teste de restauro todos os meses. Criar a conta do UptimeRobot (§5).
 - Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`. A Cloudflare (proxy desde 07/11/2026) passa a ser subcontratante e entra no inventário e na política.
 - ~~Os avisos do `reverse_proxy` no registo do Caddy mostram o caminho completo~~: resolvido a 24/11/2026. Ensaiado com o `caddy:2.10-alpine`: o registo de erros (`http.log.error`) levava o pedido inteiro, com o token no caminho e todos os cabeçalhos (incluindo cookies). O `log default` das opções globais passou a ter o mesmo filtro do registo de acessos.
 - Confirmar perto de 05/01/2027 a primeira renovação dos certificados atrás da Cloudflare (passo 7b).

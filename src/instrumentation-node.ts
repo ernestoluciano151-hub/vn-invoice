@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { loadSecretFiles } from "./lib/server/secret-files";
+import { loadMarketingConfig } from "./modules/communications/marketing/config";
 
 /**
  * Arranque no runtime Node: lê primeiro os segredos dados por `<NOME>_FILE` (Docker secrets) e depois
  * liga o processador da fila de emails, que repete os envios falhados (doc. 05 §1), e o das notificações
- * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos e a conciliação diária (doc. 05 §9). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
+ * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos e a conciliação diária (doc. 05 §9)
+ * e, só com a Brevo ligada, a fila da Brevo (docs/brevo.md B1). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
  */
 export async function startNodeServer() {
   loadSecretFiles(process.env, (path) => readFileSync(path, "utf8"));
+  // Brevo (docs/brevo.md B1): ligada e incompleta, o servidor não arranca; desligada, nada é exigido.
+  const marketing = loadMarketingConfig(process.env);
 
   // Os mesmos processadores de fundo servem os emails e as notificações push; os e2e desligam ambos.
   if (process.env.EMAIL_OUTBOX_WORKER === "false") return;
@@ -15,6 +19,7 @@ export async function startNodeServer() {
   await startSubscriptionScheduler();
   await startPaymentReconsult();
   await startPaymentReconciliation();
+  if (marketing.enabled) await startMarketingSync();
   const { emailOutbox } = await import("./lib/server/email-outbox");
   const INTERVAL_MS = 60_000;
   const timer = setInterval(() => {
@@ -80,5 +85,22 @@ async function startPaymentReconciliation() {
       console.error(`[pagamentos] conciliação falhou: ${paymentErrorSummary(error)}`);
     });
   const timer = setInterval(run, INTERVAL_MS);
+  timer.unref();
+}
+
+/**
+ * Fila da Brevo (docs/brevo.md B1): de minuto a minuto, só com BREVO_ENABLED=true. Desligada, este processador
+ * nem arranca e nada sai para a rede.
+ */
+async function startMarketingSync() {
+  const { marketingSync } = await import("./lib/server/marketing");
+  const INTERVAL_MS = 60_000;
+  const timer = setInterval(() => {
+    marketingSync()
+      .processDue()
+      .catch((error: unknown) => {
+        console.error(`[brevo] processador da fila falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+      });
+  }, INTERVAL_MS);
   timer.unref();
 }

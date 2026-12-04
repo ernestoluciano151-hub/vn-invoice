@@ -6,6 +6,7 @@ import { reconsultAttempts, settleAttempt, type SettlementDeps, type SettlementO
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import { createPaymentReceivedNotifier } from "@/modules/subscriptions/payment-received-notifier";
 import { emailOutbox } from "./email-outbox";
+import { enqueuePlanPurchased } from "./marketing";
 import { prisma } from "./prisma";
 
 /**
@@ -48,18 +49,24 @@ export function paymentChannels(): { reference: boolean; widget: false } {
   return { reference: Boolean(config && isEasyPayApiReady(config)), widget: false };
 }
 
+const notifyPaymentReceived = createPaymentReceivedNotifier(prisma, {
+  enqueue: (kind, message) => emailOutbox.enqueue(kind, message),
+  audit: recordAudit,
+  subscriptionUrl: `${process.env.BETTER_AUTH_URL}/app/subscription`,
+  formatAmount: (amount) => formatMoney(amount),
+});
+
 /**
  * O que acontece em todas as confirmações (webhook, reconsulta de rotina e reconsulta pedida pela equipa):
- * auditoria e o email «Pagamento recebido» ao proprietário (texto aprovado a 03/12/2026).
+ * auditoria, o email «Pagamento recebido» ao proprietário (texto aprovado a 03/12/2026) e a linha
+ * `plan_purchased` na fila da Brevo (só o evento; nenhum valor sai, docs/brevo.md §2).
  */
 export const settlementDeps: SettlementDeps = {
   audit: recordAudit,
-  onPaid: createPaymentReceivedNotifier(prisma, {
-    enqueue: (kind, message) => emailOutbox.enqueue(kind, message),
-    audit: recordAudit,
-    subscriptionUrl: `${process.env.BETTER_AUTH_URL}/app/subscription`,
-    formatAmount: (amount) => formatMoney(amount),
-  }),
+  onPaid: async (paid) => {
+    await enqueuePlanPurchased(paid.tenantId, paid.contractId);
+    return notifyPaymentReceived(paid);
+  },
 };
 
 /** Uma volta da reconsulta das tentativas por pagar (sem a API configurada, não faz nada). */

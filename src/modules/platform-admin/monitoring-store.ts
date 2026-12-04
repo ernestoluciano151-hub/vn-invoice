@@ -2,6 +2,8 @@ import { prisma } from "@/lib/server/prisma";
 import { easyPayConfig, paymentChannels } from "@/lib/server/payments";
 import { loadAgtConfig } from "@/modules/agt/config/environments";
 import { loadEmailConfig } from "@/modules/communications/email/sender";
+import { loadMarketingConfig } from "@/modules/communications/marketing/config";
+import { marketingSyncOverview } from "@/modules/communications/marketing/sync-store";
 import { loadPushConfig } from "@/modules/communications/push/config";
 import { loadTurnstileConfig } from "@/modules/identity/turnstile-config";
 import { loadChatwootConfig } from "@/modules/support/config";
@@ -28,6 +30,7 @@ export function servicesState(env: Record<string, string | undefined> = process.
   const chatwoot = safe(() => loadChatwootConfig(env));
   const chatwootReports = loadChatwootReportsConfig(env);
   const push = safe(() => loadPushConfig(env));
+  const brevo = safe(() => loadMarketingConfig(env));
   const agt = safe(() => loadAgtConfig(env));
   const easyPay = easyPayConfig();
   const workers = env.EMAIL_OUTBOX_WORKER !== "false";
@@ -51,6 +54,11 @@ export function servicesState(env: Record<string, string | undefined> = process.
     push === "invalid"
       ? { name: "Notificações push", state: "invalid", detail: "Configuração inválida." }
       : { name: "Notificações push", state: push.enabled ? "on" : "off", detail: push.enabled ? "Ligadas." : "Desligadas." },
+    brevo === "invalid"
+      ? { name: "Brevo (comercial)", state: "invalid", detail: "Configuração inválida. Nada sai para a Brevo." }
+      : brevo.enabled
+        ? { name: "Brevo (comercial)", state: "on", detail: "Ligada. Só entram contactos com o consentimento comercial em vigor." }
+        : { name: "Brevo (comercial)", state: "off", detail: "Desligada. As mudanças esperam na fila e nada sai para a Brevo." },
     agt === "invalid"
       ? { name: "AGT (facturação electrónica)", state: "invalid", detail: "Configuração inválida." }
       : { name: "AGT (facturação electrónica)", state: agt.environment === "disabled" ? "off" : "on", detail: `Ambiente: ${agt.environment}. O software não está certificado nem homologado.` },
@@ -109,6 +117,7 @@ export async function monitoringView(now = new Date()) {
       activeUsersToday: activeUsers,
     },
     security: { staffFailuresToday: staffFailures },
+    marketing: await marketingSyncOverview(prisma, now),
     lastSubscriptionNoticeAt: lastNotice?.createdAt.toISOString() ?? null,
   };
 }

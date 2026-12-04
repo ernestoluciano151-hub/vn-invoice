@@ -8,7 +8,11 @@
  */
 export const CONSENT_PURPOSES = ["commercial", "newsletter"] as const;
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
-export type ConsentSource = "sign_up" | "preferences";
+/**
+ * Origem de cada evento: o registo, a página de preferências, ou o webhook da Brevo (saída pelo link ou queixa de
+ * spam num email comercial, docs/brevo.md B1). A origem da Brevo só grava «não».
+ */
+export type ConsentSource = "sign_up" | "preferences" | "brevo_webhook";
 export type ConsentChoices = Record<ConsentPurpose, boolean>;
 
 /** Muda sempre que um texto abaixo mudar. */

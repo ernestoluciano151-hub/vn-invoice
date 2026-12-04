@@ -21,6 +21,7 @@ Cada segredo da lista abaixo pode vir do ambiente (`NOME=...`, uso local) ou de 
 | `CHATWOOT_REPORTS_TOKEN` (indicadores do Chatwoot no backoffice) | `chatwoot_reports_token` |
 | `EASYPAY_CLIENT_SECRET`, `EASYPAY_WIDGET_API_KEY`, `EASYPAY_WEBHOOK_SECRET` | `easypay_client_secret`, `easypay_widget_api_key`, `easypay_webhook_secret` |
 | `VAPID_PRIVATE_KEY` (notificações push) | `vapid_private_key` |
+| `BREVO_API_KEY`, `BREVO_WEBHOOK_SECRET` (Brevo, comercial; só com `BREVO_ENABLED=true`, etapa B2 de `docs/brevo.md`) | `brevo_api_key`, `brevo_webhook_secret` |
 
 Valores públicos (`TURNSTILE_SITE_KEY`, `CHATWOOT_WEBSITE_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `CHATWOOT_BASE_URL`, `CHATWOOT_ACCOUNT_ID`, `BETTER_AUTH_URL`, `PLATFORM_AUTH_URL`, `EMAIL_FROM`) e interruptores (`*_ENABLED`) continuam como variáveis normais.
 

@@ -20,6 +20,7 @@ import { EMPTY_COMPANY } from "@/modules/company/domain/company-form";
 import { checkSignUp, invitationFor, SIGN_UP_CODES, taxIdHasAccount } from "./sign-up-guard";
 import { alertExistingAccount, type ExistingAccountAttempt } from "./existing-account-alert";
 import { emailOutbox } from "@/lib/server/email-outbox";
+import { enqueueConsentSync, enqueueSubscriptionExpired, enqueueTrialStarted } from "@/lib/server/marketing";
 import type { EmailKind } from "@/modules/communications/email/outbox-policy";
 import type { EmailMessage } from "@/modules/communications/email/sender";
 import {
@@ -108,7 +109,9 @@ async function recordSignUpConsents(returned: unknown, email: string | null, bod
     console.error("[termos] falhou o registo da aceitação no registo");
   }
   try {
-    await recordConsents(userId, "sign_up", parseConsentChoices(choices), ip);
+    const recorded = await recordConsents(userId, "sign_up", parseConsentChoices(choices), ip);
+    // Fila da Brevo, depois da transacção (docs/brevo.md B1): só um «sim» comercial entra.
+    await enqueueConsentSync(userId, "sign_up", recorded);
   } catch {
     // O registo da conta não falha por isto; fica o aviso, sem dados pessoais.
     console.error("[consentimentos] falhou o registo das escolhas do registo");
@@ -297,6 +300,7 @@ export const auth = betterAuth({
         afterCreateOrganization: async ({ organization, user }) => {
           if (await ensureSubscription(prisma, organization.id)) {
             await recordAudit({ action: "subscription.created", tenantId: organization.id, actorId: user.id, targetType: "subscription", targetId: organization.id, metadata: { status: "trialing" } });
+            await enqueueTrialStarted(organization.id, user.id);
           }
           await createCompanyProfile(organization.id, organization.name, user.id);
         },
@@ -359,6 +363,7 @@ async function createCompanyProfile(tenantId: string, name: string, userId: stri
   // Um trial por NIF (D-08), como nas Configurações.
   if (taxId && (await claimTrialTaxId(prisma, tenantId, taxId))) {
     await recordAudit({ action: "subscription.trial_ended_tax_id", tenantId, actorId: userId, targetType: "subscription", targetId: tenantId });
+    await enqueueSubscriptionExpired(tenantId, new Date());
   }
 }
 

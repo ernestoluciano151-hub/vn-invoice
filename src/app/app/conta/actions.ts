@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
 import { recordConsents } from "@/modules/communications/consent-store";
+import { enqueueConsentSync } from "@/lib/server/marketing";
 import { parseConsentChoices, type ConsentChoices } from "@/modules/communications/domain/consent";
 import { parsePushChoices, type PushChoices } from "@/modules/communications/push/domain/categories";
 import { parseSubscription } from "@/modules/communications/push/domain/payload";
@@ -34,7 +35,9 @@ export async function twoFactorQrCode(uri: string): Promise<string | null> {
 export async function updateCommunicationPreferences(choices: ConsentChoices): Promise<boolean> {
   const session = await getSession();
   if (!session) return false;
-  await recordConsents(session.user.id, "preferences", parseConsentChoices(choices), await requestIp());
+  const recorded = await recordConsents(session.user.id, "preferences", parseConsentChoices(choices), await requestIp());
+  // Fila da Brevo, depois da transacção (docs/brevo.md B1): «sim» entra, «não» tira o contacto.
+  await enqueueConsentSync(session.user.id, "preferences", recorded);
   return true;
 }
 

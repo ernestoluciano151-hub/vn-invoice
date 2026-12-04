@@ -19,6 +19,8 @@ export const FILE_SECRETS = [
   "EASYPAY_WIDGET_API_KEY",
   "EASYPAY_WEBHOOK_SECRET",
   "VAPID_PRIVATE_KEY",
+  "BREVO_API_KEY",
+  "BREVO_WEBHOOK_SECRET",
 ] as const;
 
 export class SecretFileError extends Error {

@@ -340,7 +340,7 @@ model ConsentEvent {
   /// "commercial" ou "newsletter" (email); "push_reminders", "push_tips" ou "push_offers" (push).
   purpose     String
   value       Boolean
-  /// "sign_up" ou "preferences".
+  /// "sign_up", "preferences" ou "brevo_webhook" (saída pelo link ou queixa na Brevo, docs/brevo.md B1).
   source      String
   textVersion String   @map("text_version")
   /// IP em hash (como na auditoria).
@@ -379,6 +379,63 @@ model EmailOutbox {
 
   @@index([status, nextAttemptAt])
   @@map("email_outbox")
+}
+
+/// Fila de sincronização com a Brevo (comercial, doc. 05 §4, docs/brevo.md B1). Uma linha por mudança, gravada fora
+/// da transacção de negócio; o processador confere outra vez o consentimento comercial antes de cada envio. Sem
+/// chave estrangeira para a pessoa: a linha de uma conta eliminada tem de sobreviver para a tirar da Brevo.
+model MarketingSyncOutbox {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// "consent_given", "consent_withdrawn", "trial_started", "plan_purchased", "subscription_expired" ou "account_deleted".
+  kind           String
+  userId         String    @map("user_id")
+  /// Empresa do evento da subscrição (nome, plano e estado lidos no momento do envio); nula nos consentimentos.
+  tenantId       String?   @map("tenant_id")
+  /// Uma mudança, uma linha: a mesma mudança pedida duas vezes não cria outra.
+  idempotencyKey String    @unique @map("idempotency_key")
+  /// "pending", "sending", "sent" ou "failed".
+  status         String    @default("pending")
+  /// O que acabou por sair: "upsert", "remove" ou "none" (nada a enviar, por exemplo sem consentimento).
+  action         String?
+  /// Endereço que ficou na Brevo (só nas linhas «upsert» enviadas; apaga-se quando o contacto sai), para o
+  /// poder tirar depois de uma mudança de email ou da eliminação da conta.
+  contactEmail   String?   @map("contact_email")
+  /// Resumo (SHA-256) do que foi enviado: um envio igual ao anterior não sai outra vez.
+  payloadHash    String?   @map("payload_hash")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  /// Motivo curto da última falha (código HTTP), sem dados pessoais.
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, processedAt])
+  @@map("marketing_sync_outbox")
+}
+
+/// Registo de comunicações (doc. 05 §6): o que saiu para uma ferramenta de comunicação, com finalidade, ferramenta,
+/// tipo e data. Só de acrescentar (trigger). Sem endereços nem conteúdo: a pessoa e a referência da linha da fila.
+model CommunicationLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  userId     String?  @map("user_id")
+  /// "commercial" (Brevo); "newsletter" (Listmonk, quando chegar).
+  purpose    String
+  /// "brevo".
+  tool       String
+  /// "contact_upsert", "contact_remove" ou "event".
+  kind       String
+  /// Nome do evento, modelo ou campanha, quando existe.
+  reference  String?
+  /// "sent" ou "failed".
+  outcome    String
+  /// Linha da fila que deu origem ao envio.
+  syncId     String?  @map("sync_id") @db.Uuid
+
+  @@index([tool, occurredAt])
+  @@index([userId, occurredAt])
+  @@map("communication_log")
 }
 
 /// Notificações push (doc. 05 §11): um registo por dispositivo onde a pessoa as activou. O endereço e as

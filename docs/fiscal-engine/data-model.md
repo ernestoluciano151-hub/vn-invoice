@@ -2,6 +2,14 @@
 
 > **Proposta — não aplicada.** Não existe schema Prisma; esta proposta entra na migration inicial da Fase 3 e será apresentada para revisão antes de aplicada (INSTRUCOES §8). Não há dados existentes a migrar.
 
+## Aplicado a 04/12/2026 (Fase 9, preparado e desligado; D-31)
+
+Só a parte do modelo das regras pedida no doc. 06 §4. Nada foi activado e o cálculo não mudou (`tests/fiscal-engine/equivalence.test.ts` e `tests/fiscal-engine/catalog-frozen.test.ts`).
+
+- **`FiscalRule` (em memória, `src/modules/fiscal-engine/domain/types.ts`)** ganhou três campos opcionais: `legal` (`{ diploma, article, paragraph?, subparagraph? }`, ao lado do `legalBasis` em texto livre, que fica por compatibilidade), `operationTypes` (lista de textos; os valores ficam para a revisão profissional) e `conditions` (lista tipada: `{ kind: "fact", fact, operator: "in" | "not_in", values }` com os factos `issuer.vatRegime`, `customer.kind`, `document.type`, `line.operationType`, `line.exemptionCode`, ou `{ kind: "evidence", description }`). A validação está em `domain/rule-schema.ts` (`parseLegalReference`, `parseConditions`, `parseOperationTypes`, `fiscalRuleShapeErrors`); um motivo de isenção numa condição tem de existir na tabela oficial da AGT. **As condições não são avaliadas pelo cálculo.** Nenhuma regra do catálogo v1 usa ainda estes campos.
+- **`fiscal_rule_versions`** (migração `20261204100000_fiscal_rule_versions`, modelo `FiscalRuleVersion`): `rule_id`, `version`, `author`, `recorded_at`, `reason`, `snapshot` (a regra completa). `UNIQUE (rule_id, version)`; o retrato tem de ter o mesmo id, a mesma versão e um estado conhecido; trigger recusa `UPDATE`, `DELETE` e `TRUNCATE`. Regras globais, sem `tenant_id` (ver «Decisões»). Gravação por `recordFiscalRuleVersion` (`infrastructure/rule-versions.ts`), que valida a forma antes de gravar. Gravar uma versão não muda o catálogo em uso nem activa nada.
+- **Não acrescentados:** impostos `II` e `IRT` (só quando houver regras validadas para eles), a tabela `FiscalRule` na base e as restantes entidades desta proposta.
+
 Cada entidade só é proposta se tiver justificação directa num requisito do brief ou da análise legal.
 
 ## Entidades

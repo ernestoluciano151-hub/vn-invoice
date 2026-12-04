@@ -76,6 +76,8 @@ Por implementar (dependem da Fase 3 — base de dados): repositórios Prisma, wo
 
 ## 4. Modelo de dados proposto (Fase 3 — **não aplicado**)
 
+> **04/12/2026:** a parte das séries foi aplicada, com diferenças, nas migrações `20261204110000_agt_series` e `20261204120000_document_agt_link` (`AgtSeries`, `AgtSeriesRequest` e ligação no `document`; sem `nextNumber`: o número seguinte lê-se do maior `agt_number` gravado, sob bloqueio consultivo). O estado aplicado está em `docs/agt/series.md` § «Preparado e desligado». O resto desta proposta (credenciais, estabelecimentos, submissões) continua por aplicar.
+
 > Conforme `INSTRUCOES_OBRIGATORIAS.md` §8: esta proposta será apresentada como migration Prisma para revisão **antes** de ser aplicada. Não há dados existentes (BD ainda não criada), pelo que o impacto actual é nulo.
 
 ```prisma

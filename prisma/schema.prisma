@@ -134,6 +134,8 @@ model Organization {
   reconciliationItems PaymentReconciliationItem[]
   supportAccessGrants SupportAccessGrant[]
   suspensions         CompanySuspension[]
+  agtSeries           AgtSeries[]
+  agtSeriesRequests   AgtSeriesRequest[]
 
   @@unique([slug])
   @@map("organization")
@@ -261,8 +263,22 @@ model Document {
   tenant    Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   pdf       DocumentPdf?
 
+  /// Série electrónica atribuída pela AGT (Fase 9, preparado e desligado). Nulos na pró-forma e enquanto
+  /// a emissão fiscal estiver bloqueada. Depois da emissão, só o `agtState` muda, pelas transições da
+  /// máquina de estados (trigger `document_guard`).
+  agtSeriesId   String?    @map("agt_series_id") @db.Uuid
+  /// Número sequencial dentro do intervalo autorizado (sem zeros à esquerda no `agtDocumentNo`).
+  agtNumber     BigInt?    @map("agt_number")
+  /// `documentNo` da AGT, ex. «FT FT6325S2C/7».
+  agtDocumentNo String?    @map("agt_document_no")
+  /// Estado face à AGT (src/modules/agt/submission/state-machine.ts), nunca «validated» por omissão.
+  agtState      String?    @map("agt_state")
+  agtSeries     AgtSeries? @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
   @@id([tenantId, id])
   @@unique([tenantId, series, sequence])
+  @@unique([tenantId, agtSeriesId, agtNumber])
+  @@unique([tenantId, agtDocumentNo])
   @@index([tenantId, status])
   @@map("document")
 }
@@ -969,4 +985,79 @@ model PlatformNote {
   @@index([targetType, targetId, createdAt])
   @@index([tenantId, createdAt])
   @@map("platform_notes")
+}
+
+/// Versões das regras fiscais (doc. 06 §4, Fase 9). Regras globais da plataforma, sem empresa
+/// (docs/fiscal-engine/data-model.md). Só de acrescentar: alterar uma regra é gravar uma versão nova
+/// (trigger `fiscal_rule_versions_guard`). Gravar aqui não activa nada: o estado vem no retrato.
+model FiscalRuleVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  ruleId     String   @map("rule_id")
+  version    Int
+  /// Quem gravou a versão (utilizador da plataforma ou processo identificado).
+  author     String
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  /// Motivo da versão (ex.: revisão profissional arquivada em docs/compliance/esclarecimentos/).
+  reason     String
+  /// Retrato completo da regra (FiscalRule), validado antes de gravar.
+  snapshot   Json
+
+  @@unique([ruleId, version])
+  @@map("fiscal_rule_versions")
+}
+
+/// Pedido à AGT sobre séries (solicitarSerie, listarSeries), guardado tal como foi e como veio
+/// (docs/agt/series.md). Só de acrescentar (trigger). Só existe para os ambientes reais da AGT:
+/// `mock` e `disabled` nunca chegam aqui.
+model AgtSeriesRequest {
+  tenantId       String       @map("tenant_id")
+  id             String       @default(uuid()) @db.Uuid
+  service        String
+  environment    String
+  submissionUuid String?      @unique @map("submission_uuid") @db.Uuid
+  requestedBy    String       @map("requested_by")
+  requestedAt    DateTime     @default(now()) @map("requested_at") @db.Timestamptz(3)
+  /// Corpo enviado (sem credenciais; as assinaturas JWS não são segredos).
+  requestBody    Json         @map("request_body")
+  /// ok | agt_error | network_error | timeout (AgtHttpResult).
+  outcome        String
+  httpStatus     Int?         @map("http_status")
+  responseBody   Json?        @map("response_body")
+  tenant         Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  series         AgtSeries[]
+
+  @@id([tenantId, id])
+  @@index([tenantId, requestedAt])
+  @@map("agt_series_request")
+}
+
+/// Série electrónica atribuída pela AGT (`seriesFEResult`), nunca criada pelo VN INVOICE. Os dados
+/// autorizados não mudam (trigger `agt_series_guard`); só o estado A/U/F da reconciliação. Uma série
+/// só nasce com o pedido `solicitarSerie` que a devolveu.
+model AgtSeries {
+  tenantId              String           @map("tenant_id")
+  id                    String           @default(uuid()) @db.Uuid
+  environment           String
+  taxRegistrationNumber String           @map("tax_registration_number")
+  seriesCode            String           @map("series_code")
+  documentType          String           @map("document_type") @db.Char(2)
+  seriesYear            Int              @map("series_year")
+  establishmentNumber   String           @map("establishment_number")
+  contingency           Boolean
+  authorizedQuantity    BigInt           @map("authorized_quantity")
+  firstDocumentNo       BigInt           @map("first_document_no")
+  lastDocumentNo        BigInt           @map("last_document_no")
+  /// A aberta · U em utilização · F fechada (listarSeries); nulo até à primeira reconciliação.
+  agtStatus             String?          @map("agt_status") @db.Char(1)
+  requestId             String           @map("request_id") @db.Uuid
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant                Organization     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  request               AgtSeriesRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  documents             Document[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, seriesCode])
+  @@index([tenantId, documentType, seriesYear])
+  @@map("agt_series")
 }

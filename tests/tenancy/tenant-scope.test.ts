@@ -50,3 +50,9 @@ test("sem empresa activa ou com operação desconhecida, nada passa", () => {
   assert.equal(isTenantScopedModel("AuditLog"), true);
   assert.equal(isTenantScopedModel("User"), false);
 });
+
+test("as séries da AGT e os pedidos de série são tabelas de empresa; as versões das regras fiscais são globais", () => {
+  assert.equal(isTenantScopedModel("AgtSeries"), true);
+  assert.equal(isTenantScopedModel("AgtSeriesRequest"), true);
+  assert.equal(isTenantScopedModel("FiscalRuleVersion"), false);
+});

@@ -95,6 +95,20 @@ Preparadas a 03/11/2026 para enviar com os textos actuais (`src/modules/communic
 | Histórico de versões | `version` (número) | Tabela `fiscal_rule_versions` só de acrescentar, com autor, data e motivo |
 | Impostos | `IVA`, `IS`, `IEC`, `CEOC`, `NS`, `NONE` | Acrescentar `II` (Imposto Industrial, retenções) e `IRT` **só** quando houver regras validadas para eles |
 
+**Estado a 04/12/2026 (Fase 9, preparado e desligado; D-31):**
+
+| Campo | Estado |
+|---|---|
+| `operationTypes` | ✅ Preparado (opcional, validado; os valores ficam para a revisão profissional). O cálculo não o usa |
+| `legal` | ✅ Preparado (opcional, ao lado do `legalBasis`, que se mantém). Nenhuma regra do catálogo foi reescrita |
+| `conditions` | ✅ Preparado: esquema tipado e validado, **não avaliado** pelo cálculo |
+| `fiscal_rule_versions` | ✅ Tabela só de acrescentar (migração `20261204100000_fiscal_rule_versions`), com autor, data, motivo e retrato |
+| `II` e `IRT` | ⏳ Não acrescentados: continuam à espera de regras validadas |
+
+Nenhuma regra mudou de estado (`tests/fiscal-engine/catalog-frozen.test.ts`) e o teste de equivalência continua a passar. Detalhe em `docs/fiscal-engine/data-model.md` § «Aplicado a 04/12/2026».
+
+- **Séries AGT (04/12/2026, preparado e desligado):** tabelas `agt_series` e `agt_series_request`, ligação no `document` e atribuição do número dentro do intervalo autorizado (`docs/agt/series.md` § «Preparado e desligado»). Os pedidos à AGT recusam com a pendência em falta: P-AGT-03 e P-AGT-05 (`solicitarSerie`), P-AGT-09 (chave do contribuinte, J-09), P-AGT-12 (`listarSeries`), P-AGT-18 (`estenderSerie`).
+
 ### Apresentação dos documentos (D-40, 03/12/2026)
 
 | Pendência | Estado | O que falta |

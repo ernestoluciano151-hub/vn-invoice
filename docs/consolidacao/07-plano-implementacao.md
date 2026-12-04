@@ -196,7 +196,8 @@
 - **Pendente até à certificação (decisão do responsável a 05/11/2026).** Nada desta fase se activa antes disso.
 - Etapas 2 a 4 da estratégia de preparação (D-31): motor fiscal e facturação, integração e validação técnica, preparação da certificação.
 - Histórico do perfil fiscal gravado desde 04/11/2026 (`company_fiscal_changes`, D-30) e **mostrado desde 06/11/2026** em Configurações › Empresa, cartão «Histórico fiscal»: só leitura, proprietário e administrador (`settings:view`), as 50 alterações mais recentes com quem, quando, antes e depois. Testado (unidade e e2e).
-- Modelo de regras alargado (doc. 06 §4).
+- Modelo de regras alargado (doc. 06 §4). **04/12/2026: preparado e desligado** (D-31): `operationTypes`, `legal` e `conditions` validados mas não avaliados pelo cálculo; tabela `fiscal_rule_versions` só de acrescentar. Nenhuma regra activada; equivalência e catálogo congelado testados.
+- **Séries AGT: preparado e desligado a 04/12/2026** (D-31, autorizado pelo responsável: site fechado ao público e 0 documentos emitidos em produção). Tabelas `agt_series` e `agt_series_request` (só de acrescentar), colunas AGT no `document` com o trigger `document_guard` alargado, atribuição do número sob bloqueio por empresa e série, e casos de uso que recusam (desligada, mock, ou pendências P-AGT-03, P-AGT-05, P-AGT-09, P-AGT-12, P-AGT-18). Testado na unidade e na base de testes. A emissão fiscal continua bloqueada e nada fala com a AGT. Detalhe em `docs/agt/series.md`.
 - Activação regra a regra, com resposta profissional arquivada.
 - ~~Leitura da documentação AGT v2~~ feita a 05/11/2026 (`docs/agt/v2-diferencas.md`); homologação; séries; SAF-T com o XSD oficial.
 - **Saída:** cada regra activa com nota de activação e testes; homologação documentada com evidência. **Nunca** se declara certificação sem prova.

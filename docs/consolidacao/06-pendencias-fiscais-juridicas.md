@@ -1,6 +1,7 @@
 # 06 · Registo de pendências fiscais e jurídicas
 
 > 01/11/2026 · **Nenhuma resposta do contabilista ou do jurista foi recebida.** Nenhum dos dois está designado (P-LEG-07).
+> 04/12/2026 · Primeira resposta da contabilista, transmitida pelo responsável e sem parecer escrito: F-21 (vias impressas). As restantes continuam pendentes.
 > Este registo consolida e não substitui. As fontes canónicas continuam a ser:
 > - `docs/compliance/REGISTO_DE_CONFORMIDADE.md` (pendências P-LEG e P-AGT);
 > - `docs/fiscal-engine/review-questions.md` (A, B, C, D);
@@ -39,7 +40,7 @@
 | F-18 | Retenção na fonte sobre serviços de software por subscrição, quando o cliente é uma empresa | Valor a receber das subscrições | (novo) | **DECISÃO PROVISÓRIA DE PRODUTO 04/11/2026 (D-29):** não se aplica automaticamente; o enquadramento vai à AGT no processo de verificação. Falta a orientação oficial e o parecer do contabilista |
 | F-19 | Códigos promocionais e descontos: como aparecem no documento da subscrição (desconto comercial na linha ou no total) | Facturação própria | (novo) | PENDENTE |
 | F-20 | Âmbito do SAF-T (AO) que o VN INVOICE tem de exportar: facturação, inventário e contabilidade; se um software validado tem de exportar o SAF-T de facturação mesmo com a dispensa de quem emite factura electrónica (comunicado da AGT de 24/03/2026, RJF-SAFT-01, por verificar); prazos (DP 71/25, art. 24.º, n.º 1, als. d) e e)); onde se obtém o XSD oficial em vigor | Exportações, D-31 | (novo, 04/12/2026) | PENDENTE. O XSD também se pede à AGT (`docs/agt/saft-ao.md`). Sem XSD oficial não se escreve código SAF-T |
-| F-21 | Vias impressas de facturas e documentos equivalentes: se a lei angolana exige um número de vias e uma marca em cada uma («Original», «Duplicado», «Triplicado») ou outra designação | Impressão (`documents/domain/print-copies.ts`) | (novo, 04/12/2026) | PENDENTE. Hoje é uma preferência do titular («N.º de cópias»), marcada como «Original», «Duplicado» e «Triplicado» só na impressão do navegador. Muda-se quando houver resposta |
+| F-21 | Vias impressas de facturas e documentos equivalentes: se a lei angolana exige um número de vias e uma marca em cada uma («Original», «Duplicado», «Triplicado») ou outra designação | Impressão (`documents/domain/print-copies.ts`) | (novo, 04/12/2026) | **CONFIRMADO pela contabilista (transmitido pelo responsável a 04/12/2026):** é o funcionamento normal dos documentos num sistema de facturação. Fica como está: o «N.º de cópias» do cliente ou da empresa decide as vias, marcadas «Original», «Duplicado» e «Triplicado» na impressão do navegador. Sem parecer escrito |
 
 ## 3. Pendências jurídicas (jurista)
 

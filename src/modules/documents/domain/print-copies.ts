@@ -13,7 +13,7 @@ const COUNT: Record<CopiesSetting, number> = { original: 1, duplicate: 2, tripli
  * Vias da impressão do navegador (botão «Imprimir»), decididas pelo titular (04/12/2026): as preferências
  * próprias do cliente, quando a ficha dele as tem, senão as da empresa. Com um valor desconhecido sai só o
  * original. Não se aplica ao PDF arquivado nem ao anexo do email, que são sempre o original.
- * A marca de cada via é uma preferência de apresentação; a exigência legal está por confirmar (F-21).
+ * Vias e marcas confirmadas pela contabilista como o funcionamento normal de um sistema de facturação (F-21).
  */
 export function printCopyLabels(companyCopies: CopiesSetting | undefined, billing?: CustomerBillingPreferences | null): CopyLabel[] {
   const own = billing && billing.useAccountDefaults === false ? billing.copies : undefined;

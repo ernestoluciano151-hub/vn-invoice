@@ -151,6 +151,8 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 >
 > Com os melhores cumprimentos, Ernesto Pinto Luciano, Representante Legal, Versão de Negócios SU, LDA, NIF 5002174308
 
+**Seguimento (04/12/2026):** pedido do XSD oficial do SAF-T (AO) preparado em `saft-ao.md` («Pedido à AGT»), por enviar depois de o responsável confirmar o texto.
+
 ## 7. O que a aplicação ainda precisa antes de a AGT a testar
 
 - **A integração com a AGT está desligada** (`AGT_ENVIRONMENT=disabled`) e a Fase 9 espera pela certificação (decisão de 05/11/2026). Se a certificação exigir emissão em homologação (pergunta 2 do §6), **a ordem tem de mudar:** a Fase 9 em homologação vem antes da certificação, sempre com credenciais de testes e nunca de produção.

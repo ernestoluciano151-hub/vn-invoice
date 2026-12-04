@@ -45,8 +45,8 @@ const MATCHING: Record<string, readonly ProviderCharge["state"][]> = {
   pending: ["pending"],
   paid: ["paid"],
   failed: ["failed"],
-  // A referência expira do nosso lado; a EasyPay pode continuar a mostrá-la por pagar ou falhada.
-  expired: ["pending", "failed"],
+  // A referência expira do nosso lado; a EasyPay pode continuar a mostrá-la por pagar, falhada ou já expirada.
+  expired: ["pending", "failed", "expired"],
 };
 
 export function reconcileCharge(ours: OurPayment, theirs: ProviderCharge | null): ReconcileResult {

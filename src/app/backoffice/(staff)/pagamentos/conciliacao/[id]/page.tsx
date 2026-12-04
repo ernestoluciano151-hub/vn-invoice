@@ -12,7 +12,7 @@ import { reconciliationRun } from "@/modules/platform-admin/reconciliation-view"
 export const metadata: Metadata = { title: "Volta da conciliação" };
 
 const DATE = new Intl.DateTimeFormat("pt-AO", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Luanda" });
-const PROVIDER_STATE: Record<string, string> = { pending: "Por pagar", paid: "Paga", failed: "Falhada", unknown: "Desconhecido" };
+const PROVIDER_STATE: Record<string, string> = { pending: "Por pagar", paid: "Paga", failed: "Falhada", expired: "Expirada", unknown: "Desconhecido" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const context = await requirePlatformPermission("payment.read");

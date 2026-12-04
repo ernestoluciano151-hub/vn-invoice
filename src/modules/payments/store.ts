@@ -268,13 +268,16 @@ export async function settleAttempt(
       await tx.paymentAttempt.update({ where: { id: row.id }, data: learned });
       return { outcome: row.status === "pending" ? "pending" : (row.status as SettlementOutcome), audits: [] };
     }
-    if (verdict.outcome === "failed") {
+    if (verdict.outcome === "failed" || verdict.outcome === "expired") {
       if (row.status !== "pending") {
         await tx.paymentAttempt.update({ where: { id: row.id }, data: learned });
         return { outcome: row.status as SettlementOutcome, audits: [] };
       }
-      await tx.paymentAttempt.update({ where: { id: row.id }, data: { ...learned, status: "failed", closedAt: at } });
-      return { outcome: "failed", audits: [{ ...base, action: "payment.failed" }] };
+      // Referência expirada na EasyPay: fecha-se a tentativa. Se o pedido ainda estiver aberto, a página volta a
+      // oferecer uma referência nova (outra tentativa, outro identificador).
+      const status = verdict.outcome;
+      await tx.paymentAttempt.update({ where: { id: row.id }, data: { ...learned, status, closedAt: at } });
+      return { outcome: status, audits: [{ ...base, action: status === "expired" ? "payment.expired" : "payment.failed" }] };
     }
 
     // A API diz que está pago, com o nosso identificador e o nosso valor.

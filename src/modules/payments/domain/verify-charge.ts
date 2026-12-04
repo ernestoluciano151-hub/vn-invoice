@@ -24,6 +24,7 @@ export type VerificationOutcome =
   | { outcome: "activate" }
   | { outcome: "pending" }
   | { outcome: "failed" }
+  | { outcome: "expired" }
   | { outcome: "discrepancy"; reason: DiscrepancyReason };
 
 export function verifyProviderCharge(expected: ExpectedPayment, charge: ProviderCharge | null): VerificationOutcome {
@@ -38,6 +39,8 @@ export function verifyProviderCharge(expected: ExpectedPayment, charge: Provider
       return { outcome: "pending" };
     case "failed":
       return { outcome: "failed" };
+    case "expired":
+      return { outcome: "expired" };
     case "unknown":
       return { outcome: "discrepancy", reason: "unknown_state" };
     case "paid":

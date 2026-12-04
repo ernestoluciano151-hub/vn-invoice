@@ -2,7 +2,7 @@
 // oficiais (appypay.stoplight.io, lida a 04/11/2026). Nenhum teste contacta a EasyPay.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chargeDescription, createEasyPayProvider, EasyPayApiError, toCharge, type FetchLike } from "../../src/modules/payments/easypay/client.ts";
+import { chargeDescription, createEasyPayProvider, DESCRIPTION_MAX, EasyPayApiError, toCharge, type FetchLike } from "../../src/modules/payments/easypay/client.ts";
 import { EASYPAY_TOKEN_TENANTS, easyPayStatus, isEasyPayApiReady, isEasyPayWidgetReady, loadEasyPayConfig } from "../../src/modules/payments/easypay/config.ts";
 import { parseWebhook } from "../../src/modules/payments/easypay/webhook.ts";
 import { handleWebhook, type WebhookDeps } from "../../src/modules/payments/http/webhook-handler.ts";
@@ -134,6 +134,10 @@ test("consultar: estado traduzido, valor em string, 404 dá null; procurar escol
 test("descrição da cobrança sem caracteres especiais", () => {
   assert.equal(chargeDescription("Subscrição: Pró (3 meses)!"), "Subscricao Pro 3 meses");
   assert.equal(chargeDescription("€€€"), "VN INVOICE");
+  // A AppyPay aceita até 50 caracteres (email de 03/12/2026).
+  const long = chargeDescription("Subscricao VN INVOICE plano PROFISSIONAL anual com desconto especial");
+  assert.ok(long.length <= DESCRIPTION_MAX && DESCRIPTION_MAX === 50, long);
+  assert.equal(long, long.trim());
 });
 
 test("webhook: lê o exemplo oficial REF e guarda só o resumo, sem NIB", () => {

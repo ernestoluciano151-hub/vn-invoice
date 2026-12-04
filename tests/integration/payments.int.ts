@@ -390,6 +390,31 @@ describe("pagamentos dos pedidos de plano", { skip: !url && "sem TEST_DATABASE_U
     assert.ok(audits.some((a) => a.action === "payment.expired" && a.targetId === stale.id));
   });
 
+  test("referência expirada na EasyPay (Expired): fecha como expirada, sem revisão, e o pedido aberto aceita outra", async () => {
+    const A = await company("ref-expirada");
+    const fake = fakeProvider();
+    const orderId = await order(A.id);
+    const first = await referenceAttempt(A.id, orderId, fake);
+    fake.settleCharge(first.merchantTransactionId, { state: "expired" });
+    assert.equal(await settleAttempt(base, fake.provider, { attemptId: first.id }, { audit }), "expired");
+    const row = await base.paymentAttempt.findUniqueOrThrow({ where: { id: first.id } });
+    assert.equal(row.status, "expired");
+    assert.equal(row.discrepancyReason, null, "não vai para revisão");
+    assert.ok(row.closedAt);
+    assert.ok(audits.some((a) => a.action === "payment.expired" && a.targetId === first.id));
+    // Repetido (o webhook chega e a reconsulta também): não muda nada nem audita outra vez.
+    const before = audits.filter((a) => a.targetId === first.id).length;
+    assert.equal(await settleAttempt(base, fake.provider, { attemptId: first.id }, { audit }), "expired");
+    assert.equal(audits.filter((a) => a.targetId === first.id).length, before);
+    // O pedido continua por pagar: abre-se outra tentativa, com outro identificador.
+    const again = await openAttempt(base, { tenantId: A.id, orderId, userId: owner, channel: "reference" });
+    assert.ok(again.ok && again.created, JSON.stringify(again));
+    assert.notEqual(again.attempt.merchantTransactionId, first.merchantTransactionId);
+    // Paga depois de expirar: revisão (o mesmo caminho das falhadas).
+    fake.settleCharge(first.merchantTransactionId, { state: "paid" });
+    assert.equal(await settleAttempt(base, fake.provider, { attemptId: first.id }, { audit }), "discrepancy");
+  });
+
   test("renovação paga antes do fim: o contrato novo começa no fim do actual e só então passa a estar em vigor", async () => {
     const A = await company("renovar");
     const fake = fakeProvider();

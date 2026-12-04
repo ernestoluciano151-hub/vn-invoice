@@ -4,8 +4,11 @@
  * Ver docs/consolidacao/05-servicos-externos.md §9.
  */
 
-/** Estado interno de uma cobrança. `unknown` nunca activa nada e vai para revisão. */
-export type ProviderChargeState = "pending" | "paid" | "failed" | "unknown";
+/**
+ * Estado interno de uma cobrança. `expired`: referência que passou o prazo sem ser paga. `unknown` nunca activa
+ * nada e vai para revisão.
+ */
+export type ProviderChargeState = "pending" | "paid" | "failed" | "expired" | "unknown";
 
 export type ProviderReference = {
   number: string;

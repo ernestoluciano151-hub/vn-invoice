@@ -226,7 +226,12 @@ dialog::backdrop {
 
 /* ---------- Impressão: apenas o documento A4 ---------- */
 @media print {
-  @page { size: A4; margin: 12mm; }
+  /* «Página X de N» no rodapé, nos navegadores com caixas de margem (Chrome 131+); os outros ignoram. */
+  @page {
+    size: A4;
+    margin: 12mm 12mm 16mm;
+    @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #94a3b8; }
+  }
   body { background: #fff !important; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
@@ -235,6 +240,12 @@ dialog::backdrop {
     inset: 0;
     box-shadow: none !important;
     border: 0 !important;
+    /* Os fundos claros e o filete azul do desenho Eco-Suave saem como no ecrã (pouca tinta). */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
+  /* O cabeçalho da tabela repete-se em cada página e nenhuma linha se parte a meio. */
+  .print-area thead { display: table-header-group; }
+  .print-area tr { break-inside: avoid; }
   dialog::backdrop { background: transparent; }
 }

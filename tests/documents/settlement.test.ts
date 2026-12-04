@@ -168,7 +168,7 @@ test("nota de crédito emitida: reduz o saldo, regista na origem e limita a segu
   assert.equal(final.number, "NC 2026/1");
   const origin = changed.find((d) => d.id === "ft1")!;
   assert.equal(origin.history.at(-1)?.action, "credited");
-  assert.match(origin.history.at(-1)?.detail ?? "", /NC 2026\/1 \(rectificação\): 114\s000,00\sKz/);
+  assert.match(origin.history.at(-1)?.detail ?? "", /NC 2026\/1 \(rectificação\): 114\.000,00\sKz/);
   assert.ok(origin.links.some((l) => l.relation === "adjusted_by" && l.number === "NC 2026/1"));
 
   const all = [origin, final];
@@ -266,7 +266,7 @@ test("recibo: várias facturas do mesmo cliente, pagamento parcial e limites", (
   assert.ok(bad.ok);
   const e = validateReceipt(bad.value, [...all, bad.value], TODAY);
   assert.ok(e.form.some((m) => m.includes("posterior a hoje")));
-  assert.match(e.allocations.ft2, /Está em aberto 50\s000,00\sKz/);
+  assert.match(e.allocations.ft2, /Está em aberto 50\.000,00\sKz/);
   assert.equal(e.allocations.ft3, "É de outro cliente.");
 });
 
@@ -281,7 +281,7 @@ test("recibo emitido: pagamento no histórico, estado da factura e anulação co
   const [receipt, paidFt] = afterIssue(issued, [ft, rg], NOW);
   assert.deepEqual(receipt.links, [{ id: "ft1", type: "invoice", number: "FT 2026/1", relation: "settles" }]);
   assert.equal(paidFt.history.at(-1)?.action, "payment_registered");
-  assert.match(paidFt.history.at(-1)?.detail ?? "", /RG 2026\/1: 68\s000,00\sKz\. Fica em aberto 300\s000,00\sKz\./);
+  assert.match(paidFt.history.at(-1)?.detail ?? "", /RG 2026\/1: 68\.000,00\sKz\. Fica em aberto 300\.000,00\sKz\./);
 
   let all = [paidFt, receipt];
   assert.equal(settlement(paidFt, all).status, "partially_paid");

@@ -48,3 +48,21 @@ export function formatDateIso(iso: string): string {
 export function todayInLuanda(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Luanda" }).format(now);
 }
+
+const LUANDA_DATE_TIME = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Luanda",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Instante ISO → "20/11/2026 15:28", na hora de Luanda. Texto inválido → "·". */
+export function formatDateTimeLuanda(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "·";
+  const parts = Object.fromEntries(LUANDA_DATE_TIME.formatToParts(at).map((p) => [p.type, p.value]));
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}

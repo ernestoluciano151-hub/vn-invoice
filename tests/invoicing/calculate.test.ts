@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calculateDocument, calculateLine } from "../../src/modules/invoicing/domain/calculate.ts";
-import { formatDecimal, formatMoney, parseDecimalInput, roundUp2 } from "../../src/modules/invoicing/domain/money.ts";
+import { Money, formatDecimal, formatDecimalInput, formatMoney, formatQuantity, parseDecimalInput, roundUp2 } from "../../src/modules/invoicing/domain/money.ts";
 import { integerInWords, kwanzaAmountInWords } from "../../src/modules/invoicing/domain/amount-in-words.ts";
 import type { TaxRate } from "../../src/modules/invoicing/config/tax-rates.ts";
 import { NO_TAX } from "../../src/modules/invoicing/config/tax-rates.ts";
@@ -32,10 +32,27 @@ test("parse: formatos pt e técnico", () => {
   assert.equal(parseDecimalInput("-2,5"), "-2.5");
 });
 
-test("formatação AOA determinística", () => {
-  assert.equal(formatDecimal("1234567.891"), "1 234 567,89");
+test("formatação AOA determinística: ponto nos milhares, vírgula nas casas (decisão de 03/12/2026)", () => {
+  assert.equal(formatDecimal("1234567.891"), "1.234.567,89");
+  assert.equal(formatMoney("300000"), "300.000,00 Kz");
+  assert.equal(formatMoney("999.995"), "1.000,00 Kz");
+  assert.equal(formatMoney("999"), "999,00 Kz");
   assert.equal(formatMoney("0"), "0,00 Kz");
+  assert.equal(formatMoney("0.5"), "0,50 Kz");
   assert.equal(formatMoney("-15.5"), "-15,50 Kz");
+  assert.equal(formatMoney("-1234567.8"), "-1.234.567,80 Kz");
+  assert.equal(formatQuantity("1234"), "1.234");
+  assert.equal(formatQuantity("1.5"), "1,5");
+});
+
+test("o que se mostra volta a ler-se com o mesmo valor; num campo editável não há milhares", () => {
+  for (const v of ["0", "0.01", "999.99", "1000", "1234567.89", "-2500.5"]) {
+    assert.equal(parseDecimalInput(formatDecimal(v)), new Money(v).toString());
+  }
+  assert.equal(formatDecimalInput("1234"), "1234");
+  assert.equal(formatDecimalInput("1234.50"), "1234,5");
+  assert.equal(formatDecimalInput("0.000001"), "0,000001");
+  for (const v of ["1234", "1234.5", "0.25", "1000000"]) assert.equal(parseDecimalInput(formatDecimalInput(v)), new Money(v).toString());
 });
 
 test("imposto por linha arredonda por excesso (AGT-DOC-06)", () => {
@@ -87,6 +104,11 @@ test("por extenso", () => {
   assert.equal(kwanzaAmountInWords("1234.50"), "Mil duzentos e trinta e quatro kwanzas e cinquenta cêntimos");
   assert.equal(kwanzaAmountInWords("0.01"), "Um cêntimo");
   assert.equal(kwanzaAmountInWords("0"), "Zero kwanzas");
+  assert.equal(kwanzaAmountInWords("300000"), "Trezentos mil kwanzas");
+  assert.equal(kwanzaAmountInWords("2000000"), "Dois milhões de kwanzas");
+  assert.equal(kwanzaAmountInWords("0.50"), "Cinquenta cêntimos");
+  assert.equal(kwanzaAmountInWords("1001.10"), "Mil e um kwanzas e dez cêntimos");
+  assert.equal(kwanzaAmountInWords("1000000.01"), "Um milhão de kwanzas e um cêntimo");
 });
 
 test("por extenso: escala longa (mil milhões, bilião)", () => {

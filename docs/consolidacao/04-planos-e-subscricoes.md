@@ -70,7 +70,7 @@ Notas que continuam em aberto:
 ## 4. Regras de subscrição
 
 1. **Escolher a duração sem recarregar a página:** quatro separadores no cliente (§3); os dados vêm todos de uma só vez do catálogo publicado. Cada separador mostra só os níveis que têm preço nessa duração.
-2. **Preços em Kz**, com o formatador da app (`1 234 567,00 Kz`).
+2. **Preços em Kz**, com o formatador da app (`1.234.567,00 Kz`, ponto nos milhares desde 03/12/2026, D-40).
 3. **Catálogo central** (`plans`, `plan_versions`, `plan_prices`, `plan_limits`, `plan_features`), editável só no backoffice. **Sem preços nem limites no código.**
 4. **Limites aplicados no servidor:**
    - convidar além de N utilizadores e emitir além da quota falham na API, com uma mensagem clara;

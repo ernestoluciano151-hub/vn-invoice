@@ -25,7 +25,7 @@ import { calculateDocument } from "../../src/modules/invoicing/domain/calculate.
 import { documentTaxRates } from "../../src/modules/invoicing/config/document-tax-rates.ts";
 import { toLineInput } from "../../src/modules/invoicing/domain/validate.ts";
 import { createEmailOutbox } from "../../src/modules/communications/email/outbox.ts";
-import { documentEmail } from "../../src/modules/communications/email/templates.ts";
+import { renderTransactionalEmail } from "../../src/modules/communications/email/transactional.ts";
 import type { EmailMessage } from "../../src/modules/communications/email/sender.ts";
 import type { InvoiceDraft } from "../../src/modules/invoicing/domain/draft.ts";
 import { openEntitlements } from "../support/entitlements.ts";
@@ -153,7 +153,7 @@ describe("arquivo dos PDFs originais", { skip: !url && "sem TEST_DATABASE_URL" }
     const row = await scopedToTenant(base, A).documentPdf.findFirstOrThrow({ where: { documentId: issued.id } });
     const sent: EmailMessage[] = [];
     const outbox = createEmailOutbox(base, { send: async (m) => (sent.push(m), { id: "fake" }) });
-    const content = documentEmail({ companyName: "Empresa PDF", documentLabel: "Factura pró-forma", number: issued.number!, total: "0,00 Kz", message: "Bom dia" });
+    const content = renderTransactionalEmail({ kind: "invoice", issuer: { name: "Empresa PDF", taxId: "5000000001", bankAccounts: [] }, document: { label: "Factura pró-forma", number: issued.number!, issueDate: "03/11/2026", total: "0,00 Kz" }, message: "Bom dia" });
     const id = await outbox.enqueue("document", { to: `delivered+pdf-${randomUUID()}@resend.dev`, ...content }, { tenantId: A, pdfId: row.id, filename: "Factura pro-forma.pdf", replyTo: "geral@exemplo.ao" });
     assert.equal(sent.length, 1);
     const attachment = sent[0].attachments?.[0];

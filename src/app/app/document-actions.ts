@@ -5,19 +5,19 @@ import { getIP } from "better-auth/api";
 import { prisma } from "@/lib/server/prisma";
 import { emailOutbox } from "@/lib/server/email-outbox";
 import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenant-action";
+import { SITE_URL } from "@/lib/seo";
 import { hashIdentifier, hashIp } from "@/modules/audit/domain/audit-entry";
 import { auditHashKey, recordAudit } from "@/modules/audit/recorder";
-import { documentEmail } from "@/modules/communications/email/templates";
 import { EMAIL_MESSAGE_MAX } from "@/modules/company/domain/company-form";
 import { isEmailConfigured } from "@/modules/communications/email/sender";
 import { PdfIntegrityError, ensureOriginalPdf, hasArchivablePdf } from "@/modules/documents/pdf/archive";
 import { pdfFileName } from "@/modules/documents/pdf/render";
+import { documentEmailContent } from "@/modules/documents/email";
 import { isStoredDocument } from "@/modules/documents/stored";
 import type { DocumentEvent } from "@/modules/documents/types";
 import { auth } from "@/modules/identity/auth";
 import { looksLikeEmail } from "@/modules/identity/messages";
 import { getDocumentType } from "@/modules/invoicing/config/document-types";
-import { formatMoney } from "@/modules/invoicing/domain/money";
 
 export type SendDocumentInput = { documentId: string; to: string; message?: string };
 export type SendDocumentResult = { status: "sent" | "pending" | "failed"; to: string };
@@ -66,13 +66,7 @@ export async function sendDocumentByEmail(input: SendDocumentInput): Promise<Act
 
   const company = doc.company!;
   const label = getDocumentType(doc.type).label;
-  const content = documentEmail({
-    companyName: company.name,
-    documentLabel: label,
-    number: doc.number!,
-    total: formatMoney(doc.totals!.total),
-    message: message || undefined,
-  });
+  const content = documentEmailContent(doc, { message: message || undefined, siteUrl: SITE_URL });
   const outboxId = await emailOutbox.enqueue(
     "document",
     { to, ...content },

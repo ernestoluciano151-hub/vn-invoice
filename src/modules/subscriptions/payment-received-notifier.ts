@@ -27,7 +27,7 @@ export type PaymentReceivedDeps = {
   enqueue: (kind: EmailKind, message: EmailMessage) => Promise<unknown>;
   audit: (entry: AuditEntry) => Promise<void>;
   subscriptionUrl: string;
-  /** Formata o valor em Kz (ex.: «6 500,00 Kz»). */
+  /** Formata o valor em Kz (ex.: «6.500,00 Kz»). */
   formatAmount: (amount: string) => string;
 };
 

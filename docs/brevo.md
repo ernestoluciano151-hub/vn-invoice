@@ -1,6 +1,6 @@
 # Brevo: plano de implementação (D-10)
 
-> Estado a 04/12/2026: **plano por aprovar, nada implementado.** Conta, domínio e remetente prontos. O envio fica desligado (`BREVO_ENABLED=false`) até à resposta do jurista (J-06) e à abertura ao público.
+> Estado a 04/12/2026: **B1 aprovada pelo responsável e construída, desligada** (`BREVO_ENABLED=false`, nenhum pedido sai para a Brevo). Por rever antes de entrar na `main`. B2 e B3 por fazer. Conta, domínio e remetente prontos. O envio fica desligado até à resposta do jurista (J-06) e à abertura ao público.
 > Desenho geral: `docs/consolidacao/05-servicos-externos.md` §4 a §6. Decisão: D-10 em `00-indice-e-decisoes.md`.
 
 ## 1. O que já está feito
@@ -47,12 +47,22 @@
    - um webhook sem autenticação válida é recusado;
    - desligado, 0 chamadas à rede.
 
+#### O que ficou feito na B1 (04/12/2026)
+
+- **Documentação da Brevo:** o que se confirmou, com os endereços, está no doc. 05 §4. A Brevo não assina os webhooks; dos três meios que documenta, usa-se o cabeçalho próprio com o segredo, comparado em tempo constante.
+- **Código:** `src/modules/communications/marketing/` (domínio puro em `domain/`; configuração; cliente da Brevo; implementações falsa e desligada; fila; webhook). Ligação ao servidor em `src/lib/server/marketing.ts`; rota em `src/app/api/webhooks/brevo/route.ts`; cartão «Brevo (comercial)» na Monitorização do backoffice.
+- **Base de dados:** migração só de acrescentar `20261204130000_marketing_sync` (tabelas `marketing_sync_outbox` e `communication_log`, esta só de acrescentar por trigger). O registo de comunicações ficou numa tabela própria, como pede o doc. 05 §6, em vez da auditoria, que serve para operações sensíveis da empresa e da plataforma.
+- **Dados enviados:** email, primeiro nome, nome da empresa, plano (código do nível ou `TRIAL`) e estado da subscrição. A Brevo identifica o contacto pelo email; o id interno da pessoa não sai.
+- **Retirar o consentimento, sair pela Brevo ou eliminar a conta:** o contacto é apagado da Brevo pelo endereço com que lá ficou; depois disso, o endereço deixa de ficar guardado na fila.
+- **Conta eliminada:** a função existe (`enqueueAccountDeleted`) mas ainda ninguém a chama, porque a eliminação de contas espera por J-04.
+- **Testes:** `tests/communications/marketing.test.ts` e `tests/integration/marketing-sync.int.ts` (os seis testes do passo 8, com um espião da rede).
+
 ### B2. Ligar (depois de J-06 e da abertura ao público)
 
 1. O responsável aprova os textos das primeiras campanhas e automações.
 2. Criar a chave da API, restrita a Contactos e Webhooks. O responsável copia-a para o servidor.
 3. Activar na Brevo o bloqueio de IPs não autorizados, com o IP do servidor.
-4. Configurar o webhook de saída na Brevo para o endereço da app.
+4. Configurar o webhook de saída na Brevo (tipo `marketing`, eventos `unsubscribed` e `spam`, sem `batched`) para `<BETTER_AUTH_URL>/api/webhooks/brevo`, com o cabeçalho próprio `x-vninvoice-webhook-secret` igual a `BREVO_WEBHOOK_SECRET`. Antes: criar os atributos `COMPANY_NAME`, `PLAN` e `SUBSCRIPTION_STATUS` (texto), confirmar `FIRSTNAME`, e criar a lista comercial (`BREVO_LIST_ID`). Depois: uma saída de ensaio confirma o nome do evento que chega.
 5. `BREVO_ENABLED=true` e deploy.
 6. Sincronização inicial dos contactos com consentimento comercial; conferir o número na Brevo.
 7. Envio de ensaio para uma lista interna antes da primeira campanha real.

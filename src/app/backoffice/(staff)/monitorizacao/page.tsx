@@ -22,6 +22,7 @@ const EMAIL_LABELS: Record<string, string> = { pending: "Na fila", sending: "A e
 export default async function Page() {
   const context = await requirePlatformPermission("monitoring.read");
   const services = servicesState();
+  const brevo = services.find((s) => s.name === "Brevo (comercial)") ?? { state: "off" as const };
   const view = await monitoringView();
   const canSeePayments = context.can("payment.read");
 
@@ -58,6 +59,31 @@ export default async function Page() {
           {view.email.failedToday.length > 0 && (
             <p className="mt-1 text-xs text-warning-ink">
               Falharam nas últimas 24 horas: {view.email.failedToday.map((f) => `${f.kind} (${f.count})`).join(", ")}.
+            </p>
+          )}
+        </GlassCard>
+
+        <GlassCard>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-display text-base font-bold text-ink">Brevo (comercial)</h2>
+            <StatusBadge tone={SERVICE_TONES[brevo.state].tone}>{SERVICE_TONES[brevo.state].label}</StatusBadge>
+          </div>
+          <Tiles
+            items={[
+              ["Na fila", (view.marketing.byStatus.pending ?? 0) + (view.marketing.byStatus.sending ?? 0)],
+              ["Tratadas", view.marketing.byStatus.sent ?? 0],
+              ["Desistidas", view.marketing.byStatus.failed ?? 0],
+              ["Erros em 30 dias", view.marketing.failedLast30Days],
+            ]}
+          />
+          <p className="mt-3 text-xs text-ink-muted">
+            Último envio à Brevo: {view.marketing.lastSentAt ? DATE_TIME.format(new Date(view.marketing.lastSentAt)) : "nenhum até hoje"}.
+            {view.marketing.lastFailureAt ? ` Último erro: ${DATE_TIME.format(new Date(view.marketing.lastFailureAt))}.` : ""}
+          </p>
+          {brevo.state !== "on" && (
+            <p className="mt-1 text-xs text-ink-muted">
+              Enquanto estiver desligada, nada sai para a Brevo. As mudanças de consentimento e de subscrição esperam na fila e o consentimento volta a ser
+              conferido antes de cada envio.
             </p>
           )}
         </GlassCard>

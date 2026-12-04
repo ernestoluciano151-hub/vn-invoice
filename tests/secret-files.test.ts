@@ -37,7 +37,7 @@ test("os dois definidos, ficheiro em falta ou vazio: recusa sem mostrar o valor"
 });
 
 test("a lista cobre os segredos do servidor que a produção precisa", () => {
-  for (const name of ["DATABASE_URL", "BETTER_AUTH_SECRET", "PLATFORM_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY", "CHATWOOT_HMAC_SECRET", "CHATWOOT_REPORTS_TOKEN", "EASYPAY_WEBHOOK_SECRET"]) {
+  for (const name of ["DATABASE_URL", "BETTER_AUTH_SECRET", "PLATFORM_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY", "CHATWOOT_HMAC_SECRET", "CHATWOOT_REPORTS_TOKEN", "EASYPAY_WEBHOOK_SECRET", "BREVO_API_KEY", "BREVO_WEBHOOK_SECRET"]) {
     assert.ok((FILE_SECRETS as readonly string[]).includes(name), name);
   }
 });

@@ -60,6 +60,7 @@ services:
       VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
       # Ligar quando o ficheiro existir (um ficheiro vazio impede o arranque, de propósito):
       # CHATWOOT_HMAC_SECRET_FILE / CHATWOOT_REPORTS_TOKEN_FILE        (com CHATWOOT_ENABLED=true)
+      # BREVO_API_KEY_FILE / BREVO_WEBHOOK_SECRET_FILE                 (com BREVO_ENABLED=true, etapa B2 de docs/brevo.md)
     secrets:
       - database_url
       - better_auth_secret

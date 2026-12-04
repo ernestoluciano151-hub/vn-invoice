@@ -36,6 +36,7 @@ import { Refused, documentColumns, writeDocuments } from "@/modules/documents/re
 import { isDeletedDraftRecord, isStoredDocument, type DeletedDraftRecord, type StoredDocument } from "@/modules/documents/stored";
 import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
 import { prisma } from "@/lib/server/prisma";
+import { enqueueSubscriptionExpired } from "@/lib/server/marketing";
 import { recordAudit } from "@/modules/audit/recorder";
 import { claimTrialTaxId } from "@/modules/subscriptions/store";
 import { formFromItem, validateItemForm } from "@/modules/products/domain/item-form";
@@ -106,6 +107,7 @@ export async function saveCompany(company: CompanySettings): Promise<ActionResul
     try {
       if (await claimTrialTaxId(prisma, tenantId, columns.taxId)) {
         await recordAudit({ action: "subscription.trial_ended_tax_id", tenantId, actorId: userId, targetType: "subscription", targetId: tenantId });
+        await enqueueSubscriptionExpired(tenantId, new Date());
       }
     } catch (error) {
       logFailure("trial por NIF", error);

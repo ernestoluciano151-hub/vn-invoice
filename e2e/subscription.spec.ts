@@ -98,12 +98,14 @@ test.describe("subscrição", () => {
       await page.getByRole("button", { name: "Escolher Pro" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByText("Total a pagar")).toBeVisible();
-      await expect(dialog.getByText(/24\s?000,00/).first()).toBeVisible();
+      // O preço trimestral posto à venda acima (24000), com ponto nos milhares (D-40).
+      await expect(dialog.getByText("24.000,00 Kz").first()).toBeVisible();
       await expect(dialog.getByText("O plano começa assim que o pagamento chegar e o período de experiência termina nesse momento.")).toBeVisible();
       await dialog.getByLabel("Código promocional").fill("NAOEXISTE");
       await dialog.getByRole("button", { name: "Aplicar" }).click();
       await expect(dialog.getByText("Este código não é válido ou já terminou.")).toBeVisible();
-      await expect(dialog.getByText(/A referência vale 72 horas/)).toBeVisible();
+      // Prazo da referência desde 04/12/2026 (D-24, E-06).
+      await expect(dialog.getByText(/A referência vale 24 horas/)).toBeVisible();
       // Com a EasyPay desligada, a referência não se gera e nenhum pedido fica guardado.
       await dialog.getByRole("button", { name: "Gerar referência" }).click();
       await expect(page.getByText(PAYMENTS_UNAVAILABLE).first()).toBeVisible();

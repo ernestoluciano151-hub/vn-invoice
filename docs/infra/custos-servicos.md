@@ -1,5 +1,7 @@
 # Custos dos serviços externos (Fase 8)
 
+> **Decisão do responsável a 07/12/2026:** depois da certificação, todos os serviços passam ao plano Pro (ou ao pago equivalente de cada um). Até lá ficam os gratuitos, porque o site está fechado ao público.
+>
 > Criado a 05/11/2026, a pedido do responsável (03/11/2026). **Preços consultados a 05/11/2026 nas páginas oficiais** (endereço em cada linha), sem impostos. Mudam sem aviso: confirmar na página antes de contratar. A coluna «Escolha» fica com o responsável.
 
 ## Já contratados ou com conta criada

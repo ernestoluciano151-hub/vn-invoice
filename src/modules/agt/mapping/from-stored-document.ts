@@ -28,7 +28,7 @@ import { NO_TAX } from "../../invoicing/config/tax-rates.ts";
 import { toLineInput } from "../../invoicing/domain/validate.ts";
 import { isAngola } from "../../customers/domain/customer-form.ts";
 import type { StoredDocument } from "../../documents/stored.ts";
-import { toAgtDocumentType, type AgtDocumentType } from "./document-types.ts";
+import { isAgtConvertibleType, toAgtDocumentType } from "./document-types.ts";
 import { isOperationType, type OperationType } from "./operation-types.ts";
 import type { IssuedDocumentForAgt, IssuedLine, IssuedLineTax } from "./register-invoice.ts";
 
@@ -72,8 +72,7 @@ export type StoredDocumentForAgt = {
   originAgtDocumentNo?: string | null;
 };
 
-/** [DOC] Tipos com linhas que esta versão converte. */
-const SUPPORTED: ReadonlySet<AgtDocumentType> = new Set(["FT", "FR", "FA", "FG", "NC", "ND"]);
+
 /** [DOC] Comprimentos máximos do registarFactura. */
 const MAX = { productCode: 60, productDescription: 200, unitOfMeasure: 20, reference: 60, reason: 60 } as const;
 
@@ -125,7 +124,7 @@ export function convertStoredDocument(input: StoredDocumentForAgt, catalog: read
 
   if (doc.status !== "issued") problem("not_issued", "O documento não está emitido.");
   const documentType = toAgtDocumentType(doc.type);
-  if (!documentType || !SUPPORTED.has(documentType) || doc.type !== draft.documentType) {
+  if (!documentType || !isAgtConvertibleType(doc.type) || doc.type !== draft.documentType) {
     problem("type_not_supported", "Este tipo de documento ainda não é enviado à AGT.");
     return { ok: false, problems };
   }

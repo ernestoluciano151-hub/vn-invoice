@@ -16,7 +16,8 @@ import type { CompanySettings } from "@/modules/company/types";
 import { vatRegimeWarning } from "@/modules/company/domain/company-form";
 import { createInitialDraft, draftReducer, lineTaxRateId, type InvoiceDraft } from "@/modules/invoicing/domain/draft";
 import { calculateDocument } from "@/modules/invoicing/domain/calculate";
-import { countErrors, mergeErrors, toLineInput, validateDraft } from "@/modules/invoicing/domain/validate";
+import { countErrors, mergeErrors, toLineInput, validateDraft, validateForAgt } from "@/modules/invoicing/domain/validate";
+import { isAgtConvertibleType } from "@/modules/agt/mapping/document-types";
 import { formatMoney, formatQuantity } from "@/modules/invoicing/domain/money";
 import { documentTaxRates } from "@/modules/invoicing/config/document-tax-rates";
 import { getDocumentType, isSelectableInEditor, type DocumentTypeCode } from "@/modules/invoicing/config/document-types";
@@ -74,11 +75,14 @@ function freshDraft(today: string, company: CompanySettings, type: DocumentTypeC
 export function InvoiceEditor({
   today,
   agtEnvironment,
+  fiscalIssue = false,
   documentId,
   initialType = "invoice",
 }: {
   today: string;
   agtEnvironment: AgtEnvironment;
+  /** Emissão fiscal aberta para esta empresa (homologação da AGT); o servidor decide outra vez ao gravar. */
+  fiscalIssue?: boolean;
   documentId?: string;
   initialType?: DocumentTypeCode;
 }) {
@@ -101,11 +105,11 @@ export function InvoiceEditor({
     }
     if (doc.type === "receipt") return <ReceiptEditor today={today} documentId={doc.id} />;
     if (doc.status !== "draft") return <OpenIssuedDocument documentId={doc.id} label="A abrir o documento emitido…" />;
-    return <EditorBody key={doc.id} today={today} agtEnvironment={agtEnvironment} stored={doc} initialDraft={doc.draft} />;
+    return <EditorBody key={doc.id} today={today} agtEnvironment={agtEnvironment} fiscalIssue={fiscalIssue} stored={doc} initialDraft={doc.draft} />;
   }
 
   const type = isSelectableInEditor(getDocumentType(initialType)) ? initialType : "invoice";
-  return <EditorBody today={today} agtEnvironment={agtEnvironment} stored={null} initialDraft={freshDraft(today, company, type)} />;
+  return <EditorBody today={today} agtEnvironment={agtEnvironment} fiscalIssue={fiscalIssue} stored={null} initialDraft={freshDraft(today, company, type)} />;
 }
 
 type IssueDialog = { kind: "confirm" } | { kind: "blocked"; reasons: string[] } | null;
@@ -113,11 +117,13 @@ type IssueDialog = { kind: "confirm" } | { kind: "blocked"; reasons: string[] } 
 function EditorBody({
   today,
   agtEnvironment,
+  fiscalIssue,
   stored,
   initialDraft,
 }: {
   today: string;
   agtEnvironment: AgtEnvironment;
+  fiscalIssue: boolean;
   stored: StoredDocument | null;
   initialDraft: InvoiceDraft;
 }) {
@@ -135,11 +141,16 @@ function EditorBody({
   const { documents, upsert, saveAll } = useDocuments();
 
   const type = getDocumentType(draft.documentType);
+  const agtNumbered = fiscalIssue && isAgtConvertibleType(draft.documentType);
   const rates = useMemo(() => documentTaxRates(draft.issueDate, today), [draft.issueDate, today]);
   const totals = useMemo(() => calculateDocument(draft.lines.map(toLineInput), rates), [draft.lines, rates]);
   const errors = useMemo(
-    () => mergeErrors(mergeErrors(validateDraft(draft, rates), validateAdjustment(draft, documents, docId)), validateAdvances(draft, documents, docId)),
-    [draft, rates, documents, docId],
+    () =>
+      mergeErrors(
+        mergeErrors(mergeErrors(validateDraft(draft, rates), validateAdjustment(draft, documents, docId)), validateAdvances(draft, documents, docId)),
+        fiscalIssue ? validateForAgt(draft) : {},
+      ),
+    [draft, rates, documents, docId, fiscalIssue],
   );
   const originDoc = draft.origin ? documents.find((d) => d.id === draft.origin!.documentId) : undefined;
   const isCredit = draft.documentType === "credit_note";
@@ -223,7 +234,7 @@ function EditorBody({
       return;
     }
     const probe = { ...newDocument(docId ?? "probe", draft, new Date().toISOString()) };
-    const reasons = issueBlockers(probe, { all: documents, today, companyErrors: companyIssueErrors(company) });
+    const reasons = issueBlockers(probe, { all: documents, today, companyErrors: companyIssueErrors(company), fiscalIssue });
     setDialog(reasons.length ? { kind: "blocked", reasons } : { kind: "confirm" });
   }
 
@@ -242,6 +253,7 @@ function EditorBody({
       companyErrors: companyIssueErrors(company),
       company: snapshot,
       totals,
+      fiscalIssue,
     });
     if (!r.ok) {
       setIssuing(false);
@@ -276,7 +288,7 @@ function EditorBody({
         title={docId ? "Rascunho" : "Novo documento"}
         documentType={draft.documentType}
         onDocumentType={(documentType) => dispatch({ type: "setDocumentType", documentType })}
-        series={seriesFor(draft.documentType, draft.issueDate)}
+        series={agtNumbered ? "Série da AGT (número dado na emissão)" : seriesFor(draft.documentType, draft.issueDate)}
         agtEnvironment={agtEnvironment}
         error={shownErrors.documentType}
         lockedReason={draft.origin ? `Esta ${type.shortLabel.toLowerCase()} está ligada à ${draft.origin.number}, por isso o tipo não muda.` : undefined}

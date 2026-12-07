@@ -103,14 +103,15 @@ function OperationDate({ id, n, value, error, onChange }: { id: string; n: numbe
 const REASON_GROUPS = [...new Set(AGT_EXEMPTION_REASONS.map((r) => r.group))];
 
 /** Linha escrita à mão: o tipo de operação da AGT escolhe-se aqui (nas do catálogo vem do artigo). */
-function OperationTypeSelect({ n, value, onChange }: { n: number; value: string; onChange: (v: string) => void }) {
+function OperationTypeSelect({ n, value, error, onChange }: { n: number; value: string; error?: string; onChange: (v: string) => void }) {
   return (
     <div className="mt-1.5">
       <select
         aria-label={`Tipo de operação da linha ${n}`}
+        aria-invalid={Boolean(error) || undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium"
+        className={cn("glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium", error && "ring-1 ring-danger")}
       >
         <option value="">Tipo de operação…</option>
         {OPERATION_TYPES.map((code) => (
@@ -119,6 +120,7 @@ function OperationTypeSelect({ n, value, onChange }: { n: number; value: string;
           </option>
         ))}
       </select>
+      {error && <span className="mt-1 block text-[10.5px] font-semibold leading-tight text-danger-ink">{error}</span>}
     </div>
   );
 }
@@ -286,7 +288,7 @@ export function LinesSection(props: Props) {
                         onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
                       />
                     )}
-                    {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} onChange={(v) => setOperationType(line.key, v)} />}
+                    {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} error={e.operationType} onChange={(v) => setOperationType(line.key, v)} />}
                     {props.operationDates && (
                       <OperationDate
                         id={`${line.key}-op-d`}
@@ -395,7 +397,7 @@ export function LinesSection(props: Props) {
                   onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
                 />
               )}
-              {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} onChange={(v) => setOperationType(line.key, v)} />}
+              {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} error={e.operationType} onChange={(v) => setOperationType(line.key, v)} />}
               {props.operationDates && (
                 <OperationDate
                   id={`${line.key}-op-m`}

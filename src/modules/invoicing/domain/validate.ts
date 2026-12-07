@@ -5,9 +5,12 @@ import { NO_TAX, type TaxRate } from "../config/tax-rates.ts";
 import { findExemptionReason } from "../../fiscal-engine/catalog/agt-exemption-reasons.ts";
 import { getDocumentType } from "../config/document-types.ts";
 import { isValidIsoDate } from "../config/commercial-terms.ts";
+import { isOperationType } from "../../agt/mapping/operation-types.ts";
+import { isAgtConvertibleType } from "../../agt/mapping/document-types.ts";
+import { isAngola } from "../../customers/domain/customer-form.ts";
 
 export type LineErrors = Partial<
-  Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId" | "exemptionCode" | "operationDate", string>
+  Record<"description" | "quantity" | "unitPrice" | "discountPercent" | "taxRateId" | "exemptionCode" | "operationDate" | "operationType", string>
 >;
 
 export type DraftErrors = {
@@ -96,6 +99,28 @@ export function validateDraft(draft: InvoiceDraft, rates: readonly TaxRate[]): D
     if (Object.keys(le).length) errors.lineErrors[line.key] = le;
   }
   if (!errors.period) delete errors.period;
+  return errors;
+}
+
+export const AGT_FREE_LINE = "Para a AGT, escolha o artigo no catálogo: cada linha precisa de código e unidade.";
+
+/**
+ * Com a emissão fiscal aberta (homologação da AGT), o que a conversão para o registarFactura exige e o editor
+ * consegue mostrar antes de emitir: artigo com código e unidade, tipo de operação e cliente de Angola. O
+ * servidor volta a verificar tudo na emissão (`agt/emission/issue-number.ts`).
+ */
+export function validateForAgt(draft: InvoiceDraft): DraftErrors {
+  const errors: DraftErrors = { lineErrors: {} };
+  if (!isAgtConvertibleType(draft.documentType)) return errors;
+  if (draft.customer && draft.customer.name.trim() && !isAngola(draft.customer.country)) {
+    errors.customer = "Para a AGT, por agora só clientes de Angola.";
+  }
+  for (const line of draft.lines) {
+    const le: LineErrors = {};
+    if (!line.code.trim() || !line.unit.trim()) le.description = AGT_FREE_LINE;
+    if (!isOperationType(line.operationType)) le.operationType = "Escolha o tipo de operação.";
+    if (Object.keys(le).length) errors.lineErrors[line.key] = le;
+  }
   return errors;
 }
 

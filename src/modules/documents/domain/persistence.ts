@@ -45,6 +45,11 @@ export type DocumentChangeContext = {
   seriesDocs: readonly StoredDocument[];
   today: string;
   companyErrors: readonly string[];
+  /**
+   * Emissão em homologação da AGT (F4 parte 2): o número é o da série da AGT atribuída na transacção
+   * (série «FT FT6325S2C», sequência 7, número «FT FT6325S2C/7», igual ao documentNo da AGT).
+   */
+  agt?: { series: string; sequence: number };
 };
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,7 +65,18 @@ function replaceNumber(text: string, from: string, to: string): string {
  */
 export function assignNumber(doc: StoredDocument, seriesDocs: readonly StoredDocument[]): StoredDocument {
   const series = seriesFor(doc.type, doc.draft.issueDate);
-  const sequence = nextSequence(seriesDocs, series);
+  return withNumber(doc, series, nextSequence(seriesDocs, series));
+}
+
+/**
+ * O número da série da AGT passa a ser o número do documento: «FT FT6325S2C/7» é ao mesmo tempo o `number` e o
+ * `documentNo` da AGT, por isso o ecrã, o PDF e os emails mostram só o da AGT (decisão de 07/12/2026).
+ */
+export function assignAgtNumber(doc: StoredDocument, agt: { series: string; sequence: number }): StoredDocument {
+  return withNumber(doc, agt.series, agt.sequence);
+}
+
+function withNumber(doc: StoredDocument, series: string, sequence: number): StoredDocument {
   const number = `${series}/${sequence}`;
   if (doc.series === series && doc.sequence === sequence && doc.number === number) return doc;
   const previous = doc.number;
@@ -99,10 +115,13 @@ export function documentChangeErrors(before: StoredDocument | undefined, after: 
   if (after.status === "draft") return after.number === null ? [] : ["Um rascunho não tem número."];
 
   // Emissão: os mesmos bloqueios do browser, com os dados da base de dados.
-  const blockers = issueBlockers({ ...after, status: "draft" }, { all: ctx.seriesDocs, today: ctx.today, companyErrors: ctx.companyErrors });
+  const blockers = issueBlockers(
+    { ...after, status: "draft" },
+    { all: ctx.seriesDocs, today: ctx.today, companyErrors: ctx.companyErrors, fiscalIssue: Boolean(ctx.agt), series: ctx.agt?.series },
+  );
   if (blockers.length) return blockers;
-  const series = seriesFor(after.type, after.draft.issueDate);
-  const sequence = nextSequence(ctx.seriesDocs, series);
+  const series = ctx.agt?.series ?? seriesFor(after.type, after.draft.issueDate);
+  const sequence = ctx.agt?.sequence ?? nextSequence(ctx.seriesDocs, series);
   if (after.series !== series || after.sequence !== sequence || after.number !== `${series}/${sequence}`) return [NUMBER_TAKEN];
   return [];
 }

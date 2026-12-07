@@ -9,7 +9,10 @@ import { NOT_ALLOWED, type Action } from "../authorization/domain/permissions.ts
 import { EMPTY_COMPANY, isCompanySettings } from "../company/domain/company-form.ts";
 import type { CompanySettings } from "../company/types.ts";
 import { seriesFor } from "./domain/lifecycle.ts";
-import { assignNumber, documentChangeErrors, followRenumber, issuanceTotalsFor, requiredDocumentPermission, withServerHistory } from "./domain/persistence.ts";
+import { getDocumentType } from "../invoicing/config/document-types.ts";
+import type { AgtIssueEnvironment } from "../agt/emission/issue-mode.ts";
+import { AgtIssueRefused, agtColumnsIfConvertible, allocateIssueNumber, type AgtIssueNumber } from "../agt/emission/issue-number.ts";
+import { assignAgtNumber, assignNumber, documentChangeErrors, followRenumber, issuanceTotalsFor, requiredDocumentPermission, withServerHistory } from "./domain/persistence.ts";
 import { companyIssueErrors } from "./domain/snapshot.ts";
 import { isStoredDocument, type StoredDocument } from "./stored.ts";
 import { archiveOriginalPdf, hasArchivablePdf } from "./pdf/archive.ts";
@@ -28,6 +31,11 @@ export type DocumentWriter = {
   can: (resource: "invoice" | "payment", action: Action<"invoice"> | Action<"payment">) => boolean;
   /** Subscrição da empresa, lida no servidor antes da transacção (estado, limites e acessos). */
   entitlements: Entitlements;
+  /**
+   * Emissão fiscal aberta com número da AGT (só homologação e só as empresas do ensaio, `agt/emission/issue-mode.ts`).
+   * Sem ele, a emissão fiscal continua bloqueada (`FISCAL_ISSUE_BLOCKED`).
+   */
+  agtIssue?: AgtIssueEnvironment | null;
 };
 
 /** Recusa com uma frase para a pessoa (regra de domínio ou permissão). */
@@ -63,17 +71,36 @@ export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: St
 
   let seriesDocs: StoredDocument[] = [];
   let companyErrors: string[] = [];
+  let agt: AgtIssueNumber | undefined;
   if (before?.status === "draft" && doc.status === "issued") {
-    const series = seriesFor(doc.type, doc.draft.issueDate);
-    // Uma emissão de cada vez por empresa e série: o número seguinte só se lê depois do bloqueio.
-    await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`${ctx.tenantId}:${series}`}))`;
-    seriesDocs = (await tx.document.findMany({ where: { series } })).map((r) => r.data).filter(isStoredDocument);
-    doc = assignNumber(doc, seriesDocs);
     const profile = await tx.companyProfile.findFirst();
     const company: CompanySettings = profile && isCompanySettings(profile.data) ? profile.data : EMPTY_COMPANY;
     companyErrors = companyIssueErrors({ ...EMPTY_COMPANY, ...company, documents: { ...EMPTY_COMPANY.documents, ...company.documents } });
+    if (ctx.agtIssue && !getDocumentType(doc.type).nonFiscal) {
+      // Homologação da AGT: o número é o seguinte da série da AGT, lido sob o bloqueio da série.
+      try {
+        agt = await allocateIssueNumber(tx, {
+          tenantId: ctx.tenantId,
+          taxRegistrationNumber: company.taxId,
+          internalType: doc.type,
+          documentDate: doc.draft.issueDate,
+          environment: ctx.agtIssue,
+        });
+      } catch (error) {
+        if (error instanceof AgtIssueRefused) throw new Refused(error.message);
+        throw error;
+      }
+      seriesDocs = (await tx.document.findMany({ where: { series: agt.series } })).map((r) => r.data).filter(isStoredDocument);
+      doc = assignAgtNumber(doc, agt);
+    } else {
+      const series = seriesFor(doc.type, doc.draft.issueDate);
+      // Uma emissão de cada vez por empresa e série: o número seguinte só se lê depois do bloqueio.
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`${ctx.tenantId}:${series}`}))`;
+      seriesDocs = (await tx.document.findMany({ where: { series } })).map((r) => r.data).filter(isStoredDocument);
+      doc = assignNumber(doc, seriesDocs);
+    }
   }
-  const errors = documentChangeErrors(before, doc, { seriesDocs, today, companyErrors });
+  const errors = documentChangeErrors(before, doc, { seriesDocs, today, companyErrors, agt });
   if (errors.length) throw new Refused(errors[0]);
   if (before?.status === "draft" && doc.status === "issued") {
     // Os totais congelados são os do servidor (Fiscal Engine), nunca os que o browser enviou.
@@ -87,7 +114,16 @@ export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: St
     }
   }
 
-  const columns = documentColumns(doc);
+  let columns: ReturnType<typeof documentColumns> & Partial<Awaited<ReturnType<typeof agtColumnsIfConvertible>>> = documentColumns(doc);
+  if (agt) {
+    // Antes de gravar: o documento tem de sair para a AGT tal como ficou; se não sair, nada fica gravado.
+    try {
+      columns = { ...columns, ...(await agtColumnsIfConvertible(tx, doc, agt)) };
+    } catch (error) {
+      if (error instanceof AgtIssueRefused) throw new Refused(error.message);
+      throw error;
+    }
+  }
   if (row) await tx.document.updateMany({ where: { id: doc.id }, data: columns });
   else await tx.document.create({ data: { tenantId: ctx.tenantId, id: doc.id, ...columns } });
   // O PDF original nasce na emissão, na mesma transacção: sem ele, a emissão não fica gravada.

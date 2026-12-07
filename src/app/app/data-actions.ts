@@ -33,6 +33,7 @@ import type { Customer } from "@/modules/customers/types";
 import { NUMBER_TAKEN } from "@/modules/documents/domain/persistence";
 import { seriesFor } from "@/modules/documents/domain/lifecycle";
 import { Refused, documentColumns, writeDocuments } from "@/modules/documents/repository";
+import { agtIssueEnvironment } from "@/modules/agt/emission/issue-mode";
 import { isDeletedDraftRecord, isStoredDocument, type DeletedDraftRecord, type StoredDocument } from "@/modules/documents/stored";
 import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
 import { prisma } from "@/lib/server/prisma";
@@ -251,7 +252,9 @@ export async function saveDocuments(docs: StoredDocument[]): Promise<ActionResul
   if (!Array.isArray(docs) || docs.length === 0 || docs.length > 50 || !docs.every(isStoredDocument)) return failure(SAVE_FAILED);
   if (new Set(docs.map((d) => d.id)).size !== docs.length) return failure(SAVE_FAILED);
   try {
-    const saved = await guard.value.db.$transaction((tx) => writeDocuments(tx, guard.value, docs, todayInLuanda()));
+    // Emissão fiscal só em homologação e só para as empresas do ensaio (D-41); em tudo o resto continua bloqueada.
+    const writer = { ...guard.value, agtIssue: agtIssueEnvironment(process.env, guard.value.tenantId) };
+    const saved = await guard.value.db.$transaction((tx) => writeDocuments(tx, writer, docs, todayInLuanda()));
     return ok(saved);
   } catch (error) {
     return documentFailure("documentos", error);

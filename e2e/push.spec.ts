@@ -72,6 +72,21 @@ test.describe("notificações push", () => {
     await deliver({ title: "Olá 👋", body: "Teste", url: "https://exemplo.com/roubo", tag: "tips" });
     await expect.poll(shown).toContainEqual({ title: "Olá 👋", body: "Teste", tag: "tips", url: "/app/dashboard" });
 
+    // Uma nova com a mesma etiqueta substitui a guardada e volta a avisar (renotify); sem isto, o Chrome trocava-a
+    // em silêncio e nada aparecia no ecrã (diagnóstico de 07/12/2026).
+    const alerts = () =>
+      page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, tag: n.tag, renotify: (n as Notification & { renotify?: boolean }).renotify })),
+      );
+    await deliver({ title: "Dica nova", body: "Outra dica.", url: "/app/invoices", tag: "tips" });
+    await expect.poll(alerts).toEqual([{ title: "Dica nova", tag: "tips", renotify: true }]);
+
+    // Sem etiqueta, a notificação sai na mesma: renotify só vai com etiqueta, porque sem ela o browser recusa.
+    await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).forEach((n) => n.close()));
+    await expect.poll(shown).toEqual([]);
+    await deliver({ title: "Sem etiqueta", body: "Teste", url: "/app/invoices" });
+    await expect.poll(alerts).toEqual([{ title: "Sem etiqueta", tag: "", renotify: false }]);
+
     expect(violations).toEqual([]);
   });
 });

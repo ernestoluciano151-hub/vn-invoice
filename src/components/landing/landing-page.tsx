@@ -22,6 +22,9 @@ import { DURATIONS, savingsVsQuarterly, type CatalogPlan, type Duration, type Pl
 /** Produtor do software (o mesmo da página provisória e do registo no Portal do Parceiro da AGT). */
 export const PRODUCER = { name: "Versão de Negócios SU, LDA", taxId: "5002174308", phone: "+244 938 457 563", tel: "+244938457563" };
 
+/** Caixas partilhadas do Microsoft 365 (D-36, criadas a 07/12/2026). Endereços aprovados pelo responsável a 08/12/2026. */
+export const CONTACT_EMAILS = { support: "suporte@vninvoice.co.ao", info: "info@vninvoice.co.ao" };
+
 /** Estado real perante a AGT: não certificado (CLAUDE.md, «Nunca»). Texto para aprovar pelo responsável. */
 export const AGT_STATUS =
   "O VN INVOICE ainda não está certificado pela Administração Geral Tributária. Estamos a tratar do processo de certificação e avisamos todos os clientes quando estiver concluído.";
@@ -195,6 +198,10 @@ export function LandingPage({ plans, trial }: { plans: readonly CatalogPlan[]; t
                 acertados em contrato. Ligue-nos para o{" "}
                 <a href={`tel:${PRODUCER.tel}`} className="font-semibold text-white underline underline-offset-2">
                   {PRODUCER.phone}
+                </a>{" "}
+                ou escreva para{" "}
+                <a href={`mailto:${CONTACT_EMAILS.info}`} className="font-semibold text-white underline underline-offset-2">
+                  {CONTACT_EMAILS.info}
                 </a>
                 .
               </p>
@@ -215,6 +222,14 @@ export function LandingPage({ plans, trial }: { plans: readonly CatalogPlan[]; t
           VN INVOICE é um produto da {PRODUCER.name}, NIF {PRODUCER.taxId}. Telefone{" "}
           <a href={`tel:${PRODUCER.tel}`} className="text-slate-200 underline underline-offset-2">
             {PRODUCER.phone}
+          </a>
+          . Suporte:{" "}
+          <a href={`mailto:${CONTACT_EMAILS.support}`} className="text-slate-200 underline underline-offset-2">
+            {CONTACT_EMAILS.support}
+          </a>
+          . Informações:{" "}
+          <a href={`mailto:${CONTACT_EMAILS.info}`} className="text-slate-200 underline underline-offset-2">
+            {CONTACT_EMAILS.info}
           </a>
           .
         </p>

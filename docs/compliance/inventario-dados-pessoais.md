@@ -43,7 +43,7 @@ As cópias de segurança da base são cifradas (age) e guardadas no servidor e, 
 | **Backblaze B2** (cópias da base, D-39; recebe desde 04/12/2026, conta na região EU Central, contentor privado com Object Lock de 30 dias e retenção de 90) | UE (Amesterdão) | A cópia diária da base inteira, **cifrada com age antes de sair do servidor** (a chave privada fica só com o responsável) | A chave para a decifrar |
 | **UptimeRobot** (monitorização, D-38) | UE (Eslováquia) | Nada pessoal: visita endereços públicos de 5 em 5 minutos | |
 | **Brevo e Listmonk** (marketing, Fase 7) | Por decidir | Só quem deu consentimento, depois do parecer (J-06) | Nada é enviado hoje |
-| **Microsoft 365** (`suporte@`, D-36) | Por confirmar | Os emails que as pessoas mandarem para o suporte | |
+| **Microsoft 365** (Exchange Online, desde 07/12/2026, D-36) | Por confirmar (centro de administração: Definições, Definições da organização, Perfil da organização, Localização dos dados) | Os emails que as pessoas e as empresas mandarem para `suporte@` (`support@`), `info@`, `geral@` (`general@`), `rh@` (`hr@`) e `financas@` (`finance@`), com os anexos, e as respostas da equipa; em `rh@`, candidaturas e dados de trabalhadores; em `financas@`, dados de pagamentos e facturas de fornecedores | Os emails automáticos da aplicação (`noreply@`, pelo Resend) e as campanhas (Brevo); as respostas às campanhas chegam a `suporte@` |
 
 ## 4. Perguntas que este inventário levanta (para o jurista)
 

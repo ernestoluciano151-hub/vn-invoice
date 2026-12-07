@@ -15,6 +15,7 @@ import type { LineResult } from "@/modules/invoicing/domain/calculate";
 import type { LineErrors } from "@/modules/invoicing/domain/validate";
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import type { TaxRate } from "@/modules/invoicing/config/tax-rates";
+import { OPERATION_TYPES, OPERATION_TYPE_LABELS, isOperationType } from "@/modules/agt/mapping/operation-types";
 
 type Props = {
   lines: DraftLine[];
@@ -100,6 +101,27 @@ function OperationDate({ id, n, value, error, onChange }: { id: string; n: numbe
 }
 
 const REASON_GROUPS = [...new Set(AGT_EXEMPTION_REASONS.map((r) => r.group))];
+
+/** Linha escrita à mão: o tipo de operação da AGT escolhe-se aqui (nas do catálogo vem do artigo). */
+function OperationTypeSelect({ n, value, onChange }: { n: number; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="mt-1.5">
+      <select
+        aria-label={`Tipo de operação da linha ${n}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="glass-input min-h-9 w-full cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-medium"
+      >
+        <option value="">Tipo de operação…</option>
+        {OPERATION_TYPES.map((code) => (
+          <option key={code} value={code}>
+            {OPERATION_TYPE_LABELS[code]}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 function TaxSelect({
   value,
@@ -187,6 +209,8 @@ export function LinesSection(props: Props) {
   const needsReason = (line: DraftLine) => Boolean(taxRates.find((r) => r.id === line.taxRateId)?.requiresExemptionReason);
   // Mudar a taxa limpa o motivo; voltar a isento obriga a escolhê-lo de novo.
   const setTax = (key: string, taxRateId: string) => onUpdate(key, { taxRateId, exemptionCode: null });
+  const freeLine = (line: DraftLine) => !locked && !line.catalogItemId;
+  const setOperationType = (key: string, v: string) => onUpdate(key, { operationType: isOperationType(v) ? v : undefined });
 
   return (
     <GlassCard aria-labelledby="lines-title" className="flex flex-col gap-4">
@@ -262,6 +286,7 @@ export function LinesSection(props: Props) {
                         onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
                       />
                     )}
+                    {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} onChange={(v) => setOperationType(line.key, v)} />}
                     {props.operationDates && (
                       <OperationDate
                         id={`${line.key}-op-d`}
@@ -370,6 +395,7 @@ export function LinesSection(props: Props) {
                   onChange={(v) => onUpdate(line.key, { exemptionCode: v || null })}
                 />
               )}
+              {freeLine(line) && <OperationTypeSelect n={n} value={line.operationType ?? ""} onChange={(v) => setOperationType(line.key, v)} />}
               {props.operationDates && (
                 <OperationDate
                   id={`${line.key}-op-m`}

@@ -25,6 +25,7 @@ import { AgtHttpClient, type AgtHttpResult, type FetchLike } from "../http/clien
 import type { SoftwareKeyProvider, TaxpayerKeyProvider } from "../keys/key-provider.ts";
 import { MAX_DOCUMENTS_PER_REQUEST, type IssuedDocumentForAgt } from "../mapping/register-invoice.ts";
 import { DEFAULT_POLLING_POLICY, type PollingPolicy } from "../polling/backoff.ts";
+import { AgtConversionError } from "./stored-document-source.ts";
 import { buildRegisterInvoiceRequest, buildStatusRequest, type SigningContext } from "./request-builder.ts";
 import {
   DEFAULT_SEND_POLICY,
@@ -40,8 +41,9 @@ type TenantClient = ReturnType<typeof scopedToTenant>;
 export type TenantTx = Parameters<Parameters<TenantClient["$transaction"]>[0]>[0];
 
 /**
- * Converte os documentos guardados no objecto que a AGT recebe (F4, por fazer). Devolve um por id, com o
- * `documentNo` igual ao `agt_document_no` gravado. Lança erro se um documento não puder ser convertido.
+ * Converte os documentos guardados no objecto que a AGT recebe (a verdadeira é `createStoredDocumentSource`,
+ * F4). Devolve um por id, com o `documentNo` igual ao `agt_document_no` gravado. Lança erro se um documento não
+ * puder ser convertido.
  */
 export type AgtDocumentSource = (tx: TenantTx, tenantId: string, documentIds: readonly string[]) => Promise<IssuedDocumentForAgt[]>;
 
@@ -190,18 +192,25 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
     }
     for (const group of groups.values()) {
       for (let i = 0; i < group.ids.length; i += MAX_DOCUMENTS_PER_REQUEST) {
-        const chunk = group.ids.slice(i, i + MAX_DOCUMENTS_PER_REQUEST);
-        try {
-          const count = await createSubmission(group.tenantId, group.nif, chunk);
-          if (count > 0) {
-            summary.submissions += 1;
-            summary.documents += count;
+        let ids = group.ids.slice(i, i + MAX_DOCUMENTS_PER_REQUEST);
+        // Um documento que não se converte não prende os outros: o pedido faz-se uma vez mais sem ele.
+        for (let round = 0; round < 2 && ids.length > 0; round += 1) {
+          try {
+            const count = await createSubmission(group.tenantId, group.nif, ids);
+            if (count > 0) {
+              summary.submissions += 1;
+              summary.documents += count;
+            }
+            summary.skipped += ids.length - count;
+            break;
+          } catch (error) {
+            // Os documentos continuam à espera; a próxima volta tenta outra vez.
+            log(`não foi possível preparar um pedido de ${ids.length} documento(s) da empresa ${group.tenantId}: ${short(error)}`);
+            const refused = error instanceof AgtConversionError && round === 0 ? new Set(error.failures.map((f) => f.documentId)) : null;
+            const rest = refused ? ids.filter((id) => !refused.has(id)) : [];
+            summary.skipped += ids.length - rest.length;
+            ids = rest;
           }
-          summary.skipped += chunk.length - count;
-        } catch (error) {
-          // Os documentos continuam à espera; a próxima volta tenta outra vez.
-          summary.skipped += chunk.length;
-          log(`não foi possível preparar um pedido de ${chunk.length} documento(s) da empresa ${group.tenantId}: ${short(error)}`);
         }
       }
     }

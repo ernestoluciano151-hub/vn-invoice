@@ -18,10 +18,12 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | Ficheiro | Cobre |
 |---|---|
 | `tests/agt/submission-outcomes.test.ts` | Decisões depois de um envio (recebido, pedido repetido com o `requestID` original, recusa 400/422, repetir, abrandar, desistir) e de uma consulta (final documento a documento, 7, 8, E96, E97, E98, 429, 9, desconhecido); E09 fica para a reconciliação; erros de cada documento. |
-| `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. |
+| `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. Desde o F4 parte 1, também o pedido feito com a conversão verdadeira e um documento por converter que não prende os outros. |
+| `tests/agt/from-stored-document.test.ts` | Conversão de um documento guardado (F4 parte 1): IVA 14% com NOR, isenção com motivo, desconto, consumidor final, nota de crédito com a referência da origem, factura global com a data da operação, e as recusas (P-AGT-17, I-29, linha sem código, unidade ou tipo, regra sem código oficial, tipos e casos fora desta versão). |
+| `e2e/operation-type.spec.ts` | Tipo de operação no formulário do artigo (sugestão, troca de unidade, gravação) e na linha escrita à mão do editor. |
 
 ## Por implementar
-Conversão dos documentos guardados para a AGT (F4), chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
+Emissão em homologação (F4 parte 2), chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.

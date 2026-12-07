@@ -11,6 +11,7 @@ import { ROUNDING_V1 } from "../../fiscal-engine/domain/rounding.ts";
 import { validateItemFiscalConfig } from "../../fiscal-engine/domain/validate.ts";
 import type { FiscalRule, IsoDate } from "../../fiscal-engine/domain/types.ts";
 import { parseDecimalInput } from "../../invoicing/domain/money.ts";
+import { isOperationType, suggestedOperationType, type OperationType } from "../../agt/mapping/operation-types.ts";
 import type { CatalogItem, ItemRetention, ItemUnitKind } from "../types.ts";
 
 export type ItemFormValues = {
@@ -21,9 +22,11 @@ export type ItemFormValues = {
   unitPrice: string; // como escrito
   taxRuleId: string;
   exemptionCode: string; // "" = nenhum
+  /** Tipo de operação da AGT; sugerido pela unidade (TB para unidade, SG para serviço). */
+  operationType: OperationType;
 };
 
-export type ItemFormErrors = Partial<Record<"code" | "description" | "unitPrice" | "taxRuleId" | "exemptionCode", string>>;
+export type ItemFormErrors = Partial<Record<"code" | "description" | "unitPrice" | "taxRuleId" | "exemptionCode" | "operationType", string>>;
 
 export const EMPTY_ITEM_FORM: ItemFormValues = {
   code: "",
@@ -33,7 +36,24 @@ export const EMPTY_ITEM_FORM: ItemFormValues = {
   unitPrice: "",
   taxRuleId: RULE_VAT_EXEMPT,
   exemptionCode: "",
+  operationType: "SG",
 };
+
+const itemTypeOf = (kind: ItemUnitKind): CatalogItem["type"] => (kind === "service" ? "service" : "product");
+
+/** Sugestão do tipo de operação para a unidade escolhida. */
+export function operationTypeFor(kind: ItemUnitKind): OperationType {
+  return suggestedOperationType(itemTypeOf(kind));
+}
+
+/**
+ * Mudar a unidade troca o tipo de operação só se ainda estiver na sugestão da unidade anterior: uma escolha
+ * do utilizador não se perde.
+ */
+export function withUnitKind(values: ItemFormValues, unitKind: ItemUnitKind): ItemFormValues {
+  const followsSuggestion = values.operationType === operationTypeFor(values.unitKind);
+  return { ...values, unitKind, operationType: followsSuggestion ? operationTypeFor(unitKind) : values.operationType };
+}
 
 const KNOWN_CODES: ReadonlySet<string> = new Set(AGT_EXEMPTION_REASONS.map((r) => r.code));
 
@@ -73,6 +93,7 @@ export function validateItemForm(
   const price = parseDecimalInput(values.unitPrice);
   if (price === null) e.unitPrice = "Preço inválido.";
   else if (price.startsWith("-")) e.unitPrice = "O preço não pode ser negativo.";
+  if (!isOperationType(values.operationType)) e.operationType = "Escolha o tipo de operação.";
 
   // Fiscal: delegado no motor.
   for (const issue of validateItemFiscalConfig(
@@ -93,11 +114,12 @@ export function itemFromForm(values: ItemFormValues, id: string, now: string, pr
     id,
     code: values.code.trim(),
     name: values.description.trim(),
-    type: values.unitKind === "service" ? "service" : "product",
+    type: itemTypeOf(values.unitKind),
     unit: values.unitKind === "service" ? "serviço" : "un",
     unitPrice: price,
     taxRuleId: values.taxRuleId,
     exemptionCode: isExemptRule(values.taxRuleId) ? values.exemptionCode : null,
+    operationType: values.operationType,
     retention: values.retention,
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
@@ -114,5 +136,6 @@ export function formFromItem(item: CatalogItem): ItemFormValues {
     unitPrice: item.unitPrice.replace(".", ","),
     taxRuleId: item.taxRuleId ?? RULE_VAT_EXEMPT,
     exemptionCode: item.exemptionCode ?? "",
+    operationType: item.operationType ?? suggestedOperationType(item.type),
   };
 }

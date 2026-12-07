@@ -136,6 +136,7 @@ model Organization {
   suspensions         CompanySuspension[]
   agtSeries           AgtSeries[]
   agtSeriesRequests   AgtSeriesRequest[]
+  agtSubmissions      AgtSubmission[]
 
   @@unique([slug])
   @@map("organization")
@@ -266,14 +267,15 @@ model Document {
   /// Série electrónica atribuída pela AGT (Fase 9, preparado e desligado). Nulos na pró-forma e enquanto
   /// a emissão fiscal estiver bloqueada. Depois da emissão, só o `agtState` muda, pelas transições da
   /// máquina de estados (trigger `document_guard`).
-  agtSeriesId   String?    @map("agt_series_id") @db.Uuid
+  agtSeriesId    String?                 @map("agt_series_id") @db.Uuid
   /// Número sequencial dentro do intervalo autorizado (sem zeros à esquerda no `agtDocumentNo`).
-  agtNumber     BigInt?    @map("agt_number")
+  agtNumber      BigInt?                 @map("agt_number")
   /// `documentNo` da AGT, ex. «FT FT6325S2C/7».
-  agtDocumentNo String?    @map("agt_document_no")
+  agtDocumentNo  String?                 @map("agt_document_no")
   /// Estado face à AGT (src/modules/agt/submission/state-machine.ts), nunca «validated» por omissão.
-  agtState      String?    @map("agt_state")
-  agtSeries     AgtSeries? @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  agtState       String?                 @map("agt_state")
+  agtSeries      AgtSeries?              @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  agtSubmissions AgtSubmissionDocument[]
 
   @@id([tenantId, id])
   @@unique([tenantId, series, sequence])
@@ -1117,4 +1119,79 @@ model AgtSeries {
   @@unique([tenantId, seriesCode])
   @@index([tenantId, documentType, seriesYear])
   @@map("agt_series")
+}
+
+/// Pedido `registarFactura` à AGT: até 30 documentos da mesma empresa, do mesmo NIF e do mesmo ambiente
+/// (docs/agt/architecture.md §3, D-41). O corpo assinado fica guardado tal como sai, para um reenvio levar o
+/// mesmo `submissionUuid` e o mesmo corpo. Não se apaga; empresa, ambiente, NIF, UUID e corpo não mudam, o
+/// `requestId` só se grava uma vez e o estado só segue as transições da tarefa (trigger `agt_submission_guard`).
+model AgtSubmission {
+  tenantId              String                  @map("tenant_id")
+  id                    String                  @default(uuid()) @db.Uuid
+  environment           String
+  taxRegistrationNumber String                  @map("tax_registration_number")
+  submissionUuid        String                  @unique @map("submission_uuid") @db.Uuid
+  /// Corpo de `registarFactura` tal como sai (sem credenciais; as assinaturas JWS não são segredos).
+  requestBody           Json                    @map("request_body")
+  /// to_send · to_poll · done · refused · cancelled · gave_up (src/modules/agt/submission/outcomes.ts).
+  status                String
+  /// `requestID` devolvido pela AGT na recepção (até 15 caracteres).
+  requestId             String?                 @map("request_id")
+  /// Último `resultCode` final de `obterEstado` (0, 1 ou 2) ou 9 (cancelado).
+  resultCode            Int?                    @map("result_code")
+  sendAttempts          Int                     @default(0) @map("send_attempts")
+  pollAttempts          Int                     @default(0) @map("poll_attempts")
+  nextActionAt          DateTime                @map("next_action_at") @db.Timestamptz(3)
+  /// Reserva de uma volta da tarefa: outra volta só pega na linha depois desta hora.
+  claimedUntil          DateTime?               @map("claimed_until") @db.Timestamptz(3)
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant                Organization            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  documents             AgtSubmissionDocument[]
+  events                AgtSubmissionEvent[]
+
+  @@id([tenantId, id])
+  @@index([status, nextActionAt])
+  @@map("agt_submission")
+}
+
+/// Documento levado num pedido `registarFactura`, com o resultado da AGT para ele. Não se apaga; o
+/// `documentStatus` (V ou I) e os erros só se gravam uma vez (trigger `agt_submission_document_guard`). Um
+/// documento só entra num pedido novo quando nenhum outro está por acabar.
+model AgtSubmissionDocument {
+  tenantId       String        @map("tenant_id")
+  submissionId   String        @map("submission_id") @db.Uuid
+  documentId     String        @map("document_id")
+  documentNo     String        @map("document_no")
+  /// V válido · I inválido, tal como veio em `documentStatusList` (nulo até à resposta final).
+  documentStatus String?       @map("document_status") @db.Char(1)
+  /// Erros oficiais deste documento (recepção ou validação), tal como vieram.
+  errors         Json?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  submission     AgtSubmission @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  document       Document      @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, submissionId, documentId])
+  @@index([tenantId, documentId])
+  @@map("agt_submission_document")
+}
+
+/// Cada troca com a AGT de um pedido (envio ou consulta de estado): o que foi e o que veio, tal como foram.
+/// Só de acrescentar (trigger). É a evidência da homologação (docs/agt/testing.md, passo 7).
+model AgtSubmissionEvent {
+  tenantId     String        @map("tenant_id")
+  id           String        @default(uuid()) @db.Uuid
+  submissionId String        @map("submission_id") @db.Uuid
+  service      String
+  requestBody  Json          @map("request_body")
+  /// ok | agt_error | network_error | timeout (AgtHttpResult).
+  outcome      String
+  httpStatus   Int?          @map("http_status")
+  responseBody Json?         @map("response_body")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  submission   AgtSubmission @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, submissionId, createdAt])
+  @@map("agt_submission_event")
 }

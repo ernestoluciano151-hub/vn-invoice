@@ -194,6 +194,7 @@
 
 ## Fase 9 · Fiscal: regras, AGT e SAF-T
 - **Pendente até à certificação (decisão do responsável a 05/11/2026).** Nada desta fase se activa antes disso.
+- **07/12/2026 (D-41):** revisto depois da resposta da AGT. A fase corre **em homologação antes da certificação**, só no Mac do responsável e com credenciais de teste; a produção continua com a AGT desligada. Plano e estado em `docs/agt/plano-homologacao.md`. **Feito no mesmo dia:** tabelas das submissões (migração `20261207100000_agt_submissions`, só aditiva) e tarefa de envio e de consulta de estado, testadas com uma AGT falsa; ainda não ligadas ao arranque do servidor.
 - Etapas 2 a 4 da estratégia de preparação (D-31): motor fiscal e facturação, integração e validação técnica, preparação da certificação.
 - Histórico do perfil fiscal gravado desde 04/11/2026 (`company_fiscal_changes`, D-30) e **mostrado desde 06/11/2026** em Configurações › Empresa, cartão «Histórico fiscal»: só leitura, proprietário e administrador (`settings:view`), as 50 alterações mais recentes com quem, quando, antes e depois. Testado (unidade e e2e).
 - Modelo de regras alargado (doc. 06 §4). **04/12/2026: preparado e desligado** (D-31): `operationTypes`, `legal` e `conditions` validados mas não avaliados pelo cálculo; tabela `fiscal_rule_versions` só de acrescentar. Nenhuma regra activada; equivalência e catálogo congelado testados.

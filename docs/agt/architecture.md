@@ -37,6 +37,8 @@ src/modules/agt/
 
 Por implementar (dependem da Fase 3 — base de dados): repositórios Prisma, worker de submissão/polling, serviço de reconciliação, UI de detalhe fiscal.
 
+**07/12/2026 (D-41):** a tarefa de submissão e de consulta de estado existe em `submission/outcomes.ts` (decisões puras) e `submission/submission-worker.ts` (base de dados), com as tabelas da migração `20261207100000_agt_submissions`. Ainda não está ligada ao arranque do servidor. Estado e diferenças face à proposta do §4 em `plano-homologacao.md`.
+
 ## 3. Fluxo completo de uma submissão
 
 ```
@@ -76,6 +78,8 @@ Por implementar (dependem da Fase 3 — base de dados): repositórios Prisma, wo
 
 ## 4. Modelo de dados proposto (Fase 3 — **não aplicado**)
 
+> **07/12/2026:** as submissões foram aplicadas, com diferenças, na migração `20261207100000_agt_submissions`: `agt_submission` (estados `to_send`, `to_poll`, `done`, `refused`, `cancelled`, `gave_up`, reserva `claimed_until`), `agt_submission_document` e `agt_submission_event` (cada troca com a AGT, só de acrescentar), em vez do `AgtEvent` genérico. O estado de cada documento continua no próprio `document.agt_state`. Credenciais dos contribuintes e estabelecimentos continuam por aplicar.
+>
 > **04/12/2026:** a parte das séries foi aplicada, com diferenças, nas migrações `20261204110000_agt_series` e `20261204120000_document_agt_link` (`AgtSeries`, `AgtSeriesRequest` e ligação no `document`; sem `nextNumber`: o número seguinte lê-se do maior `agt_number` gravado, sob bloqueio consultivo). O estado aplicado está em `docs/agt/series.md` § «Preparado e desligado». O resto desta proposta (credenciais, estabelecimentos, submissões) continua por aplicar.
 
 > Conforme `INSTRUCOES_OBRIGATORIAS.md` §8: esta proposta será apresentada como migration Prisma para revisão **antes** de ser aplicada. Não há dados existentes (BD ainda não criada), pelo que o impacto actual é nulo.

@@ -173,7 +173,7 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 - [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5).
 - [x] Email à AGT enviado (§6) a 05/11/2026.
 - [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/` (a de 07/12/2026 já está; falta a do email de 05/11/2026).
-- [ ] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026; responsável).
+- [x] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026): na posse do responsável, informado a 07/12/2026. Fica com o responsável; confirmar que continua válida na data do pedido de certificação.
 - [ ] NIF 5002174308 reconhecido no Portal do Parceiro (pedido à AGT a 07/12/2026).
 - [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
 - [ ] Registo no Portal do Parceiro de testes e só depois no de produção.

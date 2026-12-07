@@ -2,10 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_ITEM_FORM,
+  formFromItem,
   itemFromForm,
   itemPvp,
   itemTaxOptions,
   validateItemForm,
+  withUnitKind,
+  type ItemFormValues,
 } from "../../src/modules/products/domain/item-form.ts";
 import { AGT_EXEMPTION_REASONS, findExemptionReason } from "../../src/modules/fiscal-engine/catalog/agt-exemption-reasons.ts";
 
@@ -58,4 +61,23 @@ test("tabela oficial AGT: 38 códigos únicos, menção não vazia, avisos em M1
   assert.ok(AGT_EXEMPTION_REASONS.every((r) => r.mention.length > 5));
   assert.equal(findExemptionReason("M13")?.mention, "Isento nos termos da alínea d) do nº1 do artigo 12.º do CIVA");
   assert.ok(findExemptionReason("M10")?.warning && findExemptionReason("M16")?.warning);
+});
+
+test("tipo de operação da AGT: sugerido pela unidade, a troca de unidade não apaga uma escolha, e fica no item", () => {
+  assert.equal(EMPTY_ITEM_FORM.operationType, "SG");
+  assert.equal(withUnitKind(EMPTY_ITEM_FORM, "unit").operationType, "TB");
+  assert.equal(withUnitKind(withUnitKind(EMPTY_ITEM_FORM, "unit"), "service").operationType, "SG");
+  const chosen: ItemFormValues = { ...EMPTY_ITEM_FORM, operationType: "SE" };
+  assert.equal(withUnitKind(chosen, "unit").operationType, "SE");
+
+  const values: ItemFormValues = { ...EMPTY_ITEM_FORM, code: "AUL-1", description: "Aula", unitPrice: "100", exemptionCode: "M00", operationType: "SE" };
+  const item = itemFromForm(values, "i1", "2026-12-07T10:00:00.000Z");
+  assert.equal(item.operationType, "SE");
+  assert.equal(formFromItem(item).operationType, "SE");
+  // Item antigo, sem tipo: o formulário abre com a sugestão.
+  assert.equal(formFromItem({ ...item, type: "product", operationType: undefined }).operationType, "TB");
+  // Valor fora da lista oficial (pedido adulterado): recusado.
+  const bad = { ...values, operationType: "XX" } as unknown as ItemFormValues;
+  assert.equal(validateItemForm(bad, D, none).operationType, "Escolha o tipo de operação.");
+  assert.equal(validateItemForm(values, D, none).operationType, undefined);
 });

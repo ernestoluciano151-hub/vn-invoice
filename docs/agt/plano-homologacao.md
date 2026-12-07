@@ -18,7 +18,7 @@
 | Isolamento | `src/modules/tenancy/domain/tenant-scope.ts` | As três tabelas entram na lista das tabelas de empresa |
 | Testes | `tests/agt/submission-outcomes.test.ts` (14), `tests/integration/agt-submissions.int.ts` (12) | Com uma AGT falsa no próprio teste e respostas na forma da documentação; qualquer pedido à rede verdadeira falha o teste |
 
-**Ainda não está ligada ao arranque do servidor** (`src/instrumentation-node.ts`): sem a conversão dos documentos (F4) não há nada para enviar, e sem a chave do contribuinte guardada (F6) não há como assinar. Liga-se com o F4, só com `AGT_ENVIRONMENT` em homologação e com a lista de empresas do ensaio. Em produção, `AGT_ENVIRONMENT=disabled` continua e a tarefa nem nasce.
+**Ainda não está ligada ao arranque do servidor** (`src/instrumentation-node.ts`): sem a emissão em homologação (F4 parte 2) não há nada para enviar, e sem a chave do contribuinte guardada (F6) não há como assinar. Liga-se com o F4, só com `AGT_ENVIRONMENT` em homologação e com a lista de empresas do ensaio. Em produção, `AGT_ENVIRONMENT=disabled` continua e a tarefa nem nasce.
 
 **Leituras nossas acrescentadas neste passo [HIP], por confirmar em homologação:**
 - 401, 403 e 404 no envio são problema de credenciais ou de caminho, não do documento: o mesmo pedido repete-se até esgotar, em vez de pôr os documentos em «correction_required».
@@ -26,6 +26,32 @@
 - O reenvio leva o corpo original, incluindo o `submissionTimeStamp` do primeiro envio.
 - E09 («Factura já consta no repositório») com `documentStatus` I não marca o documento como rejeitado: fica para a reconciliação (F8), para não queimar um número que a AGT aceitou.
 - Um documento que falta na `documentStatusList` fica como está, para a reconciliação.
+
+**F4 dividido em duas partes pelo responsável a 07/12/2026 («avança com o F4», com as respostas «No artigo, sugerido», «Nome do cliente» e «Parte 1 agora»).** A parte 1 foi feita no mesmo dia, só com testes locais; a emissão não mudou e nada falou com a AGT.
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Tipos de operação | `src/modules/agt/mapping/operation-types.ts` | Os 12 códigos e textos oficiais do `operationType` (AGT-FE v2, lido a 07/12/2026) |
+| Tipo de operação no artigo | `products/types.ts`, `products/domain/item-form.ts`, `components/products/products-manager.tsx` | Campo obrigatório no formulário: sugere TB para unidade e SG para serviço, o utilizador muda; mudar a unidade não apaga uma escolha feita. Fica no JSON do item (sem migração). Itens antigos sem o campo recebem a sugestão |
+| Tipo de operação na linha | `invoicing/domain/draft.ts`, `components/invoicing/lines-section.tsx` | A linha copia o tipo do artigo; numa linha escrita à mão escolhe-se no editor (começa vazia). Fica congelado no documento com as linhas |
+| Código oficial da taxa de 14% | `fiscal-engine/catalog/catalog-v1.ts` | IVA-RATE-01 passa a ter `officialCode: "NOR"` (tabela de cenários do registarFactura v2, cenário 1: IVA NOR, 14, AO). Não muda estado, taxa nem cálculo; equivalência e catálogo congelado a passar |
+| Conversão | `src/modules/agt/mapping/from-stored-document.ts` | Documento guardado → `IssuedDocumentForAgt`. Usa os valores congelados na emissão e os campos do imposto da regra do catálogo; verifica-os contra as fórmulas da AGT e recusa, com motivo, o que não bate (lista abaixo) |
+| Fonte da tarefa | `src/modules/agt/submission/stored-document-source.ts` | `createStoredDocumentSource()`: lê os documentos e o número AGT da origem (notas de crédito e débito) na transacção da tarefa. Se algum não converte, a tarefa faz o pedido sem ele; esse fica à espera, com os códigos do problema no registo (sem dados do cliente) |
+| Testes | `tests/agt/from-stored-document.test.ts` (13), `tests/fiscal-engine/item-form.test.ts` (+1), `tests/integration/agt-submissions.int.ts` (+1), `e2e/operation-type.spec.ts` (1) | Valores enviados, isenção com motivo, consumidor final, notas de crédito, factura global, recusas e o pedido assinado com a conversão verdadeira |
+
+O que a conversão recusa (o documento não sai e não é acertado):
+- **P-AGT-17:** montante da linha diferente de `quantity × unitPrice` truncado à 2.ª casa (o motor arredonda bruto e desconto ao meio; ex.: 10,005 ou 33,333% de desconto) e imposto diferente de `taxPercentage × valorBase` por excesso, com `valorBase` truncado à 10.ª casa (ex.: 10,004 × 14%).
+- **I-29 na nota de crédito:** a página diz «arredondado por excesso» na descrição do `debitAmount` e «truncado» na secção do cálculo; só sai a NC em que as duas leituras dão o mesmo valor.
+- Linhas sem tipo de operação, código (1 a 60), unidade (1 a 20) ou descrição (1 a 200). Hoje uma linha escrita à mão não tem código nem unidade, por isso não sai.
+- Regra sem imposto configurado, regra não activa na data, regra sem código oficial, isenção sem motivo.
+- Recibos, pró-formas, autofacturação, guias, encomendas, factura final com adiantamentos, moeda que não o kwanza, cliente de fora de Angola, empresa da região de Cabinda (AO-CAB), nota de crédito cuja origem não tem número da AGT, totais que não batem com as linhas.
+
+Leituras [HIP] da conversão, a confirmar em homologação:
+- `companyName` é o nome do cliente, como no exemplo oficial (P-AGT-06, decisão do responsável a 07/12/2026).
+- `systemEntryDate` é a hora da emissão em UTC, com segundos e «Z», como no exemplo oficial («2025-11-04T11:15:30Z»); a descrição do campo diz «YYYY-MM-DDThh:mm:ss».
+- `taxCountryRegion` é AO; `referenceInfo.reason` leva o motivo da nota cortado a 60 caracteres; a nota de débito leva a referência quando a origem tem número da AGT.
+
+**F4 parte 2, por fazer (com análise própria):** emissão em `mock` e `homologation` com `allocateAgtNumber` na transacção, correndo a conversão antes de dar o número (para nenhum documento numerado ficar sem poder sair); validações no editor nesse modo (tipo de operação, código e unidade nas linhas escritas à mão); escolha da série; número AGT e QR no PDF; ligação da tarefa ao arranque do servidor.
 
 ## A. Análise
 

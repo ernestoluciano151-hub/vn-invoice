@@ -71,4 +71,4 @@ draft ─▶ in_review ─▶ confirmed ─▶ active ─▶ (suspended | expire
 
 - Validação de formulário não fiscal (descrição vazia, datas mal formadas) → módulo de facturação.
 - Numeração e séries → módulo de facturação + AGT.
-- Comunicação AGT → módulo AGT (consome o snapshot).
+- Comunicação AGT → módulo AGT (consome o snapshot). Desde 07/12/2026, `src/modules/agt/mapping/from-stored-document.ts` lê os totais congelados e, da regra de cada linha, `tax`, `officialCode` e `ratePercent`; não recalcula, só verifica contra as fórmulas da AGT e recusa o documento que não bate (P-AGT-17). Por isso, nesse dia, o IVA-RATE-01 recebeu `officialCode: "NOR"` (registarFactura v2, tabela de cenários, cenário 1: IVA NOR com 14% em AO). Só o código mudou: estado, taxa, vigência e cálculo ficam iguais (`catalog-frozen.test.ts` e `equivalence.test.ts` a passar).

@@ -22,10 +22,12 @@ import {
   itemPvp,
   itemTaxOptions,
   validateItemForm,
+  withUnitKind,
   type ItemFormErrors,
   type ItemFormValues,
 } from "@/modules/products/domain/item-form";
 import type { CatalogItem } from "@/modules/products/types";
+import { OPERATION_TYPES, OPERATION_TYPE_LABELS, type OperationType } from "@/modules/agt/mapping/operation-types";
 import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
 import { useCompanySettings } from "@/components/settings/use-company-settings";
 import { vatRegimeWarning } from "@/modules/company/domain/company-form";
@@ -42,6 +44,11 @@ const ITEM_FAQ: FaqItem[] = [
     question: "Como escolho o motivo de isenção?",
     answer:
       "A lista é a tabela oficial da AGT. Escolha o motivo que se aplica à sua empresa, porque é esse texto que aparece impresso na factura. Para o regime simplificado, a tabela tem o motivo M00.",
+  },
+  {
+    question: "O que é o tipo de operação?",
+    answer:
+      "É a forma como a AGT classifica a venda: transmissão de bens, prestação de serviço geral, serviços de educação, de saúde e outros. Sugerimos transmissão de bens para produtos e prestação de serviço geral para serviços. Se a sua actividade tiver um tipo próprio na lista, escolha esse. Cada factura guarda o tipo de cada linha.",
   },
   {
     question: "O que é o PVP?",
@@ -299,7 +306,7 @@ function ItemFormModal({
         </Field>
         <Field label="Unidade">
           {(p) => (
-            <GlassSelect id={p.id} value={values.unitKind} onChange={(e) => set("unitKind", e.target.value as ItemFormValues["unitKind"])}>
+            <GlassSelect id={p.id} value={values.unitKind} onChange={(e) => setValues((s) => withUnitKind(s, e.target.value as ItemFormValues["unitKind"]))}>
               <option value="service">Serviço</option>
               <option value="unit">Unidade</option>
             </GlassSelect>
@@ -317,6 +324,17 @@ function ItemFormModal({
               rows={2}
               className="glass-input w-full rounded-control px-3 py-2 text-sm sm:text-xs font-semibold"
             />
+          )}
+        </Field>
+        <Field label="Tipo de operação *" error={errors.operationType} className="sm:col-span-2" hint="Sugerido pela unidade. Mude se a sua actividade tiver um tipo próprio na lista.">
+          {(p) => (
+            <GlassSelect id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={values.operationType} onChange={(e) => set("operationType", e.target.value as OperationType)}>
+              {OPERATION_TYPES.map((code) => (
+                <option key={code} value={code}>
+                  {OPERATION_TYPE_LABELS[code]}
+                </option>
+              ))}
+            </GlassSelect>
           )}
         </Field>
         <Field label="Preço unitário (Kz) *" error={errors.unitPrice}>

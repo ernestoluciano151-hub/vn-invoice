@@ -28,6 +28,11 @@ import { parseSeriesFEResult } from "../../src/modules/agt/series/series-result.
 import { allocateAgtNumber, recordSeriesRequest, storeAuthorisedSeries } from "../../src/modules/agt/series/series-repository.ts";
 import { SUBMISSION_TRANSITIONS, type SubmissionStatus } from "../../src/modules/agt/submission/outcomes.ts";
 import { createAgtSubmissionWorker, type AgtDocumentSource } from "../../src/modules/agt/submission/submission-worker.ts";
+import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
+import { issuanceTotals } from "../../src/modules/fiscal-engine/issuance.ts";
+import { newLine, type DraftLine } from "../../src/modules/invoicing/domain/draft.ts";
+import { toLineInput } from "../../src/modules/invoicing/domain/validate.ts";
+import type { Customer } from "../../src/modules/customers/types.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const TODAY = "2026-11-03";
@@ -66,6 +71,24 @@ function issuedDoc(seriesCode: string, n: number): StoredDocument {
   const series = `FT ${seriesCode}L`;
   return { ...d, status: "issued", series, sequence: n, number: `${series}/${n}`, issuedAt: NOW };
 }
+
+/**
+ * Documento com linhas e totais do Fiscal Engine, como a emissão os congela, para a conversão verdadeira (F4).
+ * Usa a regra activa IVA-RATE-01 do catálogo; o cliente e o artigo são de teste.
+ */
+function issuedWithLines(lines: DraftLine[]) {
+  return (seriesCode: string, n: number): StoredDocument => {
+    const doc = issuedDoc(seriesCode, n);
+    const customer = { id: "c-teste", name: "Cliente de Teste", taxId: "5000000000", email: "", phone: "", address: "", municipality: "Luanda", province: "Luanda", country: "Angola" } as Customer;
+    const draft = { ...doc.draft, customer, currency: "AOA" as const, lines };
+    return { ...doc, draft, totals: issuanceTotals(lines.map(toLineInput), TODAY).totals };
+  };
+}
+
+const catalogLine: DraftLine = {
+  ...newLine("l1", { id: "i-teste", code: "TESTE-1", type: "service", name: "Serviço de teste", unit: "serviço", unitPrice: "1000", taxRuleId: "IVA-RATE-01" }),
+  quantity: "2",
+};
 
 /** Conversão de teste (a verdadeira é o F4): a mesma linha fictícia para todos, com o documentNo gravado. */
 const fixtureSource: AgtDocumentSource = async (tx, _tenantId, ids) => {
@@ -174,7 +197,7 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
   }
 
   /** `count` emissões na série da empresa: número seguinte e documento gravado, na mesma transacção. */
-  async function issue(c: Company, count: number): Promise<string[]> {
+  async function issue(c: Company, count: number, build: (seriesCode: string, n: number) => StoredDocument = issuedDoc): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i += 1) {
       ids.push(
@@ -186,7 +209,7 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
             documentDate: TODAY,
             environment: "homologation",
           });
-          const doc = issuedDoc(c.seriesCode, Number(allocation.number));
+          const doc = build(c.seriesCode, Number(allocation.number));
           await tx.document.create({ data: { tenantId: c.tenantId, id: doc.id, ...documentColumns(doc), ...agtDocumentColumns(allocation) } });
           return doc.id;
         }),
@@ -534,5 +557,42 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     await rejectsWith(db.agtSubmissionEvent.updateMany({ where: { id: event.id }, data: { outcome: "timeout", httpStatus: null } }), "42501");
     await rejectsWith(db.agtSubmissionEvent.deleteMany({ where: { id: event.id } }), "42501");
     await rejectsWith(base.$executeRawUnsafe(`truncate "agt_submission_event"`), "42501");
+  });
+  test("conversão verdadeira (F4): os valores congelados saem no pedido; um documento por converter não prende os outros", async () => {
+    const a = await newCompany();
+    const [good] = await issue(a, 1, issuedWithLines([catalogLine]));
+    const free: DraftLine = { ...newLine("l2"), description: "Linha livre sem código", quantity: "1", unitPrice: "500", taxRateId: "IVA-RATE-01" };
+    const [bad] = await issue(a, 1, issuedWithLines([free]));
+    const [good2] = await issue(a, 1, issuedWithLines([catalogLine]));
+    const { w } = worker([a], () => ({ status: 200, body: { requestID: "202600000000901" } }), { documents: createStoredDocumentSource() });
+
+    logs.length = 0;
+    assert.deepEqual(await w.prepare(), { submissions: 1, documents: 2, skipped: 1 });
+    assert.ok(logs.some((m) => m.includes("AgtConversionError") && m.includes("line_code") && m.includes("line_operation_type")), logs.join("\n"));
+    assert.ok(!logs.some((m) => m.includes("Cliente de Teste")), "os registos não levam dados do cliente");
+
+    const [prepared] = await submissions(a);
+    assert.deepEqual(prepared.documents.map((d) => d.documentId).sort(), [good, good2].sort());
+    const body = prepared.requestBody as { documents: Record<string, unknown>[] };
+    const sent = body.documents[0];
+    assert.equal(sent.documentType, "FT");
+    assert.equal(sent.customerTaxID, "5000000000");
+    assert.equal(sent.customerCountry, "AO");
+    assert.equal(sent.companyName, "Cliente de Teste");
+    assert.deepEqual((sent.lines as Record<string, unknown>[])[0], {
+      lineNumber: 1,
+      operationType: "SG",
+      productCode: "TESTE-1",
+      productDescription: "Serviço de teste",
+      quantity: 2,
+      unitOfMeasure: "serviço",
+      unitPriceBase: 1000,
+      unitPrice: 1000,
+      creditAmount: 2000,
+      taxes: [{ taxType: "IVA", taxCountryRegion: "AO", taxCode: "NOR", taxPercentage: 14, taxContribution: 280 }],
+      settlementAmount: 0,
+    });
+    assert.deepEqual(sent.documentTotals, { taxPayable: 280, netTotal: 2000, grossTotal: 2280 });
+    assert.deepEqual(await states(a, [bad]), ["issued_pending_submission"], "o documento recusado continua à espera");
   });
 });

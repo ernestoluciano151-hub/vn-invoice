@@ -1,3 +1,5 @@
+import type { OperationType } from "../agt/mapping/operation-types.ts";
+
 export type ItemUnitKind = "service" | "unit";
 export type ItemRetention = "none" | "apply";
 
@@ -15,6 +17,11 @@ export type CatalogItem = {
    */
   taxRuleId?: string;
   exemptionCode?: string | null;
+  /**
+   * Tipo de operação da AGT (`operationType`, AGT-DOC-09). Sugerido pelo tipo do item (TB ou SG) e escolhido
+   * pelo utilizador; copiado para cada linha do documento. Os itens antigos não o têm (a linha recebe a sugestão).
+   */
+  operationType?: OperationType;
   /** Retenção na fonte: registada; aplicação na factura por implementar. */
   retention?: ItemRetention;
   createdAt?: string;

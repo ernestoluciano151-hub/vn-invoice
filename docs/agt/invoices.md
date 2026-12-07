@@ -34,11 +34,15 @@ Os estados internos são **propostas de arquitectura**, não códigos AGT.
 | `documentNo` | `buildDocumentNo(tipo, seriesCode, n)` → "FT TESTE26/1" |
 | `documentType` | `toAgtDocumentType`: invoice→FT, invoice_receipt→FR, credit_note→NC, debit_note→ND; recibo e proforma **sem mapeamento** (pendente / não fiscal) |
 | `customerTaxID` | NIF do cliente; `999999999` se doméstico sem identificação [DOC]; estrangeiro sem NIF → erro |
-| `lines[].operationType` | **escolha explícita** por linha/produto (não deduzido) |
+| `lines[].operationType` | **escolha explícita**: campo do artigo (sugere TB para produto e SG para serviço, o utilizador muda) copiado para a linha; nas linhas escritas à mão, escolhido no editor. Não é deduzido da descrição (AGT-DOC-09, decisão de 07/12/2026) |
+| `companyName` | nome do cliente, como no exemplo oficial [HIP, P-AGT-06] |
+| `taxes[]` | da regra do Fiscal Engine da linha: `taxType` e `taxCode` (`officialCode`: NOR para IVA-RATE-01, ISE para IVA-ISENTO), `taxPercentage`, e o imposto congelado na emissão |
 | `creditAmount` / `debitAmount` | crédito em FT/FR/ND; débito em NC (E16/E17) |
 | `taxes[].taxContribution` | imposto da linha, **arredondado por excesso** (AGT-DOC-06) |
 | `settlementAmount` | desconto da linha |
 | `currency` | omitido (só AOA nacional) |
 | Isenções | exigem `taxExemptionCode` (anexos por publicar → desactivado) |
 
-Ainda por implementar: `paymentReceipt` (AR/RC/RG), `referenceInfo` completo para NC/ND, `withholdingTaxList`, `eacCode`, multi-moeda.
+A conversão do documento guardado está em `src/modules/agt/mapping/from-stored-document.ts` (F4 parte 1, 07/12/2026); o que recusa está em `plano-homologacao.md`.
+
+Ainda por implementar: `paymentReceipt` (AR/RC/RG), `withholdingTaxList`, `eacCode`, multi-moeda.

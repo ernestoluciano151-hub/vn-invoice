@@ -52,7 +52,10 @@ export const CATALOG_V1: readonly FiscalRule[] = [
     ratePercent: "14",
     name: "IVA — taxa geral",
     label: "IVA 14%",
-    officialCode: null, // taxCode AGT "NOR" — mapeamento por confirmar com a doc. v2 (P-AGT-13)
+    // taxCode AGT «NOR - Taxa normal»: a tabela de cenários do registarFactura v2 dá IVA NOR com taxPercentage 14
+    // e taxCountryRegion AO (cenário 1). Lida a 07/12/2026 em
+    // portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html. Não entra no cálculo.
+    officialCode: "NOR",
     legalBasis: `${CIVA}, art. 19.º, n.º 1, alínea a)`,
     sourceUrl: CIVA_URL,
     requiresExemptionReason: false,

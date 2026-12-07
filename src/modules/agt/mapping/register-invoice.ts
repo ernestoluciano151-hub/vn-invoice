@@ -8,10 +8,10 @@
 import type { AgtDocumentType } from "./document-types.ts";
 import { usesPaymentReceipt } from "./document-types.ts";
 import type { DocumentTotals } from "../signing/payloads.ts";
+import { OPERATION_TYPES, type OperationType } from "./operation-types.ts";
 
-/** [DOC] operationType por linha. Não é deduzido automaticamente (AGT-DOC-09). */
-export const OPERATION_TYPES = ["SE", "SS", "STP", "SR", "SIF", "SHS", "ST", "SG", "TB", "AS", "QT", "RD"] as const;
-export type OperationType = (typeof OPERATION_TYPES)[number];
+/** [DOC] operationType por linha. Não é deduzido automaticamente (AGT-DOC-09). Lista em `operation-types.ts`. */
+export { OPERATION_TYPES, type OperationType };
 
 /** [DOC] Comprador doméstico sem identificação. */
 export const UNIDENTIFIED_DOMESTIC_CUSTOMER = "999999999";

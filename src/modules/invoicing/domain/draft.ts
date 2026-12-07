@@ -11,6 +11,7 @@ import {
 import { NO_TAX } from "../config/tax-rates.ts";
 import { RULE_UNCONFIGURED } from "../../fiscal-engine/catalog/catalog-v1.ts";
 import type { CurrencyCode } from "./money.ts";
+import { suggestedOperationType, type OperationType } from "../../agt/mapping/operation-types.ts";
 
 /** Linha tal como o utilizador a escreve (texto), antes de normalizar. */
 export type DraftLine = {
@@ -29,6 +30,11 @@ export type DraftLine = {
   originLineKey?: string;
   /** Factura global: data da operação (AGT: `operationDate` obrigatório em FG). */
   operationDate?: string;
+  /**
+   * Tipo de operação da AGT (`operationType`): vem do artigo ou, numa linha livre, da escolha no editor. Fica
+   * congelado com o documento na emissão. Rascunhos antigos não o têm.
+   */
+  operationType?: OperationType;
 };
 
 /**
@@ -87,6 +93,7 @@ export function newLine(key: string, item?: CatalogItem, defaultTaxRateId: strin
     discountPercent: "0",
     taxRateId: item ? lineTaxRateId(item.taxRuleId) : defaultTaxRateId,
     exemptionCode: item?.exemptionCode ?? null,
+    ...(item ? { operationType: item.operationType ?? suggestedOperationType(item.type) } : {}),
   };
 }
 

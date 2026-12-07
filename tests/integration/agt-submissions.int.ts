@@ -1,0 +1,538 @@
+// Submissões à AGT na base de testes (D-41, docs/agt/plano-homologacao.md passos 1 e 2): pedidos de até 30
+// documentos da mesma empresa e NIF, reenvio com o mesmo submissionUUID, consulta de estado até ao resultado,
+// recusa, cancelamento, desistência, duas tarefas ao mesmo tempo, isolamento entre empresas e as guardas da base.
+// npm run db:test:prepare && npm run test:integration. Sem TEST_DATABASE_URL, fica de fora.
+//
+// A «AGT» aqui é um FetchLike falso escrito no teste; as respostas têm a forma da documentação AGT-FE e NENHUMA
+// veio da AGT. Séries «TEST…», NIFs e chaves gerados no momento, documentos com a taxa fictícia de 10% dos testes
+// do módulo. Qualquer pedido à rede verdadeira falha o teste.
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, randomInt, randomUUID } from "node:crypto";
+import type { PrismaClient } from "../../src/generated/prisma/client.ts";
+import { createPrismaClient } from "../../src/lib/server/prisma-factory.ts";
+import { databaseErrorCode } from "../../src/lib/server/database-error.ts";
+import { EMPTY_COMPANY } from "../../src/modules/company/domain/company-form.ts";
+import type { CompanySettings } from "../../src/modules/company/types.ts";
+import { newDocument } from "../../src/modules/documents/domain/lifecycle.ts";
+import { documentColumns } from "../../src/modules/documents/repository.ts";
+import type { StoredDocument } from "../../src/modules/documents/stored.ts";
+import type { InvoiceDraft } from "../../src/modules/invoicing/domain/draft.ts";
+import { scopedToTenant } from "../../src/modules/tenancy/tenant-client.ts";
+import { AgtConfigError, loadAgtConfig } from "../../src/modules/agt/config/environments.ts";
+import { InMemoryTaxpayerKeyProvider } from "../../src/modules/agt/keys/key-provider.ts";
+import type { IssuedDocumentForAgt } from "../../src/modules/agt/mapping/register-invoice.ts";
+import { SigningKey, verifyJws } from "../../src/modules/agt/signing/jws.ts";
+import { agtDocumentColumns } from "../../src/modules/agt/series/allocator.ts";
+import { parseSeriesFEResult } from "../../src/modules/agt/series/series-result.ts";
+import { allocateAgtNumber, recordSeriesRequest, storeAuthorisedSeries } from "../../src/modules/agt/series/series-repository.ts";
+import { SUBMISSION_TRANSITIONS, type SubmissionStatus } from "../../src/modules/agt/submission/outcomes.ts";
+import { createAgtSubmissionWorker, type AgtDocumentSource } from "../../src/modules/agt/submission/submission-worker.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+const TODAY = "2026-11-03";
+const NOW = "2026-11-03T10:00:00.000Z";
+
+const ENV = {
+  AGT_ENVIRONMENT: "homologation",
+  AGT_BASE_URL: "https://agt-falsa.invalid",
+  AGT_USERNAME: "teste",
+  AGT_PASSWORD: "teste",
+  AGT_SOFTWARE_VALIDATION_NUMBER: "TEST-0",
+  AGT_SOFTWARE_PRIVATE_KEY_PATH: "/nao/usado/nos/testes.pem",
+  AGT_SIGNATURE_VERSION: "1",
+};
+const config = loadAgtConfig(ENV);
+
+const softwarePair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const softwareKeys = { getSoftwareKey: async () => SigningKey.fromKeyObject(softwarePair.privateKey, "software-teste") };
+const taxpayerKeys = new InMemoryTaxpayerKeyProvider();
+
+const company = (taxId: string): CompanySettings => ({
+  ...EMPTY_COMPANY,
+  name: "Empresa de Teste",
+  taxId,
+  vatRegime: "general",
+  address: "Rua de Teste, 1",
+  province: "Luanda",
+  municipality: "Luanda",
+  phone: "+244 900 000 000",
+});
+
+/** Documento numerado com a numeração local, como ficaria depois da emissão. */
+function issuedDoc(seriesCode: string, n: number): StoredDocument {
+  const draft = { documentType: "invoice", issueDate: TODAY, dueDate: TODAY, customer: null, lines: [], notes: "" } as unknown as InvoiceDraft;
+  const d = newDocument(`doc-${randomUUID()}`, draft, NOW);
+  const series = `FT ${seriesCode}L`;
+  return { ...d, status: "issued", series, sequence: n, number: `${series}/${n}`, issuedAt: NOW };
+}
+
+/** Conversão de teste (a verdadeira é o F4): a mesma linha fictícia para todos, com o documentNo gravado. */
+const fixtureSource: AgtDocumentSource = async (tx, _tenantId, ids) => {
+  const rows = await tx.document.findMany({ where: { id: { in: [...ids] } }, select: { agtDocumentNo: true } });
+  return rows.map(
+    (r): IssuedDocumentForAgt => ({
+      documentNo: r.agtDocumentNo!,
+      documentStatus: "N",
+      documentDate: TODAY,
+      documentType: "FT",
+      systemEntryDate: NOW,
+      customerTaxID: null,
+      customerCountry: "AO",
+      companyName: "Cliente de Teste",
+      lines: [
+        {
+          lineNumber: 1,
+          operationType: "SG",
+          productCode: "TESTE-1",
+          productDescription: "Serviço de teste",
+          quantity: "1",
+          unitOfMeasure: "UN",
+          unitPriceBase: "100",
+          unitPrice: "100",
+          netAmount: "100.00",
+          settlementAmount: "0.00",
+          // Taxa fictícia de teste; não representa configuração fiscal real.
+          taxes: [{ taxType: "IVA", taxCountryRegion: "AO", taxCode: "NOR", taxPercentage: "10", taxContribution: "10.00" }],
+        },
+      ],
+      totals: { taxPayable: "10.00", netTotal: "100.00", grossTotal: "110.00" },
+    }),
+  );
+};
+
+type Call = { service: string; body: Record<string, unknown> };
+type Responder = (call: Call) => { status: number; body: unknown } | Error;
+
+/** AGT falsa: regista cada pedido e responde com o que o teste mandar. */
+function fakeAgt(responder: Responder) {
+  const calls: Call[] = [];
+  const fetchImpl = async (target: string, init: RequestInit) => {
+    const service = target.split("/").pop()!;
+    const call = { service, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+    calls.push(call);
+    const answer = responder(call);
+    if (answer instanceof Error) throw answer;
+    return new Response(answer.body === null ? "" : JSON.stringify(answer.body), { status: answer.status });
+  };
+  return { calls, fetchImpl };
+}
+
+async function rejectsWith(promise: Promise<unknown>, code: string) {
+  await assert.rejects(promise, (error) => {
+    assert.equal(databaseErrorCode(error), code, `esperado ${code}, veio ${databaseErrorCode(error)}: ${(error as Error).message}`);
+    return true;
+  });
+}
+
+describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABASE_URL" }, () => {
+  let base: PrismaClient;
+  let networkCalls = 0;
+  const realFetch = globalThis.fetch;
+  const logs: string[] = [];
+  let clock = new Date("2026-11-03T10:00:00.000Z");
+  const advance = (ms: number) => (clock = new Date(clock.getTime() + ms));
+
+  type Company = { tenantId: string; nif: string; seriesId: string; seriesCode: string; taxPublic: ReturnType<typeof generateKeyPairSync>["publicKey"] };
+
+  /** Empresa nova com chave de teste e uma série «TEST» de 1 a `last`, guardada como se viesse da AGT. */
+  async function newCompany(last = 40): Promise<Company> {
+    const tenantId = `agt-sub-${randomUUID()}`;
+    const nif = `5${randomInt(100_000_000, 1_000_000_000)}`;
+    await base.organization.create({ data: { id: tenantId, name: tenantId, slug: tenantId, createdAt: new Date() } });
+    const db = scopedToTenant(base, tenantId);
+    await db.companyProfile.create({ data: { tenantId, name: "Teste", taxId: nif, data: company(nif) as never } });
+    const seriesCode = `TESTFT${randomInt(100_000, 999_999)}`;
+    const requestBody = { fixture: "TEST", taxRegistrationNumber: nif, seriesYear: 2026, documentType: "FT", establishmentNumber: "SEDE", seriesContingencyIndicator: "N" };
+    const responseBody = { fixture: "TEST", seriesFEResult: { seriesCode, authorizedQuantity: last, firstDocumentNo: 1, lastDocumentNo: last } };
+    const seriesId = await db.$transaction(async (tx) => {
+      const request = await recordSeriesRequest(tx, tenantId, {
+        service: "solicitarSerie",
+        environment: "homologation",
+        submissionUuid: randomUUID(),
+        requestedBy: "user-teste",
+        requestBody,
+        outcome: "ok",
+        httpStatus: 200,
+        responseBody,
+      });
+      const row = await storeAuthorisedSeries(tx, tenantId, {
+        requestId: request.id,
+        environment: "homologation",
+        taxRegistrationNumber: nif,
+        seriesYear: 2026,
+        documentType: "FT",
+        establishmentNumber: "SEDE",
+        contingency: false,
+        result: parseSeriesFEResult(responseBody),
+      });
+      return row.id;
+    });
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    taxpayerKeys.register(tenantId, nif, SigningKey.fromKeyObject(pair.privateKey, "contribuinte-teste"));
+    return { tenantId, nif, seriesId, seriesCode, taxPublic: pair.publicKey };
+  }
+
+  /** `count` emissões na série da empresa: número seguinte e documento gravado, na mesma transacção. */
+  async function issue(c: Company, count: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      ids.push(
+        await scopedToTenant(base, c.tenantId).$transaction(async (tx) => {
+          const allocation = await allocateAgtNumber(tx, c.seriesId, {
+            tenantId: c.tenantId,
+            taxRegistrationNumber: c.nif,
+            internalType: "invoice",
+            documentDate: TODAY,
+            environment: "homologation",
+          });
+          const doc = issuedDoc(c.seriesCode, Number(allocation.number));
+          await tx.document.create({ data: { tenantId: c.tenantId, id: doc.id, ...documentColumns(doc), ...agtDocumentColumns(allocation) } });
+          return doc.id;
+        }),
+      );
+    }
+    return ids;
+  }
+
+  function worker(tenants: Company[], responder: Responder, extra: Partial<Parameters<typeof createAgtSubmissionWorker>[1]> = {}) {
+    const agt = fakeAgt(responder);
+    const w = createAgtSubmissionWorker(base, {
+      config,
+      softwareKeys,
+      taxpayerKeys,
+      documents: fixtureSource,
+      tenantIds: tenants.map((t) => t.tenantId),
+      fetch: agt.fetchImpl,
+      now: () => clock,
+      random: () => 0.5,
+      log: (m) => logs.push(m),
+      ...extra,
+    });
+    return { w, calls: agt.calls };
+  }
+
+  const states = async (c: Company, ids: string[]) =>
+    (await scopedToTenant(base, c.tenantId).document.findMany({ where: { id: { in: ids } }, select: { agtState: true } })).map((d) => d.agtState).sort();
+  const submissions = (c: Company) => scopedToTenant(base, c.tenantId).agtSubmission.findMany({ orderBy: { createdAt: "asc" }, include: { documents: true } });
+
+  before(async () => {
+    globalThis.fetch = (async () => {
+      networkCalls += 1;
+      throw new Error("rede proibida nos testes");
+    }) as typeof fetch;
+    base = createPrismaClient(url!);
+  });
+
+  after(async () => {
+    globalThis.fetch = realFetch;
+    assert.equal(networkCalls, 0, "nenhum pedido pode sair para a rede");
+    // A base de testes é descartável: pedidos e documentos numerados ficam (não se apagam, de propósito).
+    await base?.$disconnect();
+  });
+
+  test("a tarefa só nasce em homologação ou em produção com o pedido confirmado (P-AGT-03)", () => {
+    const deps = { softwareKeys, taxpayerKeys, documents: fixtureSource };
+    assert.throws(() => createAgtSubmissionWorker(base, { ...deps, config: loadAgtConfig({}) }), AgtConfigError);
+    assert.throws(() => createAgtSubmissionWorker(base, { ...deps, config: loadAgtConfig({ AGT_ENVIRONMENT: "mock" }) }), AgtConfigError);
+    const production = loadAgtConfig({ ...ENV, AGT_ENVIRONMENT: "production", AGT_BASE_URL: "", AGT_ALLOW_PRODUCTION: "true", NODE_ENV: "production" });
+    assert.throws(() => createAgtSubmissionWorker(base, { ...deps, config: production }), /P-AGT-03/);
+  });
+
+  test("percurso completo: pedido assinado, recebido, em curso e resultado documento a documento", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 3);
+    const docNos = (await scopedToTenant(base, a.tenantId).document.findMany({ where: { id: { in: ids } }, orderBy: { agtNumber: "asc" } })).map((d) => d.agtDocumentNo!);
+    let polls = 0;
+    const { w, calls } = worker([a], (call) => {
+      if (call.service === "registarFactura") return { status: 200, body: { requestID: "202600000000101" } };
+      polls += 1;
+      if (polls === 1) return { status: 200, body: { requestID: "202600000000101", resultCode: 8 } };
+      return {
+        status: 200,
+        body: {
+          requestID: "202600000000101",
+          resultCode: 1,
+          documentStatusList: [
+            { documentNo: docNos[0], documentStatus: "V" },
+            { documentNo: docNos[1], documentStatus: "I", errorList: [{ errorCode: "E12", errorDescription: "lineNumber" }] },
+            { documentNo: docNos[2], documentStatus: "V" },
+          ],
+        },
+      };
+    });
+
+    assert.deepEqual(await w.prepare(), { submissions: 1, documents: 3, skipped: 0 });
+    const [prepared] = await submissions(a);
+    assert.equal(prepared.status, "to_send");
+    assert.equal(prepared.taxRegistrationNumber, a.nif);
+    const body = prepared.requestBody as Record<string, unknown>;
+    assert.equal(body.submissionUUID, prepared.submissionUuid);
+    assert.equal(body.numberOfEntries, 3);
+    assert.equal(verifyJws(body.jwsSignature as string, a.taxPublic).valid, true);
+    assert.equal(verifyJws((body.softwareInfo as { jwsSoftwareSignature: string }).jwsSoftwareSignature, softwarePair.publicKey).valid, true);
+    assert.deepEqual(await w.prepare(), { submissions: 0, documents: 0, skipped: 0 }, "um documento não entra em dois pedidos");
+
+    assert.equal((await w.processDue()).accepted, 1);
+    assert.deepEqual(calls[0].body, body, "sai exactamente o corpo guardado");
+    assert.deepEqual(await states(a, ids), ["submitted", "submitted", "submitted"]);
+    const accepted = (await submissions(a))[0];
+    assert.equal(accepted.status, "to_poll");
+    assert.equal(accepted.requestId, "202600000000101");
+    assert.equal(accepted.claimedUntil, null);
+
+    assert.equal((await w.processDue()).retried, 0, "a primeira consulta só depois de 1 minuto");
+    advance(61_000);
+    assert.equal((await w.processDue()).retried, 1);
+    assert.equal(calls[1].service, "obterEstado");
+    assert.equal(calls[1].body.requestID, "202600000000101");
+    assert.equal(verifyJws(calls[1].body.jwsSignature as string, a.taxPublic).valid, true);
+    assert.deepEqual(await states(a, ids), ["pending_validation", "pending_validation", "pending_validation"]);
+
+    advance(121_000);
+    assert.equal((await w.processDue()).finished, 1);
+    assert.deepEqual(await states(a, ids), ["rejected", "validated", "validated"]);
+    const done = (await submissions(a))[0];
+    assert.equal(done.status, "done");
+    assert.equal(done.resultCode, 1);
+    const rejected = done.documents.find((d) => d.documentNo === docNos[1])!;
+    assert.equal(rejected.documentStatus, "I");
+    assert.equal((rejected.errors as { code: string }[])[0].code, "E12");
+    const events = await scopedToTenant(base, a.tenantId).agtSubmissionEvent.findMany({ where: { submissionId: done.id }, orderBy: { createdAt: "asc" } });
+    assert.deepEqual(events.map((e) => [e.service, e.outcome, e.httpStatus]), [
+      ["registarFactura", "ok", 200],
+      ["obterEstado", "ok", 200],
+      ["obterEstado", "ok", 200],
+    ]);
+    assert.equal(calls.length, 3);
+  });
+
+  test("31 documentos dão dois pedidos (30 e 1); empresas e NIFs diferentes nunca vão juntos", async () => {
+    const a = await newCompany();
+    const b = await newCompany();
+    await issue(a, 31);
+    await issue(b, 2);
+    const { w } = worker([a, b], () => ({ status: 503, body: null }));
+    assert.deepEqual(await w.prepare(), { submissions: 3, documents: 33, skipped: 0 });
+    assert.deepEqual((await submissions(a)).map((s) => s.documents.length).sort((x, y) => x - y), [1, 30]);
+    const [ofB] = await submissions(b);
+    assert.equal(ofB.taxRegistrationNumber, b.nif);
+    assert.equal(ofB.documents.length, 2);
+    assert.equal(verifyJws((ofB.requestBody as { jwsSignature: string }).jwsSignature, b.taxPublic).valid, true);
+    assert.equal(verifyJws((ofB.requestBody as { jwsSignature: string }).jwsSignature, a.taxPublic).valid, false);
+  });
+
+  test("falha de rede: o reenvio leva o MESMO submissionUUID e o mesmo corpo, e só depois do intervalo", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 2);
+    let sends = 0;
+    const { w, calls } = worker([a], () => {
+      sends += 1;
+      return sends === 1 ? new Error("ECONNRESET") : { status: 200, body: { requestID: "202600000000202" } };
+    });
+    await w.prepare();
+    assert.equal((await w.processDue()).retried, 1);
+    assert.deepEqual(await states(a, ids), ["issued_pending_submission", "issued_pending_submission"]);
+    assert.equal((await w.processDue()).retried, 0, "nada antes do intervalo");
+    advance(121_000);
+    assert.equal((await w.processDue()).accepted, 1);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1].body, calls[0].body);
+    const [s] = await submissions(a);
+    assert.equal(s.sendAttempts, 2);
+    const events = await scopedToTenant(base, a.tenantId).agtSubmissionEvent.findMany({ where: { submissionId: s.id }, orderBy: { createdAt: "asc" } });
+    assert.deepEqual(events.map((e) => [e.outcome, e.httpStatus]), [
+      ["network_error", null],
+      ["ok", 200],
+    ]);
+  });
+
+  test("recusa na recepção: os documentos ficam «correction_required» com os seus erros e não voltam a sair sozinhos", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 2);
+    const firstNo = (await scopedToTenant(base, a.tenantId).document.findFirst({ where: { id: ids[0] } }))!.agtDocumentNo!;
+    const { w } = worker([a], () => ({
+      status: 400,
+      body: {
+        errorList: [
+          { idError: "E12", descriptionError: "lineNumber", documentNo: firstNo },
+          { idError: "E40", descriptionError: "assinatura do pedido" },
+        ],
+      },
+    }));
+    await w.prepare();
+    assert.equal((await w.processDue()).refused, 1);
+    assert.deepEqual(await states(a, ids), ["correction_required", "correction_required"]);
+    const [s] = await submissions(a);
+    assert.equal(s.status, "refused");
+    const first = s.documents.find((d) => d.documentId === ids[0])!;
+    const second = s.documents.find((d) => d.documentId === ids[1])!;
+    assert.deepEqual((first.errors as { code: string }[]).map((e) => e.code), ["E12", "E40"]);
+    assert.deepEqual((second.errors as { code: string }[]).map((e) => e.code), ["E40"]);
+    assert.equal(first.documentStatus, null, "a recusa na recepção não é um resultado V/I");
+    assert.deepEqual(await w.prepare(), { submissions: 0, documents: 0, skipped: 0 });
+  });
+
+  test("cancelamento (resultCode 9): os documentos voltam a esperar e saem num pedido novo, com outro UUID", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 1);
+    const { w } = worker([a], (call) =>
+      call.service === "registarFactura" ? { status: 200, body: { requestID: "202600000000303" } } : { status: 200, body: { resultCode: 9 } },
+    );
+    await w.prepare();
+    await w.processDue();
+    advance(61_000);
+    assert.equal((await w.processDue()).cancelled, 1);
+    assert.deepEqual(await states(a, ids), ["issued_pending_submission"]);
+    assert.deepEqual(await w.prepare(), { submissions: 1, documents: 1, skipped: 0 });
+    const [first, second] = await submissions(a);
+    assert.equal(first.status, "cancelled");
+    assert.equal(first.resultCode, 9);
+    assert.equal(second.status, "to_send");
+    assert.notEqual(second.submissionUuid, first.submissionUuid);
+  });
+
+  test("E09 no resultado: o documento não é dado como rejeitado e fica para a reconciliação", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 1);
+    const docNo = (await scopedToTenant(base, a.tenantId).document.findFirst({ where: { id: ids[0] } }))!.agtDocumentNo!;
+    const { w } = worker([a], (call) =>
+      call.service === "registarFactura"
+        ? { status: 200, body: { requestID: "202600000000404" } }
+        : {
+            status: 200,
+            body: { resultCode: 2, documentStatusList: [{ documentNo: docNo, documentStatus: "I", errorList: [{ errorCode: "E09", errorDescription: "já consta" }] }] },
+          },
+    );
+    await w.prepare();
+    await w.processDue();
+    advance(61_000);
+    assert.equal((await w.processDue()).finished, 1);
+    assert.deepEqual(await states(a, ids), ["submitted"]);
+    assert.ok(logs.some((m) => m.includes(docNo) && m.includes("reconciliação")));
+  });
+
+  test("desistência: esgotadas as tentativas, o pedido fica abandonado e os documentos não entram noutro", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 1);
+    const tiny = { initialDelayMs: 1_000, multiplier: 1, maxDelayMs: 1_000, maxAttempts: 2, throttleMultiplier: 1 };
+    const { w, calls } = worker([a], () => ({ status: 503, body: null }), { sendPolicy: tiny });
+    await w.prepare();
+    assert.equal((await w.processDue()).retried, 1);
+    advance(2_000);
+    assert.equal((await w.processDue()).gaveUp, 1);
+    assert.equal(calls.length, 2);
+    assert.equal((await submissions(a))[0].status, "gave_up");
+    assert.deepEqual(await states(a, ids), ["issued_pending_submission"]);
+    assert.deepEqual(await w.prepare(), { submissions: 0, documents: 0, skipped: 0 });
+    advance(60_000);
+    assert.equal((await w.processDue()).retried + (await w.processDue()).gaveUp, 0, "um pedido abandonado não volta a sair");
+  });
+
+  test("duas tarefas ao mesmo tempo: cada documento num só pedido e cada pedido enviado uma só vez", async () => {
+    const a = await newCompany();
+    await issue(a, 12);
+    const { w: w1, calls: c1 } = worker([a], () => ({ status: 200, body: { requestID: "202600000000505" } }));
+    const { w: w2, calls: c2 } = worker([a], () => ({ status: 200, body: { requestID: "202600000000505" } }));
+    const [p1, p2] = await Promise.all([w1.prepare(), w2.prepare()]);
+    assert.equal(p1.documents + p2.documents, 12);
+    const links = await scopedToTenant(base, a.tenantId).agtSubmissionDocument.findMany();
+    assert.equal(new Set(links.map((l) => l.documentId)).size, 12);
+    assert.equal(links.length, 12);
+    await Promise.all([w1.processDue(), w2.processDue()]);
+    const sent = [...c1, ...c2].map((c) => c.body.submissionUUID);
+    assert.equal(sent.length, (await submissions(a)).length);
+    assert.equal(new Set(sent).size, sent.length);
+  });
+
+  test("uma volta que caiu a meio: a reserva acaba e outra volta retoma o pedido", async () => {
+    const a = await newCompany();
+    await issue(a, 1);
+    const { w } = worker([a], () => ({ status: 200, body: { requestID: "202600000000606" } }));
+    await w.prepare();
+    const [s] = await submissions(a);
+    // Reserva deixada por uma volta que não acabou.
+    await scopedToTenant(base, a.tenantId).agtSubmission.update({
+      where: { tenantId_id: { tenantId: a.tenantId, id: s.id } },
+      data: { claimedUntil: new Date(clock.getTime() + 60_000), sendAttempts: 1 },
+    });
+    assert.equal((await w.processDue()).accepted, 0);
+    advance(61_000);
+    assert.equal((await w.processDue()).accepted, 1);
+    assert.equal((await submissions(a))[0].sendAttempts, 2);
+  });
+
+  test("isolamento: outra empresa não vê nem altera pedidos, documentos do pedido ou trocas", async () => {
+    const a = await newCompany();
+    const b = await newCompany();
+    await issue(a, 1);
+    const { w } = worker([a], () => ({ status: 200, body: { requestID: "202600000000707" } }));
+    await w.prepare();
+    await w.processDue();
+    const db = scopedToTenant(base, b.tenantId);
+    const [s] = await submissions(a);
+    assert.equal(await db.agtSubmission.count({ where: { id: s.id } }), 0);
+    assert.equal(await db.agtSubmissionDocument.count({ where: { submissionId: s.id } }), 0);
+    assert.equal(await db.agtSubmissionEvent.count({ where: { submissionId: s.id } }), 0);
+    assert.equal((await db.agtSubmission.updateMany({ where: { id: s.id }, data: { nextActionAt: clock } })).count, 0);
+    await assert.rejects(db.agtSubmission.findMany({ where: { tenantId: a.tenantId } }), /tenantId diferente/);
+  });
+
+  test("guardas da base: transições iguais às do código, corpo imutável, nada se apaga, trocas só de acrescentar", async () => {
+    const all = Object.keys(SUBMISSION_TRANSITIONS) as SubmissionStatus[];
+    for (const from of all) {
+      for (const to of all) {
+        const [row] = await base.$queryRaw<{ ok: boolean }[]>`select agt_submission_transition_allowed(${from}, ${to}) as ok`;
+        assert.equal(row.ok, SUBMISSION_TRANSITIONS[from].includes(to), `${from} → ${to}`);
+      }
+    }
+
+    const a = await newCompany();
+    const b = await newCompany();
+    const [docA, docA2] = await issue(a, 2);
+    const { w } = worker([a], () => ({ status: 200, body: { requestID: "202600000000808" } }));
+    await w.prepare();
+    const db = scopedToTenant(base, a.tenantId);
+    const [s] = await submissions(a);
+    const key = { tenantId_id: { tenantId: a.tenantId, id: s.id } };
+
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { requestBody: { outro: true } } }), "42501");
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { taxRegistrationNumber: b.nif } }), "42501");
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { status: "done", requestId: "1" } }), "42501"); // salta a recepção
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { status: "to_poll" } }), "23514"); // sem requestID
+    await rejectsWith(db.agtSubmission.deleteMany({ where: { id: s.id } }), "42501");
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_submission" cascade`), "42501");
+    await rejectsWith(
+      db.agtSubmission.create({
+        data: { tenantId: a.tenantId, environment: "homologation", taxRegistrationNumber: a.nif, submissionUuid: randomUUID(), requestBody: {}, status: "done", nextActionAt: clock },
+      }),
+      "23514",
+    );
+
+    // Um documento que já está num pedido por acabar não entra noutro; um de outro NIF também não.
+    const other = await db.agtSubmission.create({
+      data: { tenantId: a.tenantId, environment: "homologation", taxRegistrationNumber: a.nif, submissionUuid: randomUUID(), requestBody: { fixture: "TEST" }, status: "to_send", nextActionAt: clock },
+    });
+    const docNo = (await db.document.findFirst({ where: { id: docA } }))!.agtDocumentNo!;
+    await rejectsWith(db.agtSubmissionDocument.create({ data: { tenantId: a.tenantId, submissionId: other.id, documentId: docA, documentNo: docNo } }), "23505");
+    const foreign = await db.agtSubmission.create({
+      data: { tenantId: a.tenantId, environment: "homologation", taxRegistrationNumber: b.nif, submissionUuid: randomUUID(), requestBody: { fixture: "TEST" }, status: "to_send", nextActionAt: clock },
+    });
+    const docNo2 = (await db.document.findFirst({ where: { id: docA2 } }))!.agtDocumentNo!;
+    await rejectsWith(db.agtSubmissionDocument.create({ data: { tenantId: a.tenantId, submissionId: foreign.id, documentId: docA2, documentNo: docNo2 } }), "23514");
+    await rejectsWith(db.agtSubmissionDocument.create({ data: { tenantId: a.tenantId, submissionId: other.id, documentId: docA2, documentNo: "FT OUTRO/1" } }), "23514");
+    await rejectsWith(db.agtSubmissionDocument.deleteMany({ where: { submissionId: s.id } }), "42501");
+
+    // O resultado de um documento grava-se uma vez.
+    await w.processDue();
+    advance(61_000);
+    const link = { tenantId_submissionId_documentId: { tenantId: a.tenantId, submissionId: s.id, documentId: docA } };
+    await db.agtSubmissionDocument.update({ where: link, data: { documentStatus: "V" } });
+    await rejectsWith(db.agtSubmissionDocument.update({ where: link, data: { documentStatus: "I" } }), "42501");
+
+    const [event] = await db.agtSubmissionEvent.findMany({ where: { submissionId: s.id } });
+    await rejectsWith(db.agtSubmissionEvent.updateMany({ where: { id: event.id }, data: { outcome: "timeout", httpStatus: null } }), "42501");
+    await rejectsWith(db.agtSubmissionEvent.deleteMany({ where: { id: event.id } }), "42501");
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_submission_event"`), "42501");
+  });
+});

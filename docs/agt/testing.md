@@ -13,8 +13,15 @@ Executar: `node --test "tests/agt/*.test.ts"` (Node ≥ 23.6; sem dependências)
 
 Fixtures: chaves RSA geradas no momento do teste; NIF `000000000/000000001`; séries `TESTE…`; taxa fictícia de 10% identificada como tal.
 
-## Por implementar (dependem da Fase 3)
-Submissão e polling com BD (idempotência por `submissionUUID`, recuperação após reinício, workers concorrentes), isolamento de tenants nas consultas Prisma, reconciliação, SAF-T.
+Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
+
+| Ficheiro | Cobre |
+|---|---|
+| `tests/agt/submission-outcomes.test.ts` | Decisões depois de um envio (recebido, pedido repetido com o `requestID` original, recusa 400/422, repetir, abrandar, desistir) e de uma consulta (final documento a documento, 7, 8, E96, E97, E98, 429, 9, desconhecido); E09 fica para a reconciliação; erros de cada documento. |
+| `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. |
+
+## Por implementar
+Conversão dos documentos guardados para a AGT (F4), chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.
@@ -26,4 +33,4 @@ Submissão e polling com BD (idempotência por `submissionUUID`, recuperação a
 7. Guardar evidências (pedido sem segredos, resposta, data) em `docs/compliance/homologacao/`.
 8. Só com aprovação oficial: configurar produção (`AGT_ALLOW_PRODUCTION=true`).
 
-**Estado real: não iniciado.**
+**Estado real: não iniciado.** O que existe, o que falta e a ordem proposta depois da resposta da AGT de 07/12/2026: `plano-homologacao.md`.

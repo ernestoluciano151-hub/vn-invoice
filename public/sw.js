@@ -17,11 +17,16 @@ self.addEventListener("push", (event) => {
     data = {};
   }
   const title = typeof data.title === "string" && data.title ? data.title : "VN INVOICE";
+  const tag = typeof data.tag === "string" && data.tag ? data.tag : undefined;
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof data.body === "string" ? data.body : "",
       icon: "/brand/vn-invoice-icon.png",
-      tag: typeof data.tag === "string" ? data.tag : undefined,
+      tag,
+      // Uma notificação nova com a etiqueta de outra ainda guardada substitui-a; sem renotify, o browser troca-a
+      // em silêncio e a pessoa não a vê (diagnóstico de 07/12/2026). Com etiqueta vazia, renotify lança TypeError
+      // (WHATWG Notifications API, «create a notification»; MDN, showNotification), por isso só com etiqueta.
+      renotify: Boolean(tag),
       lang: "pt-AO",
       data: { url: safePath(data.url) },
     }),

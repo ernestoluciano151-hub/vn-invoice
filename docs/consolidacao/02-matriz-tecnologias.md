@@ -49,7 +49,7 @@ O backoffice usa uma segunda instância do Better Auth (`src/modules/platform-ad
 |---|---|---|
 | Resend | Emails de verificação e recuperação atrasam | Fila com novas tentativas; o utilizador pode pedir reenvio; alerta no backoffice |
 | Turnstile | O plugin bloqueia o pedido se o `siteverify` não responder | Registo e login ficam indisponíveis durante a falha. Mensagem honesta, alerta. **Não se desliga a validação automaticamente** |
-| Chatwoot | Sem chat | A página de ajuda diz que o chat não respondeu (o widget espera 15 s) e as dúvidas frequentes continuam. O email de suporte entra quando a caixa `suporte@` existir |
+| Chatwoot | Sem chat | A página de ajuda diz que o chat não respondeu (o widget espera 15 s) e as dúvidas frequentes continuam. O email de suporte aparece na conta pausada com `SUPPORT_EMAIL` (caixa `suporte@` criada a 07/12/2026, D-36) |
 | Brevo / Listmonk | Campanhas adiadas | Sem efeito na facturação |
 | EasyPay | Não se geram referências novas; webhooks atrasam | O ecrã de pagamento diz que o pagamento está indisponível; pagamentos já feitos activam-se quando a reconsulta voltar a responder; o período pago nunca se perde por falha do fornecedor |
 | Sentry / Umami | Perda de telemetria | Sem efeito para o utilizador |

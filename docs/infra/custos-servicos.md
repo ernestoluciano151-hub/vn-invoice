@@ -15,7 +15,7 @@
 | **Umami Cloud** ([umami.is/pricing](https://umami.is/pricing)) | Visitas às páginas públicas, sem cookies | Hobby: 100 000 eventos por mês, 1 site, 6 meses de histórico | Pro: 20 USD/mês, 1 milhão de eventos, até 20 sites | Conta criada (UE). O gratuito chega (um só site) |
 | **Cloudflare Turnstile** ([developers.cloudflare.com/turnstile/plans](https://developers.cloudflare.com/turnstile/plans/)) | Desafio no registo e na entrada | Até 20 widgets, 10 nomes por widget, desafios ilimitados | | Gratuito |
 | EasyPay / AppyPay | Pagamentos das subscrições | | Comissão por transacção, no contrato | Por confirmar no contrato (a conciliação já regista a comissão de cada cobrança) |
-| Microsoft 365 | Caixa `suporte@` (D-36) | | Microsoft | À espera da assinatura |
+| Microsoft 365 | Email da empresa: um utilizador (`ernestoluciano@`) e as caixas partilhadas `suporte@`, `info@`, `geral@`, `rh@` e `financas@` (D-36) | | Business Basic, por utilizador | **Assinado a 07/12/2026** (Business Basic, uma licença; as caixas partilhadas não precisam de licença). Preço na factura da Microsoft |
 
 ## Monitorização, cópias e o que falta escolher
 

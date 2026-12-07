@@ -153,6 +153,8 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 
 **Seguimento (04/12/2026):** pedido do XSD oficial do SAF-T (AO) preparado em `saft-ao.md` («Pedido à AGT»), por enviar depois de o responsável confirmar o texto.
 
+**Resposta e seguimento (07/12/2026):** a AGT respondeu ao pedido do XSD com os requisitos da certificação no novo modelo, entre eles a **Certidão de Conformidade Tributária válida**, e com o endereço do Portal do Parceiro de homologação (`https://portaldoparceiro.hml.minfin.gov.ao/`). O responsável respondeu no mesmo dia a pedir a confirmação do NIF colectivo, a sincronização do NIF 5002174308 entre os dois portais e o acesso às APIs e às chaves e NIFs de teste. Detalhe em `docs/compliance/esclarecimentos/2026-12-07-agt-produtores.md`.
+
 ## 7. O que a aplicação ainda precisa antes de a AGT a testar
 
 - **A integração com a AGT está desligada** (`AGT_ENVIRONMENT=disabled`) e a Fase 9 espera pela certificação (decisão de 05/11/2026). Se a certificação exigir emissão em homologação (pergunta 2 do §6), **a ordem tem de mudar:** a Fase 9 em homologação vem antes da certificação, sempre com credenciais de testes e nunca de produção.
@@ -170,6 +172,8 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 - [ ] Par de chaves de testes gerado no Mac e pública pronta (§3).
 - [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5).
 - [x] Email à AGT enviado (§6) a 05/11/2026.
-- [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/`.
+- [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/` (a de 07/12/2026 já está; falta a do email de 05/11/2026).
+- [ ] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026; responsável).
+- [ ] NIF 5002174308 reconhecido no Portal do Parceiro (pedido à AGT a 07/12/2026).
 - [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
 - [ ] Registo no Portal do Parceiro de testes e só depois no de produção.

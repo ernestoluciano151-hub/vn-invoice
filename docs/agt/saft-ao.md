@@ -1,6 +1,8 @@
 # SAF-T (AO)
 
 > Estado: **EM ANÁLISE, nada implementado.** 29/10/2026; pedido do XSD acrescentado a 04/12/2026 (§ «Pedido à AGT»).
+>
+> **Resposta da AGT (07/12/2026):** «a certificação SAFT fica descontinuado» com a facturação electrónica; o software certifica-se pelo novo modelo (APIs, homologação no Portal do Parceiro). Não enviou o XSD nem disse se algum ficheiro SAF-T entra nos testes. Resumo e seguimento em `docs/compliance/esclarecimentos/2026-12-07-agt-produtores.md`. Nada muda no código: o SAF-T continua sem implementação e sem prioridade até a AGT ou a contabilista (F-20) dizerem que é preciso.
 
 ## O que está confirmado
 Apenas que a API de Facturação Electrónica refere o SAF-T(AO) ao definir o `documentNo` ("em conformidade com o documento SAF-T(AO)") — AGT-FE-v1, "Registar Factura".

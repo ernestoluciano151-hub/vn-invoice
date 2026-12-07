@@ -43,6 +43,6 @@ Os estados internos são **propostas de arquitectura**, não códigos AGT.
 | `currency` | omitido (só AOA nacional) |
 | Isenções | exigem `taxExemptionCode` (anexos por publicar → desactivado) |
 
-A conversão do documento guardado está em `src/modules/agt/mapping/from-stored-document.ts` (F4 parte 1, 07/12/2026); o que recusa está em `plano-homologacao.md`.
+A conversão do documento guardado está em `src/modules/agt/mapping/from-stored-document.ts` (F4 parte 1, 07/12/2026); o que recusa está em `plano-homologacao.md`. Na emissão em homologação (F4 parte 2), o `documentNo` passa a ser o número do próprio documento e a conversão corre antes de o número ficar gravado (`src/modules/agt/emission/`).
 
 Ainda por implementar: `paymentReceipt` (AR/RC/RG), `withholdingTaxList`, `eacCode`, multi-moeda.

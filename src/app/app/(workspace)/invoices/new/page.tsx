@@ -5,7 +5,7 @@ import { InvoiceEditor } from "@/components/invoicing/invoice-editor";
 import { ReceiptEditor } from "@/components/payments/receipt-editor";
 import { todayInLuanda } from "@/modules/invoicing/config/commercial-terms";
 import type { DocumentTypeCode } from "@/modules/invoicing/config/document-types";
-import { currentAgtEnvironment } from "../server-context";
+import { currentAgtEnvironment, fiscalIssueOpen } from "../server-context";
 
 export const metadata: Metadata = { title: "Novo documento" };
 
@@ -29,5 +29,5 @@ export default async function NewInvoicePage({
   // O recibo tem formulário próprio (?tipo=recibo&documento=<id da factura>).
   if (tipo === "recibo") return <DataReady><ReceiptEditor today={todayInLuanda()} forDocumentId={typeof documento === "string" ? documento : undefined} /></DataReady>;
   const initialType = (typeof tipo === "string" && TYPE_PARAM[tipo]) || "invoice";
-  return <DataReady><InvoiceEditor today={todayInLuanda()} agtEnvironment={currentAgtEnvironment()} initialType={initialType} /></DataReady>;
+  return <DataReady><InvoiceEditor today={todayInLuanda()} agtEnvironment={currentAgtEnvironment()} fiscalIssue={await fiscalIssueOpen()} initialType={initialType} /></DataReady>;
 }

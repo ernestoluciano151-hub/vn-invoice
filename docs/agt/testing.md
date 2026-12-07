@@ -21,9 +21,11 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. Desde o F4 parte 1, também o pedido feito com a conversão verdadeira e um documento por converter que não prende os outros. |
 | `tests/agt/from-stored-document.test.ts` | Conversão de um documento guardado (F4 parte 1): IVA 14% com NOR, isenção com motivo, desconto, consumidor final, nota de crédito com a referência da origem, factura global com a data da operação, e as recusas (P-AGT-17, I-29, linha sem código, unidade ou tipo, regra sem código oficial, tipos e casos fora desta versão). |
 | `e2e/operation-type.spec.ts` | Tipo de operação no formulário do artigo (sugestão, troca de unidade, gravação) e na linha escrita à mão do editor. |
+| `tests/agt/issue-mode.test.ts` | Emissão com número da AGT (F4 parte 2): quando abre (homologação, empresa do ensaio, nunca com `NODE_ENV=production`, nunca em `mock`), bloqueios com e sem a emissão aberta, número da AGT no documento e no histórico, validações do editor. |
+| `tests/integration/agt-issue.int.ts` | Base de testes com séries de teste escritas à mão: número e colunas AGT gravados com o PDF, bloqueio sem a emissão aberta, documento que não converte não gasta número, série automática (sem série, série de produção, várias livres, esgotada), cinco emissões em simultâneo, nota de crédito com a referência ao número AGT da factura. Nenhum pedido sai para a rede. |
 
 ## Por implementar
-Emissão em homologação (F4 parte 2), chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
+QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.

@@ -18,7 +18,7 @@
 | Isolamento | `src/modules/tenancy/domain/tenant-scope.ts` | As três tabelas entram na lista das tabelas de empresa |
 | Testes | `tests/agt/submission-outcomes.test.ts` (14), `tests/integration/agt-submissions.int.ts` (12) | Com uma AGT falsa no próprio teste e respostas na forma da documentação; qualquer pedido à rede verdadeira falha o teste |
 
-**Ainda não está ligada ao arranque do servidor** (`src/instrumentation-node.ts`): sem a emissão em homologação (F4 parte 2) não há nada para enviar, e sem a chave do contribuinte guardada (F6) não há como assinar. Liga-se com o F4, só com `AGT_ENVIRONMENT` em homologação e com a lista de empresas do ensaio. Em produção, `AGT_ENVIRONMENT=disabled` continua e a tarefa nem nasce.
+**Ainda não está ligada ao arranque do servidor** (`src/instrumentation-node.ts`): a emissão em homologação já existe (F4 parte 2), mas sem a chave do contribuinte guardada (F6) não há como assinar. Liga-se com o F6, só com `AGT_ENVIRONMENT` em homologação e com a lista de empresas do ensaio. Em produção, `AGT_ENVIRONMENT=disabled` continua e a tarefa nem nasce.
 
 **Leituras nossas acrescentadas neste passo [HIP], por confirmar em homologação:**
 - 401, 403 e 404 no envio são problema de credenciais ou de caminho, não do documento: o mesmo pedido repete-se até esgotar, em vez de pôr os documentos em «correction_required».
@@ -51,7 +51,32 @@ Leituras [HIP] da conversão, a confirmar em homologação:
 - `systemEntryDate` é a hora da emissão em UTC, com segundos e «Z», como no exemplo oficial («2025-11-04T11:15:30Z»); a descrição do campo diz «YYYY-MM-DDThh:mm:ss».
 - `taxCountryRegion` é AO; `referenceInfo.reason` leva o motivo da nota cortado a 60 caracteres; a nota de débito leva a referência quando a origem tem número da AGT.
 
-**F4 parte 2, por fazer (com análise própria):** emissão em `mock` e `homologation` com `allocateAgtNumber` na transacção, correndo a conversão antes de dar o número (para nenhum documento numerado ficar sem poder sair); validações no editor nesse modo (tipo de operação, código e unidade nas linhas escritas à mão); escolha da série; número AGT e QR no PDF; ligação da tarefa ao arranque do servidor.
+**F4 parte 2 feito a 07/12/2026 («avança com a parte 2 do F4», com as respostas «Só uma lista», «Só o da AGT», QR «Ainda não» e série «Automática»).** Só testes locais com séries de teste escritas à mão; nada falou com a AGT e a produção não mudou.
+
+Quando abre a emissão fiscal (`src/modules/agt/emission/issue-mode.ts`, decidido no servidor em cada gravação): só se as três condições se cumprirem ao mesmo tempo. Fora disso continua `FISCAL_ISSUE_BLOCKED`, como antes.
+- `AGT_ENVIRONMENT=homologation` com a configuração válida.
+- A empresa activa está em `AGT_TRIAL_TENANT_IDS` (ids das empresas do ensaio, separados por vírgulas).
+- `NODE_ENV` não é `production`, mesmo que alguém configure homologação por engano.
+
+O `mock` não abre a emissão: uma série só existe com a resposta real da AGT e nunca se inventa uma. Por isso a emissão em `mock` prevista antes saiu do plano; os testes usam séries de teste gravadas à mão.
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Modo de emissão | `src/modules/agt/emission/issue-mode.ts` | `agtIssueEnvironment(env, tenantId)`: devolve `homologation` ou nulo, pelas três condições acima |
+| Número da AGT | `src/modules/agt/emission/issue-number.ts` | `allocateIssueNumber`: escolhe a série e dá o número seguinte com `allocateAgtNumber`, sob bloqueio, na transacção da gravação. `agtColumnsIfConvertible`: corre a conversão do F4 parte 1 antes de gravar; se o documento não sai, recusa e a transacção desfaz-se sem gastar número |
+| Série automática | `issue-number.ts` | A única série do ambiente, do NIF da empresa, do tipo e do ano da data do documento, fora de contingência, não fechada (`F`) e não esgotada. Nenhuma: «Peça a série antes de emitir». Várias livres ou todas esgotadas: recusa, porque a escolha da série no editor ainda não existe |
+| Número do documento | `documents/domain/persistence.ts` (`assignAgtNumber`), `documents/repository.ts` | O número da AGT passa a ser o número do documento: série «FT FT6325S2C», sequência = número da AGT, número «FT FT6325S2C/7», igual ao `documentNo`. O ecrã, o PDF, os emails e as listas mostram só esse número, sem mexer nos 46 sítios que mostram o número. As colunas AGT gravam-se com o documento, no estado `issued_pending_submission`, e o trigger `document_guard` confirma a ligação à série |
+| Regras de emissão | `documents/domain/lifecycle.ts` | Com a emissão aberta, emitem FT, FR, FA, FG, NC e ND (`isAgtConvertibleType`); recibo e autofacturação continuam bloqueados. A ordem das datas confere-se na série da AGT |
+| Editor | `invoice-editor.tsx`, `lines-section.tsx`, `invoicing/domain/validate.ts` (`validateForAgt`), páginas `invoices/new` e `invoices/[id]/edit` | Só com a emissão aberta: linha sem artigo do catálogo (sem código ou unidade), linha sem tipo de operação e cliente de fora de Angola ficam assinalados antes de emitir; a série mostra «Série da AGT (número dado na emissão)». O servidor volta a confirmar tudo |
+| Testes | `tests/agt/issue-mode.test.ts` (4), `tests/integration/agt-issue.int.ts` (6) | Condições de abertura; bloqueios com e sem emissão aberta; número da AGT no documento e no histórico; validações do editor; na base de testes: número e colunas AGT gravados com o PDF, bloqueio sem emissão aberta, documento que não converte não gasta número, série de produção ignorada, sem série, várias livres, esgotada, cinco emissões em simultâneo sem repetir números, nota de crédito com a referência ao número AGT da factura. Nenhum pedido sai para a rede |
+
+Desvio do texto da opção escolhida: a opção «Só o da AGT» falava em guardar internamente o número local. Não ficou nenhum número local, porque nunca houve documentos fiscais com numeração local (a emissão fiscal sempre esteve bloqueada) e um segundo número só criava confusão. Se o responsável quiser o número local guardado, acrescenta-se sem migração destrutiva.
+
+Leituras [HIP] da parte 2, a confirmar em homologação:
+- O ano da série é o ano da data do documento.
+- As séries de contingência não entram na escolha automática (ficam para o modo de contingência).
+
+**Ainda por fazer depois do F4:** QR e menções da AGT no PDF (adiado até ler os modelos de documentos do Portal do Parceiro de homologação); pedido de séries no backoffice (F5, à espera do acesso ao portal); chave do contribuinte guardada (F6); ligação da tarefa de submissão ao arranque do servidor (precisa do F6 para assinar); escolha da série no editor, se alguma empresa tiver mais de uma série livre.
 
 ## A. Análise
 
@@ -81,7 +106,7 @@ Leituras [HIP] da conversão, a confirmar em homologação:
 | F1 | Tabelas das submissões e do histórico AGT (`agt_submission`, `agt_submission_document`, `agt_event`), só de acrescentar onde for histórico | Guardar cada pedido e resposta, a idempotência por `submissionUUID` e o retomar depois de um reinício (`architecture.md` §4, ainda não aplicado) | Não |
 | F2 | Tarefa de submissão: junta até 30 documentos da mesma empresa e NIF, assina, envia, guarda o `requestID`; perante uma falha de rede, reenvia o mesmo `submissionUUID` e o mesmo conteúdo | `architecture.md` §3 | Não (testável com `mock`) |
 | F3 | Tarefa de consulta de estado com a política de `backoff.ts`, `FOR UPDATE SKIP LOCKED` e desistência com alerta | `status-polling.md` | Não; os intervalos reais são P-AGT-08 |
-| F4 | Emissão ligada à série AGT: `allocateAgtNumber` na transacção da emissão e entrada na fila. Só nos ambientes `mock` e `homologation`; em produção continua `FISCAL_ISSUE_BLOCKED` | Hoje toda a emissão fiscal recusa (`lifecycle.ts`) | Não |
+| F4 | Emissão ligada à série AGT: `allocateAgtNumber` na transacção da emissão e entrada na fila. Só em `homologation` e para as empresas de `AGT_TRIAL_TENANT_IDS`; em produção continua `FISCAL_ISSUE_BLOCKED` | Hoje toda a emissão fiscal recusa (`lifecycle.ts`) | Não. **Feito a 07/12/2026** (partes 1 e 2), sem o QR no PDF |
 | F5 | Pedido e listagem de séries a funcionar em homologação | Sem série não há número | **Sim:** P-AGT-03 e P-AGT-05 (o portal de homologação deve trazer a documentação) |
 | F6 | Chave do contribuinte de teste guardada no servidor, cifrada, por empresa e NIF | Assina o documento e o pedido | **Sim:** chaves e NIFs de teste do portal; em produção, P-AGT-09 e J-09 |
 | F7 | Correcção de um rejeitado (documento novo com `documentStatus C` e `rejectedDocumentNo`) a partir da interface | Passo do plano de homologação (`testing.md` 6) | Não |
@@ -113,7 +138,7 @@ Primeiro o que **não depende da AGT**, testado com `mock` e fixtures identifica
 
 1. **F1:** migração das submissões e do histórico, repositório e testes de isolamento e de só acrescentar. *Precisa de autorização (base de dados).*
 2. **F2 e F3:** tarefas de submissão e de consulta de estado no `instrumentation-node.ts`, desligadas quando `AGT_ENVIRONMENT=disabled`. Testes: idempotência, reenvio com o mesmo UUID, dois trabalhadores ao mesmo tempo, retomar depois de reiniciar, desistência.
-3. **F4:** emissão ligada à série nos ambientes `mock` e `homologation`; produção sem alteração. Testes: a produção continua bloqueada, o número sai da série, nada sai para a rede em `mock`.
+3. **F4:** emissão ligada à série em `homologation`, só para as empresas do ensaio; produção sem alteração. Testes: a produção continua bloqueada, o número sai da série, nada sai para a rede. Feito a 07/12/2026; o `mock` ficou de fora porque não tem séries verdadeiras.
 4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e com `mock`.
 5. **F10:** guia do ensaio e modelo das evidências.
 

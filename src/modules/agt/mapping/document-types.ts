@@ -51,3 +51,14 @@ export function toAgtDocumentType(t: InternalDocumentType): AgtDocumentType | nu
 export function usesPaymentReceipt(t: AgtDocumentType): boolean {
   return t === "AR" || t === "RG";
 }
+
+/**
+ * Tipos com linhas que a conversão para o registarFactura trata nesta versão (F4). Os outros tipos fiscais
+ * (recibo, autofacturação) continuam com a emissão bloqueada.
+ */
+const CONVERTIBLE: ReadonlySet<AgtDocumentType> = new Set(["FT", "FR", "FA", "FG", "NC", "ND"]);
+
+export function isAgtConvertibleType(t: InternalDocumentType): boolean {
+  const agt = MAP[t];
+  return agt !== null && CONVERTIBLE.has(agt);
+}

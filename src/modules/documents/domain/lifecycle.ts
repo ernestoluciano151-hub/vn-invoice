@@ -13,6 +13,7 @@ import type { InvoiceDraft } from "../../invoicing/domain/draft.ts";
 import type { DocumentTotals } from "../../invoicing/domain/calculate.ts";
 import type { DocumentEvent } from "../types.ts";
 import type { CompanySnapshot, DeletedDraftRecord, StoredDocument } from "../stored.ts";
+import { isAgtConvertibleType } from "../../agt/mapping/document-types.ts";
 
 /** Sem autenticação ainda: todas as acções são deste navegador. */
 export const LOCAL_ACTOR = "Utilizador local";
@@ -82,6 +83,13 @@ export type IssueContext = {
   companyErrors: readonly string[];
   company: CompanySnapshot;
   totals: DocumentTotals;
+  /**
+   * Emissão fiscal aberta para esta empresa (homologação da AGT, `agt/emission/issue-mode.ts`). Só os tipos que
+   * saem para a AGT deixam de estar bloqueados; o número definitivo é o da série da AGT, dado pelo servidor.
+   */
+  fiscalIssue?: boolean;
+  /** Série com que se compara a data do último documento (no servidor, a série da AGT atribuída). */
+  series?: string;
 };
 
 function lastIssued(all: readonly StoredDocument[], series: string): StoredDocument | undefined {
@@ -97,12 +105,12 @@ export function nextSequence(all: readonly StoredDocument[], series: string): nu
 /** Verificações antes de emitir; devolve todos os motivos de uma vez. */
 export function issueBlockers(doc: StoredDocument, ctx: Omit<IssueContext, "company" | "totals" | "now">): string[] {
   if (doc.status !== "draft") return ["Este documento já foi emitido."];
-  if (!getDocumentType(doc.type).nonFiscal) return [FISCAL_ISSUE_BLOCKED];
+  if (!getDocumentType(doc.type).nonFiscal && !(ctx.fiscalIssue && isAgtConvertibleType(doc.type))) return [FISCAL_ISSUE_BLOCKED];
   const reasons: string[] = [];
   if (ctx.companyErrors.length) reasons.push(`Complete os dados da empresa nas configurações: ${ctx.companyErrors.join(", ")}.`);
   const date = doc.draft.issueDate;
   if (date > ctx.today) reasons.push("A data de emissão não pode ser posterior a hoje.");
-  const last = lastIssued(ctx.all, seriesFor(doc.type, date));
+  const last = lastIssued(ctx.all, ctx.series ?? seriesFor(doc.type, date));
   if (last && last.draft.issueDate > date) {
     reasons.push(`A ${last.number} tem data de ${formatDateIso(last.draft.issueDate)}. A data desta não pode ser anterior.`);
   }

@@ -295,6 +295,7 @@ Vão para o `.env.example` vazias, quando cada fase começar. Em produção fica
 | Limitações | No iPhone e no iPad só com a app no ecrã principal (iOS 16.4 ou mais recente). Ninguém recebe enquanto a app não estiver no servidor (Fase 8) |
 | Estado (03/11/2026) | Implementado e ligado em desenvolvimento (`PUSH_ENABLED=true`, chaves geradas por `npm run push:keys`). Testado: cifragem e assinatura reais decifradas com a biblioteca de referência; regras e conteúdo; envios na base (empresas, papéis, limites, concorrência, subscrições expiradas); no browser, a secção da conta, o service worker sob a CSP e a notificação mostrada. Um browser automatizado não consegue subscrever o serviço de push da Google, por isso a entrega real verifica-se à mão num Chrome normal. Catálogo de 17 mensagens aprovado pelo responsável a 03/11/2026 |
 | Produção (04/12/2026) | **Ligar autorizado pelo responsável** («pode ligar»). O `compose.yaml` passa a montar `vapid_private_key`. Passos abaixo |
+| 07/12/2026 | J-11 respondido pelo jurista (transmitido pelo responsável): as comunicações dependem do consentimento do titular, que a app já pede por categoria. Texto de «tip-help» revisto e aprovado: sem a frase do suporte, porque o chat ainda não está ligado em produção |
 
 **Ligar em produção** (servidor, na pasta `deploy/production`, **depois do `build`** da versão nova, que cria a imagem das ferramentas, e **antes do `up -d app`**). O par de chaves é **próprio da produção** e gera-se no servidor; a privada vai direita para o ficheiro e nunca aparece no ecrã:
 

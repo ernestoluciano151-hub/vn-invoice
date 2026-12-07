@@ -4,8 +4,9 @@
  * as ofertas não levam preços nem descontos enquanto a matriz de planos não for publicada (D-04, IVA).
  * Cada mensagem de marketing leva um emoji (pedido do responsável, 03/11/2026); os lembretes da conta não.
  * Uma mensagem só sai depois de aprovada pelo responsável (`approved`); as 17 abaixo foram aprovadas a
- * 03/11/2026. Uma mensagem nova entra com `approved: false`. A gestão passa para o backoffice
- * na Fase 6.
+ * 03/11/2026 e o texto de «tip-help» mudou, aprovado a 07/12/2026 (o chat de suporte ainda não está ligado
+ * em produção; quando estiver, a frase do suporte volta com nova aprovação). Uma mensagem nova entra com
+ * `approved: false`. A gestão passa para o backoffice na Fase 6.
  */
 import type { PushCategory } from "./categories.ts";
 
@@ -29,7 +30,7 @@ export const PUSH_CATALOG: readonly PushMessage[] = [
   { key: "tip-products", category: "tips", title: "Artigos sempre à mão 📦", body: "Guarde os artigos e serviços que vende. Na próxima factura basta escrever o nome.", url: "/app/products", approved: true },
   { key: "tip-customers", category: "tips", title: "Clientes arrumados 🗂️", body: "Com os clientes guardados, cada factura sai com os dados certos e sem escrever tudo de novo.", url: "/app/customers", approved: true },
   { key: "tip-2fa", category: "tips", title: "Uma fechadura a mais 🔐", body: "Ligue a verificação em dois passos em «A minha conta». Mesmo com a sua senha, ninguém entra sem o seu telemóvel.", url: "/app/conta", approved: true },
-  { key: "tip-help", category: "tips", title: "Dúvidas? Carregue no «?» 💬", body: "Em cada página há um botão «?» com as perguntas mais comuns. E a equipa de suporte está em Ajuda.", url: "/app/help", approved: true },
+  { key: "tip-help", category: "tips", title: "Dúvidas? Carregue no «?» 💬", body: "Em cada página há um botão «?» com as respostas às perguntas mais comuns.", url: "/app/help", approved: true },
   { key: "tip-pdf", category: "tips", title: "O original fica guardado 📄", body: "Cada documento emitido guarda o seu PDF original. Pode descarregá-lo sempre que precisar, igualzinho.", url: "/app/invoices", approved: true },
   // Piadinhas
   { key: "joke-kumbu", category: "tips", title: "Kumbu que entra… 💰", body: "…merece recibo que sai. Quem regista, dorme melhor. 😴", url: "/app/payments", approved: true },

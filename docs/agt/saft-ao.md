@@ -18,9 +18,9 @@ Não foi consultada nenhuma fonte oficial sobre SAF-T (AO). Por isso **não** se
 3. Só depois desenhar `src/modules/saft/` com validação contra o XSD oficial.
 4. Testes com dados de demonstração identificados. Um ficheiro gerado sem erros **não** é um ficheiro conforme: tem de validar contra o XSD oficial.
 
-## Pedido à AGT (04/12/2026, por enviar)
+## Pedido à AGT (04/12/2026, enviado a 07/12/2026)
 
-Aprovado pelo responsável a 04/12/2026 («avança»): pedir o XSD oficial no mesmo processo do registo como produtor (`registo-portal-parceiro.md` §6), em resposta ao email de 05/11/2026, que a AGT está a tratar. Vai em paralelo com a pergunta F-20 à contabilista (doc. 06 §2). Só se envia depois de o responsável confirmar o texto.
+Aprovado pelo responsável a 04/12/2026 («avança»): pedir o XSD oficial no mesmo processo do registo como produtor (`registo-portal-parceiro.md` §6), em resposta ao email de 05/11/2026, que a AGT está a tratar. Vai em paralelo com a pergunta F-20 à contabilista (doc. 06 §2). **Enviado a 07/12/2026 pelo responsável** para `apoio.agt@minfin.gov.ao`, com cópia para `produtores.dfe.dcrr.agt@minfin.gov.ao`, como pedido novo (não como resposta ao email de 05/11/2026). O texto enviado é o de baixo com dois ajustes: apresenta a empresa e o pedido de 05/11/2026, e no ponto 2 tira a data do comunicado da dispensa (24/03/2026, por confirmar). As respostas vão para `docs/compliance/esclarecimentos/`.
 
 > Assunto: Produtor de software «VN INVOICE»: pedido do XSD do SAF-T (AO)
 >

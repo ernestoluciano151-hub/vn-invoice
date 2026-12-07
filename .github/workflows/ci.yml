@@ -1,0 +1,59 @@
+# CI, Fase 1 (aprovada pelo responsável a 07/12/2026): lint, typecheck e testes de domínio em cada PR e em
+# cada push para a main. Sem base de dados, sem segredos e sem serviços externos; a Fase 2 (integração e e2e,
+# com um PostgreSQL descartável) fica para depois.
+#
+# Segurança (docs.github.com, «Secure use reference», lido a 07/12/2026):
+# - o token do GitHub só lê o código (permissions: contents: read) e o checkout não guarda credenciais;
+# - as acções oficiais ficam presas ao commit completo (SHA), confirmado no repositório de cada uma; o
+#   comentário diz a versão. Para actualizar, trocar o SHA pelo da nova versão, lido no repositório oficial;
+# - corre em pull_request (nunca pull_request_target), por isso o código de um PR não recebe segredos.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Um push novo no mesmo ramo cancela a execução anterior, que já não interessa.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck e testes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # O prisma.config.ts pede DATABASE_URL até para gerar o cliente (postinstall do npm ci). Endereço
+      # fictício, como no Dockerfile: nenhum passo desta fase liga à base.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node 24 (o mesmo da produção, Dockerfile)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # Cache das dependências do npm: este fluxo não tem segredos nem permissões de escrita.
+          cache: npm
+
+      - name: Dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Testes de domínio
+        run: npm test

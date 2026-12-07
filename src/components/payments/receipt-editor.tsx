@@ -24,6 +24,7 @@ import { afterIssue } from "@/modules/documents/domain/related";
 import { companyIssueErrors, companySnapshot } from "@/modules/documents/domain/snapshot";
 import type { Customer } from "@/modules/customers/types";
 import type { StoredDocument } from "@/modules/documents/stored";
+import { OpenIssuedDocument } from "@/components/documents/open-issued-document";
 import { useDocuments } from "@/components/documents/use-documents";
 import { useCompanySettings } from "@/components/settings/use-company-settings";
 
@@ -42,9 +43,7 @@ export function ReceiptEditor({ today, documentId, forDocumentId }: { today: str
     if (!doc || doc.type !== "receipt") {
       return <ErrorState title="Recibo não encontrado" description="Pode ter sido apagado, ou foi criado noutro navegador." action={<GlassLinkButton href="/app/payments">Ver pagamentos</GlassLinkButton>} />;
     }
-    if (doc.status !== "draft") {
-      return <ErrorState title="Este recibo já foi emitido" description="Um recibo emitido não se altera." action={<GlassLinkButton href={`/app/invoices/${doc.id}`}>Abrir o recibo</GlassLinkButton>} />;
-    }
+    if (doc.status !== "draft") return <OpenIssuedDocument documentId={doc.id} label="A abrir o recibo emitido…" />;
     return <ReceiptForm key={doc.id} today={today} stored={doc} initialCustomer={doc.draft.customer} preselect={[]} />;
   }
   const origin = forDocumentId ? documents.find((d) => d.id === forDocumentId) : undefined;
@@ -173,7 +172,8 @@ function ReceiptForm({
     // O número final é o que o servidor atribuiu.
     const number = issued.value.find((d) => d.id === r.value.id)?.number ?? r.value.number;
     toast({ tone: "success", title: `Recibo ${number} emitido` });
-    router.push(`/app/invoices/${r.value.id}`);
+    // Substitui o endereço do editor (o mesmo que OpenIssuedDocument faz quando a cópia local já mostra «emitido»).
+    router.replace(`/app/invoices/${r.value.id}`);
   }
 
   const setAmount = (id: string, text: string) => setAmounts((prev) => ({ ...prev, [id]: text }));

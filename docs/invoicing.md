@@ -22,7 +22,7 @@
 ```
 
 - `draft`: editável. Sem número, sem valor fiscal, papel marcado «RASCUNHO · SEM VALOR FISCAL». Apaga-se só com motivo; o conteúdo sai e fica um registo (tipo, cliente, motivo, data, utilizador).
-- `issued`: imutável. Só mudam `payment_status`, `amount_paid`, a resposta do cliente (pró-forma) e eventos. Empresa e totais ficam congelados na emissão.
+- `issued`: imutável. Só mudam `payment_status`, `amount_paid`, a resposta do cliente (pró-forma) e eventos. Empresa e totais ficam congelados na emissão. O editor de um documento ou recibo que já não é rascunho mostra «A abrir o documento emitido…» e leva à página do documento, substituindo o endereço de edição (04/12/2026: logo depois de emitir aparecia «Este documento já foi emitido» enquanto a página carregava).
 - `cancelled`: exige motivo e utilizador; o número **mantém-se ocupado** (não se reutiliza) e o documento continua visível (escondido por omissão na lista, com filtro «Anuladas»).
 
 ### Regras por tipo (decisão P-LEG-02, 01/11/2026)

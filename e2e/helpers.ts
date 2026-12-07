@@ -53,6 +53,8 @@ export async function resetSignUpRateLimit() {
 
 /** Registo pela página, confirmação com o mesmo token que vai no email, e empresa criada. Fica com sessão. */
 export async function registerWithCompany(page: Page, account: TestAccount) {
+  // Uma execução completa regista mais contas do que as 10 por hora que o mesmo IP pode (D-26).
+  await resetSignUpRateLimit();
   await page.goto("/registar");
   await page.getByLabel("Nome", { exact: true }).fill(account.name);
   await page.getByLabel("NIF", { exact: true }).fill(account.taxId);
@@ -122,12 +124,14 @@ export async function seedProformaDraft(account: TestAccount, customerEmail: str
   }
 }
 
-/** Emite o rascunho pela página, como a pessoa faria. */
+/** Emite o rascunho pela página, como a pessoa faria, e confirma que o editor leva à página do documento. */
 export async function issueProformaInPage(page: Page, documentId: string) {
   await page.goto(`/app/invoices/${documentId}/edit`);
   await page.getByRole("button", { name: "Emitir pró-forma" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Emitir", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/invoices/${documentId}$`));
+  await expect(page.getByText(/Pró-forma PP \d{4}\/\d+ emitida/)).toBeVisible({ timeout: 20_000 });
+  // No servidor de desenvolvimento, a primeira visita à página do documento ainda a compila (mais de 5 segundos).
+  await expect(page).toHaveURL(new RegExp(`/app/invoices/${documentId}$`), { timeout: 20_000 });
   await expect(page.getByText(/PP \d{4}\/\d+/).first()).toBeVisible();
 }
 

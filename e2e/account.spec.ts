@@ -19,6 +19,9 @@ test.describe("conta", () => {
   });
 
   test("registo, confirmação, empresa, entrada e nova senha", async ({ page, context }) => {
+    // Percurso longo (registo, duas entradas, eliminação, novos registos e nova senha) no servidor de desenvolvimento,
+    // com o Turnstile a resolver em cada formulário: os 30 segundos de omissão não chegam.
+    test.setTimeout(120_000);
     const { email, password, company } = account;
     await test.step("registo", async () => {
       await page.goto("/registar");

@@ -49,7 +49,13 @@ test.describe("notificações push", () => {
     await expect.poll(() => registrations.get(`${origin}/`)).toBeTruthy();
     const registrationId = registrations.get(`${origin}/`)!;
 
-    const deliver = (payload: object) => cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(payload) });
+    // O Chromium no macOS acerta a lista de getNotifications() com as notificações que o sistema diz estar a mostrar,
+    // e uma consulta feita logo a seguir pode apagar da lista a que acabou de chegar (o service worker mostrou-a, o
+    // showNotification resolveu). Por isso, a primeira consulta só se faz um segundo depois de cada entrega.
+    const deliver = async (payload: object) => {
+      await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(payload) });
+      await page.waitForTimeout(1_000);
+    };
     const shown = () =>
       page.evaluate(async () =>
         (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, url: (n.data as { url: string }).url })),
@@ -57,6 +63,10 @@ test.describe("notificações push", () => {
 
     await deliver({ title: "Facturas por terminar", body: "Tem 2 rascunhos à espera. Quer terminá-los agora?", url: "/app/invoices", tag: "drafts" });
     await expect.poll(shown).toContainEqual({ title: "Facturas por terminar", body: "Tem 2 rascunhos à espera. Quer terminá-los agora?", tag: "drafts", url: "/app/invoices" });
+
+    // Uma notificação de cada vez: com duas seguidas, a segunda chega a sair da lista do Chromium no macOS.
+    await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).forEach((n) => n.close()));
+    await expect.poll(shown).toEqual([]);
 
     // Um destino fora da app nunca é aberto: o service worker troca-o pelo painel.
     await deliver({ title: "Olá 👋", body: "Teste", url: "https://exemplo.com/roubo", tag: "tips" });

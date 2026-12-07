@@ -8,6 +8,7 @@ import { GlassButton, GlassLinkButton } from "@/components/ui/button";
 import { GlassModal } from "@/components/ui/modal";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
+import { OpenIssuedDocument } from "@/components/documents/open-issued-document";
 import { useHydrated } from "@/lib/use-hydrated";
 import { localId } from "@/lib/id";
 import type { Customer } from "@/modules/customers/types";
@@ -99,15 +100,7 @@ export function InvoiceEditor({
       );
     }
     if (doc.type === "receipt") return <ReceiptEditor today={today} documentId={doc.id} />;
-    if (doc.status !== "draft") {
-      return (
-        <ErrorState
-          title="Este documento já foi emitido"
-          description="Um documento emitido não se altera. Pode duplicá-lo para criar um novo."
-          action={<GlassLinkButton href={`/app/invoices/${doc.id}`}>Abrir o documento</GlassLinkButton>}
-        />
-      );
-    }
+    if (doc.status !== "draft") return <OpenIssuedDocument documentId={doc.id} label="A abrir o documento emitido…" />;
     return <EditorBody key={doc.id} today={today} agtEnvironment={agtEnvironment} stored={doc} initialDraft={doc.draft} />;
   }
 
@@ -266,7 +259,8 @@ function EditorBody({
     // O número final é o que o servidor atribuiu.
     const number = issued.value.find((d) => d.id === r.value.id)?.number ?? r.value.number;
     toast({ tone: "success", title: `${type.shortLabel} ${number} emitida` });
-    router.push(`/app/invoices/${r.value.id}`);
+    // Substitui o endereço do editor (o mesmo que OpenIssuedDocument faz quando a cópia local já mostra «emitido»).
+    router.replace(`/app/invoices/${r.value.id}`);
   }
 
   const companyIncomplete = dialog?.kind === "blocked" && dialog.reasons.some((r) => r.includes("dados da empresa"));

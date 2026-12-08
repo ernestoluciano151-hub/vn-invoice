@@ -18,6 +18,8 @@
 | Isolamento | `src/modules/tenancy/domain/tenant-scope.ts` | As três tabelas entram na lista das tabelas de empresa |
 | Testes | `tests/agt/submission-outcomes.test.ts` (14), `tests/integration/agt-submissions.int.ts` (12) | Com uma AGT falsa no próprio teste e respostas na forma da documentação; qualquer pedido à rede verdadeira falha o teste |
 
+As três tabelas também existem na base de produção desde 08/12/2026 (versão `a05a126`), vazias: lá a AGT continua desligada e nada as usa.
+
 **Ainda não está ligada ao arranque do servidor** (`src/instrumentation-node.ts`): a emissão em homologação já existe (F4 parte 2), mas sem a chave do contribuinte guardada (F6) não há como assinar. Liga-se com o F6, só com `AGT_ENVIRONMENT` em homologação e com a lista de empresas do ensaio. Em produção, `AGT_ENVIRONMENT=disabled` continua e a tarefa nem nasce.
 
 **Leituras nossas acrescentadas neste passo [HIP], por confirmar em homologação:**

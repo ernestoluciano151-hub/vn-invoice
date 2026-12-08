@@ -23,6 +23,9 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | `e2e/operation-type.spec.ts` | Tipo de operação no formulário do artigo (sugestão, troca de unidade, gravação) e na linha escrita à mão do editor. |
 | `tests/agt/issue-mode.test.ts` | Emissão com número da AGT (F4 parte 2): quando abre (homologação, empresa do ensaio, nunca com `NODE_ENV=production`, nunca em `mock`), bloqueios com e sem a emissão aberta, número da AGT no documento e no histórico, validações do editor. |
 | `tests/integration/agt-issue.int.ts` | Base de testes com séries de teste escritas à mão: número e colunas AGT gravados com o PDF, bloqueio sem a emissão aberta, documento que não converte não gasta número, série automática (sem série, série de produção, várias livres, esgotada), cinco emissões em simultâneo, nota de crédito com a referência ao número AGT da factura. Nenhum pedido sai para a rede. |
+| `tests/agt/fiscal-info.test.ts` | «Informação fiscal» (F9): sem número da AGT não aparece; documento por enviar; rejeitado com pedidos do mais recente para o mais antigo, erros oficiais intactos e histórico resumido; nunca passa o corpo assinado, assinaturas ou respostas em bruto; limite de 20 trocas. |
+| `tests/integration/agt-submissions.int.ts` (F9) | Leituras da «Informação fiscal» e dos estados da lista depois de um pedido com um válido e um rejeitado; outra empresa não vê nada, nem pelo id; documento sem série da AGT. |
+| `e2e/fiscal-info.spec.ts` | Etiqueta da AGT na lista e cartão no detalhe (rejeitado com o erro oficial e o pedido; por enviar), com uma série e um pedido de teste escritos na base descartável dos e2e. |
 
 ## Por implementar
 QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.

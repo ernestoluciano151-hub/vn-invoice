@@ -29,6 +29,7 @@ import { allocateAgtNumber, recordSeriesRequest, storeAuthorisedSeries } from ".
 import { SUBMISSION_TRANSITIONS, type SubmissionStatus } from "../../src/modules/agt/submission/outcomes.ts";
 import { createAgtSubmissionWorker, type AgtDocumentSource } from "../../src/modules/agt/submission/submission-worker.ts";
 import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
+import { readAgtStates, readFiscalInfo } from "../../src/modules/agt/submission/fiscal-info-repository.ts";
 import { issuanceTotals } from "../../src/modules/fiscal-engine/issuance.ts";
 import { newLine, type DraftLine } from "../../src/modules/invoicing/domain/draft.ts";
 import { toLineInput } from "../../src/modules/invoicing/domain/validate.ts";
@@ -594,5 +595,60 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     });
     assert.deepEqual(sent.documentTotals, { taxPayable: 280, netTotal: 2000, grossTotal: 2280 });
     assert.deepEqual(await states(a, [bad]), ["issued_pending_submission"], "o documento recusado continua à espera");
+  });
+
+  test("informação fiscal (F9): o que a empresa vê de cada documento, e outra empresa não vê nada", async () => {
+    const a = await newCompany();
+    const b = await newCompany();
+    const ids = await issue(a, 2);
+    const [waiting] = await issue(b, 1);
+    const docNos = (await scopedToTenant(base, a.tenantId).document.findMany({ where: { id: { in: ids } }, orderBy: { agtNumber: "asc" } })).map((d) => d.agtDocumentNo!);
+    const { w } = worker([a], (call) =>
+      call.service === "registarFactura"
+        ? { status: 200, body: { requestID: "202600000000301" } }
+        : {
+            status: 200,
+            body: {
+              requestID: "202600000000301",
+              resultCode: 1,
+              documentStatusList: [
+                { documentNo: docNos[0], documentStatus: "V" },
+                { documentNo: docNos[1], documentStatus: "I", errorList: [{ errorCode: "E12", errorDescription: "lineNumber" }] },
+              ],
+            },
+          },
+    );
+    await w.prepare();
+    await w.processDue();
+    advance(61_000);
+    await w.processDue();
+
+    const dbA = scopedToTenant(base, a.tenantId);
+    const rejected = (await readFiscalInfo(dbA, ids[1]))!;
+    assert.equal(rejected.state, "rejected");
+    assert.equal(rejected.agtDocumentNo, docNos[1]);
+    assert.equal(rejected.environment, "homologation");
+    assert.deepEqual(
+      rejected.submissions.map((s) => [s.requestId, s.result, s.errors]),
+      [["202600000000301", "I", [{ code: "E12", description: "lineNumber" }]]],
+    );
+    assert.deepEqual(rejected.events.map((e) => e.label), ["Estado consultado na AGT", "Enviado à AGT"]);
+    assert.equal(JSON.stringify(rejected).includes("jws"), false, "nem o corpo assinado nem as assinaturas");
+    assert.equal((await readFiscalInfo(dbA, ids[0]))!.state, "validated");
+    assert.deepEqual(await readAgtStates(dbA), { [ids[0]]: "validated", [ids[1]]: "rejected" });
+
+    // Documento ainda por enviar: sem pedidos, só o estado.
+    const dbB = scopedToTenant(base, b.tenantId);
+    const pending = (await readFiscalInfo(dbB, waiting))!;
+    assert.equal(pending.state, "issued_pending_submission");
+    assert.deepEqual(pending.submissions, []);
+    // A empresa B não vê os documentos da A (nem pelo id), e a A não vê os da B.
+    assert.equal(await readFiscalInfo(dbB, ids[1]), null);
+    assert.equal(await readFiscalInfo(dbA, waiting), null);
+    assert.deepEqual(await readAgtStates(dbB), { [waiting]: "issued_pending_submission" });
+    // Documento sem série da AGT (numeração local): nada a mostrar.
+    const local = issuedDoc("LOCAL", 1);
+    await dbA.document.create({ data: { tenantId: a.tenantId, id: local.id, ...documentColumns(local) } });
+    assert.equal(await readFiscalInfo(dbA, local.id), null);
   });
 });

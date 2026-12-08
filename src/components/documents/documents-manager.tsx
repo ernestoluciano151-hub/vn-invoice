@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FilePlus2, FileText, Search } from "lucide-react";
@@ -19,6 +19,9 @@ import { formatMoney } from "@/modules/invoicing/domain/money";
 import { displayStatus, type DisplayStatus } from "@/modules/documents/domain/lifecycle";
 import { settlementView, type SettlementView } from "@/modules/documents/domain/settlement";
 import type { StoredDocument } from "@/modules/documents/stored";
+import { loadAgtStates } from "@/app/app/agt-actions";
+import { AgtStatusBadge } from "@/components/invoicing/agt-status-badge";
+import type { AgtIssuedState } from "@/modules/agt/submission/fiscal-info";
 import { useDocuments } from "./use-documents";
 import { documentTotals, formatDateTime } from "./document-view";
 
@@ -88,6 +91,17 @@ export function DocumentsManager({ today }: { today: string }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<"all" | DocumentTypeCode>("all");
   const router = useRouter();
+  // Estado na AGT de cada documento com número da AGT, lido de novo a cada visita (muda sem passar pelo browser).
+  const [agtStates, setAgtStates] = useState<Record<string, AgtIssuedState>>({});
+  useEffect(() => {
+    let active = true;
+    void loadAgtStates().then((r) => {
+      if (active && r.ok) setAgtStates(r.value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -262,6 +276,7 @@ export function DocumentsManager({ today }: { today: string }) {
                         <span className="flex flex-wrap gap-1">
                           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                           {payment && <StatusBadge tone={payment.tone}>{payment.label}</StatusBadge>}
+                          {agtStates[doc.id] && <AgtStatusBadge state={agtStates[doc.id]} />}
                         </span>
                       </td>
                     </tr>

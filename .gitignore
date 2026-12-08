@@ -61,3 +61,6 @@ secrets/
 # cópias de segurança locais (nunca no Git)
 /backups/
 deploy/production/app.env
+
+# Declarações para a AGT com morada, telefone e emails: ficam só no Mac do responsável (repositório público)
+docs/compliance/declaracoes/

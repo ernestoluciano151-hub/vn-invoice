@@ -132,6 +132,12 @@ O guia só mostra os campos de carregamento em PDF; **não traz modelo nem diz o
 
 Com o modelo, prepara-se aqui o texto e o anexo técnico com factos do código (tipos de documento, numeração, assinatura, imutabilidade, cópias).
 
+**Declaração do Software preparada a 08/12/2026, a pedido do responsável** («precisamos de uma declaração do vninvoice para anexar»), sem modelo oficial: o anúncio «Modelos de Documentos» da página inicial do Portal do Parceiro não foi descarregado, e a AGT indicou a 07/12/2026 que os modelos da certificação estão no portal de homologação. Se houver modelo, a declaração ajusta-se a ele.
+
+- **Onde está:** `docs/compliance/declaracoes/` no Mac do responsável (PDF de 3 páginas e o HTML de onde sai). **Fora do Git** (`.gitignore`), porque o repositório é público e a declaração tem a morada, o telefone e os emails do produtor.
+- **Conteúdo:** identificação do produtor (denominação como aparece no portal, NIF, sede, representante legal, contactos); software «VN INVOICE» versão 1.0 (`productId` e `productVersion`), SaaS multi-empresa, documentação técnica v2 (`schemaVersion` 2.0) e Decreto Presidencial n.º 71/25; documentos FT, FR, NC, ND, FA e FG (pró-forma sem valor fiscal; RG à espera da confirmação da AGT); funcionalidades implementadas (numeração pela série da AGT, inalterabilidade na base, motor fiscal, validação antes do número, JWS RS256, pedidos de até 30 com `submissionUUID`, consulta de estado, correcção de rejeitados com `documentStatus` C, informação fiscal, isolamento e perfis, separação de ambientes); funcionalidades em conclusão (séries, chaves dos contribuintes, `consultarFactura` e reconciliação, QR, `anularFactura`, ensaio em homologação); declaração expressa de que **não está certificado** e de que a emissão fiscal em produção está bloqueada; compromissos e compromisso de honra.
+- **Falta:** assinatura e carimbo do representante legal, confirmação da denominação completa e o carregamento no portal. Os tipos de documento seleccionados no formulário têm de ser os mesmos da declaração.
+
 ## 6. Pedido à AGT
 
 Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da documentação (v1 e v2) indica este endereço para pedir as credenciais e diz que o pedido deve ter o nome e o NIF da empresa.
@@ -170,7 +176,7 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 - [ ] Endereço, email e telemóvel do produtor para o formulário (responsável).
 - [ ] Tipos de documento, incluindo RG e AF (responsável e contabilista).
 - [ ] Par de chaves de testes gerado no Mac e pública pronta (§3).
-- [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5).
+- [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5). Declaração do Software preparada a 08/12/2026 sem modelo oficial, fora do Git; falta assinar, carimbar e carregar.
 - [x] Email à AGT enviado (§6) a 05/11/2026.
 - [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/` (a de 07/12/2026 já está; falta a do email de 05/11/2026).
 - [x] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026): na posse do responsável, informado a 07/12/2026. Fica com o responsável; confirmar que continua válida na data do pedido de certificação.

@@ -47,7 +47,7 @@ O `"d":` apanha a parte privada de uma chave em JWK. Se o comando mostrar um fic
 |---|---|---|
 | Acesso ao Portal do Parceiro de homologação (`portaldoparceiro.hml.minfin.gov.ao`) e à documentação de lá | AGT | Pendente |
 | Credenciais de homologação (utilizador e senha) | AGT | Pendente |
-| Par de chaves do software de testes, com a pública registada no portal | Responsável, `registo-portal-parceiro.md` §3 | Pendente |
+| Par de chaves do software de testes, com a pública registada no portal | Responsável, `registo-portal-parceiro.md` §3 e §9 | Par gerado a 08/12/2026; falta registar a pública no portal de homologação |
 | `softwareValidationNumber` em testes: hoje `loadAgtConfig` exige-o fora de `mock` (F11) | AGT | Pendente; não se inventa um valor |
 | Contribuinte de teste: NIF e chave (P-AGT-09) | AGT | Pendente |
 | Chave do contribuinte guardada no servidor de desenvolvimento, cifrada (F6) | Código, depois da chave | Por fazer |

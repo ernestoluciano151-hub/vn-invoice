@@ -28,6 +28,11 @@ export function isAgtIssuedState(value: unknown): value is AgtIssuedState {
 
 export type FiscalInfoRows = {
   document: { agtState: string | null; agtDocumentNo: string | null; environment: string | null };
+  /** F7: correcção que corrige este documento (se houver) e documento rejeitado que este corrige (se for correcção). */
+  correctedBy?: { id: string; number: string | null } | null;
+  corrects?: { id: string; agtDocumentNo: string | null } | null;
+  /** F7: quem pergunta pode corrigir (D1) e a emissão com número da AGT está aberta para a empresa. */
+  mayCorrect?: boolean;
   submissions: {
     createdAt: Date;
     status: string;
@@ -57,6 +62,12 @@ export type FiscalInfoView = {
   }[];
   /** Histórico resumido, do mais recente para o mais antigo. */
   events: { at: string; label: string }[];
+  /** F7: rascunho ou documento emitido que corrige este (rejeitado). */
+  correctedBy: { id: string; number: string | null } | null;
+  /** F7: documento rejeitado que este corrige. */
+  corrects: { id: string; agtDocumentNo: string | null } | null;
+  /** F7: mostra o botão «Corrigir»: rejeitado, ainda sem correcção, e quem pergunta pode corrigir. */
+  canCorrect: boolean;
 };
 
 /** Quantas trocas com a AGT o histórico mostra (as consultas de estado podem ser dezenas). */
@@ -131,5 +142,8 @@ export function buildFiscalInfo(rows: FiscalInfoRows): FiscalInfoView | null {
       errors: officialErrors(s.errors),
     })),
     events,
+    correctedBy: rows.correctedBy ?? null,
+    corrects: rows.corrects ?? null,
+    canCorrect: agtState === "rejected" && !rows.correctedBy && rows.mayCorrect === true,
   };
 }

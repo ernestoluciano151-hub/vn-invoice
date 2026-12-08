@@ -43,6 +43,16 @@ export function createStoredDocumentSource(catalog: readonly FiscalRule[] = CATA
         : await tx.document.findMany({ where: { tenantId, id: { in: originIds } }, select: { id: true, agtDocumentNo: true } });
     const originNo = new Map(origins.map((o) => [o.id, o.agtDocumentNo]));
 
+    // Correcções (F7): o número da AGT do documento rejeitado, lido da base e só se ele estiver «rejected».
+    const correctedIds = [
+      ...new Set(rows.flatMap((r) => (isStoredDocument(r.data) && r.data.draft.correction?.documentId ? [r.data.draft.correction.documentId] : []))),
+    ];
+    const corrected =
+      correctedIds.length === 0
+        ? []
+        : await tx.document.findMany({ where: { tenantId, id: { in: correctedIds }, agtState: "rejected" }, select: { id: true, agtDocumentNo: true } });
+    const rejectedNo = new Map(corrected.map((c) => [c.id, c.agtDocumentNo]));
+
     const converted: IssuedDocumentForAgt[] = [];
     const failures: AgtConversionFailure[] = [];
     for (const id of ids) {
@@ -58,6 +68,7 @@ export function createStoredDocumentSource(catalog: readonly FiscalRule[] = CATA
           agtDocumentNo: row.agtDocumentNo,
           issuedAt: row.issuedAt,
           originAgtDocumentNo: origin ? originNo.get(origin) ?? null : null,
+          rejectedAgtDocumentNo: row.data.draft.correction ? rejectedNo.get(row.data.draft.correction.documentId) ?? null : null,
         },
         catalog,
       );

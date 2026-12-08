@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Landmark } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { FilePen, Landmark } from "lucide-react";
 import { loadFiscalInfo } from "@/app/app/agt-actions";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { GlassButton } from "@/components/ui/button";
 import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
 import { AgtStatusBadge } from "@/components/invoicing/agt-status-badge";
 import type { FiscalInfoView } from "@/modules/agt/submission/fiscal-info";
@@ -19,7 +21,7 @@ const FISCAL_FAQ: FaqItem[] = [
   {
     question: "O documento foi rejeitado. E agora?",
     answer:
-      "Um documento rejeitado fica guardado como está e o número dele não volta a ser usado. A correcção faz-se com um documento novo, com outro número, que indica qual foi o documento rejeitado.",
+      "Um documento rejeitado fica guardado como está e o número dele não volta a ser usado. Carregue em Corrigir com um documento novo: abrimos um rascunho do mesmo tipo, com o mesmo conteúdo e a data de hoje. Emende o que a AGT indicou e emita. O documento novo sai com outro número e indica qual foi o rejeitado. Só o proprietário e o administrador podem corrigir.",
   },
   {
     question: "O que são os códigos como E12?",
@@ -35,13 +37,14 @@ const FISCAL_FAQ: FaqItem[] = [
 
 const RESULT_LABEL = { V: "Válido", I: "Inválido" } as const;
 
-type Load = { status: "loading" } | { status: "ready"; info: FiscalInfoView | null } | { status: "error"; error: string };
+export type FiscalInfoLoad = { status: "idle" | "loading" } | { status: "ready"; info: FiscalInfoView | null } | { status: "error"; error: string };
 
-/** Estado do documento face à AGT. Só aparece em documentos com número da AGT; o resto fica como estava. */
-export function FiscalInfoCard({ documentId }: { documentId: string }) {
-  const [load, setLoad] = useState<Load>({ status: "loading" });
-
+/** Lê a «Informação fiscal» do servidor (só com `enabled`); `reload` volta a ler depois de uma mudança. */
+export function useFiscalInfo(documentId: string, enabled: boolean) {
+  const [load, setLoad] = useState<FiscalInfoLoad>({ status: enabled ? "loading" : "idle" });
+  const [version, setVersion] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     void loadFiscalInfo(documentId).then((r) => {
       if (active) setLoad(r.ok ? { status: "ready", info: r.value } : { status: "error", error: r.error });
@@ -49,9 +52,14 @@ export function FiscalInfoCard({ documentId }: { documentId: string }) {
     return () => {
       active = false;
     };
-  }, [documentId]);
+  }, [documentId, enabled, version]);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { load, info: load.status === "ready" ? load.info : null, reload };
+}
 
-  if (load.status === "loading" || (load.status === "ready" && !load.info)) return null;
+/** Estado do documento face à AGT. Só aparece em documentos com número da AGT; o resto fica como estava. */
+export function FiscalInfoCard({ load, onCorrect, correcting = false }: { load: FiscalInfoLoad; onCorrect?: () => void; correcting?: boolean }) {
+  if (load.status === "idle" || load.status === "loading" || (load.status === "ready" && !load.info)) return null;
 
   return (
     <GlassCard aria-labelledby="fiscal-info-title" className="flex flex-col gap-3">
@@ -66,13 +74,13 @@ export function FiscalInfoCard({ documentId }: { documentId: string }) {
           {load.error}
         </p>
       ) : (
-        <FiscalInfoBody info={load.info!} />
+        load.status === "ready" && load.info && <FiscalInfoBody info={load.info} onCorrect={onCorrect} correcting={correcting} />
       )}
     </GlassCard>
   );
 }
 
-function FiscalInfoBody({ info }: { info: FiscalInfoView }) {
+function FiscalInfoBody({ info, onCorrect, correcting }: { info: FiscalInfoView; onCorrect?: () => void; correcting: boolean }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +91,33 @@ function FiscalInfoBody({ info }: { info: FiscalInfoView }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
         <dt className="text-ink-subtle">Número na AGT</dt>
         <dd className="tabular text-right font-semibold text-ink">{info.agtDocumentNo}</dd>
+        {info.corrects && (
+          <>
+            <dt className="text-ink-subtle">Corrige o rejeitado</dt>
+            <dd className="tabular text-right font-semibold">
+              <Link href={`/app/invoices/${info.corrects.id}`} className="focus-ring rounded text-primary hover:underline">
+                {info.corrects.agtDocumentNo ?? "Documento rejeitado"}
+              </Link>
+            </dd>
+          </>
+        )}
+        {info.correctedBy && (
+          <>
+            <dt className="text-ink-subtle">Corrigido por</dt>
+            <dd className="tabular text-right font-semibold">
+              <Link href={`/app/invoices/${info.correctedBy.id}`} className="focus-ring rounded text-primary hover:underline">
+                {info.correctedBy.number ?? "Rascunho de correcção"}
+              </Link>
+            </dd>
+          </>
+        )}
       </dl>
+      {info.canCorrect && onCorrect && (
+        <GlassButton variant="accent" onClick={onCorrect} disabled={correcting}>
+          <FilePen aria-hidden className="size-4" />
+          Corrigir com um documento novo
+        </GlassButton>
+      )}
 
       {info.submissions.length > 0 && (
         <section aria-label="Envios à AGT" className="flex flex-col gap-2 border-t border-white/70 pt-3">

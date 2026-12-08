@@ -73,7 +73,7 @@ Por implementar (dependem da Fase 3 — base de dados): repositórios Prisma, wo
 | 400 com `errorList` na recepção | erros de estrutura — e possivelmente de assinatura (I-21) | `correction_required`; mensagens oficiais guardadas. [HIP] reenvio com o mesmo número só depois de confirmar que o documento não ficou registado (P-AGT-03/08). |
 | 429 / E98, resultCode 7 / E97 | abrandar | Backoff com penalização. |
 | resultCode 9 | cancelado | [HIP] volta a `issued_pending_submission`, novo `submissionUUID`. |
-| `documentStatus` I | rejeitado (pode incluir E08/E40 — I-21) | `rejected` (terminal); número queimado; correcção = **novo documento** com `documentStatus "C"` e `rejectedDocumentNo` [DOC E46]. |
+| `documentStatus` I | rejeitado (pode incluir E08/E40 — I-21) | `rejected` (terminal); número queimado; correcção = **novo documento** com `documentStatus "C"` e `rejectedDocumentNo` [DOC E46]; feito a 08/12/2026 (F7, coluna `agt_corrects_document_id` conferida pelo `document_guard`). |
 | Polling esgotado | — | Alerta + reconciliação via `consultarFactura` / `listarFacturas`. |
 
 ## 4. Modelo de dados proposto (Fase 3 — **não aplicado**)

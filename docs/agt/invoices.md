@@ -25,7 +25,7 @@ Os estados internos são **propostas de arquitectura**, não códigos AGT.
 2. Mostrar ao utilizador autorizado `código — descrição` tal como devolvidos (`userFacingMessage`).
 3. Indicar o campo quando o `errorList` traz `documentNo`/parâmetro.
 4. O documento rejeitado **mantém-se** no histórico e o estado `rejected` é **terminal**: nenhuma transição leva de volta a `submitted` (teste de alcançabilidade em `tests/agt/workflow.test.ts`). O número não é reutilizado (E46).
-5. Correcção: **novo documento**, novo número, `documentStatus: "C"`, `rejectedDocumentNo: <nº rejeitado>`.
+5. Correcção: **novo documento**, novo número, `documentStatus: "C"`, `rejectedDocumentNo: <nº rejeitado>`. Na interface (F7, 08/12/2026): botão «Corrigir com um documento novo» na «Informação fiscal» do rejeitado; rascunho do mesmo tipo, ligado pela coluna `agt_corrects_document_id`, que a base confere (`plano-homologacao.md`, passo 4).
 
 ## 3. Mapeamento interno → `document`
 

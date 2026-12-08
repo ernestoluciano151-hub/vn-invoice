@@ -8,7 +8,7 @@ import type { scopedToTenant } from "../tenancy/tenant-client.ts";
 import { NOT_ALLOWED, type Action } from "../authorization/domain/permissions.ts";
 import { EMPTY_COMPANY, isCompanySettings } from "../company/domain/company-form.ts";
 import type { CompanySettings } from "../company/types.ts";
-import { seriesFor } from "./domain/lifecycle.ts";
+import { AGT_ORIGIN_REJECTED, seriesFor } from "./domain/lifecycle.ts";
 import { getDocumentType } from "../invoicing/config/document-types.ts";
 import type { AgtIssueEnvironment } from "../agt/emission/issue-mode.ts";
 import { AgtIssueRefused, agtColumnsIfConvertible, allocateIssueNumber, type AgtIssueNumber } from "../agt/emission/issue-number.ts";
@@ -51,6 +51,8 @@ export function documentColumns(doc: StoredDocument) {
     sequence: doc.sequence,
     number: doc.number,
     issuedAt: doc.issuedAt ? new Date(doc.issuedAt) : null,
+    // F7: espelha `draft.correction.documentId` (o trigger `document_guard` confere os dois).
+    agtCorrectsDocumentId: doc.draft.correction?.documentId ?? null,
     data: doc as unknown as Prisma.InputJsonValue,
   };
 }
@@ -68,6 +70,7 @@ export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: St
   let doc = withServerHistory(before, input, ctx.userName);
   const need = requiredDocumentPermission(before, doc);
   if (!ctx.can(need.resource, need.action)) throw new Refused(NOT_ALLOWED);
+  await assertAgtCorrectionRules(tx, ctx, before, doc);
 
   let seriesDocs: StoredDocument[] = [];
   let companyErrors: string[] = [];
@@ -131,6 +134,23 @@ export async function writeDocument(tx: TenantTx, ctx: DocumentWriter, input: St
     await archiveOriginalPdf(tx, ctx.tenantId, doc, ctx.userId);
   }
   return doc;
+}
+
+/**
+ * Regras da AGT sobre documentos rejeitados, enquanto o documento é rascunho e na emissão (F7, decisões do
+ * responsável de 08/12/2026). A base confirma a correcção outra vez (trigger `document_guard`).
+ * - D1: corrigir um rejeitado é só para quem pode criar notas de crédito (proprietário e administrador).
+ * - D3: nota de crédito ou de débito sobre um documento rejeitado fica recusada até à resposta da AGT (P-AGT-19).
+ */
+async function assertAgtCorrectionRules(tx: TenantTx, ctx: DocumentWriter, before: StoredDocument | undefined, doc: StoredDocument) {
+  const editable = !before || before.status === "draft";
+  if (!editable) return;
+  if (doc.draft.correction && !ctx.can("invoice", "credit_note")) throw new Refused(NOT_ALLOWED);
+  const originId = doc.draft.origin?.documentId;
+  if (originId && (doc.type === "credit_note" || doc.type === "debit_note")) {
+    const origin = await tx.document.findFirst({ where: { id: originId }, select: { agtState: true } });
+    if (origin?.agtState === "rejected") throw new Refused(AGT_ORIGIN_REJECTED);
+  }
 }
 
 /** Grava vários documentos na mesma transacção; os ligados acompanham um número reatribuído. */

@@ -49,6 +49,9 @@ export type DocumentLink = {
     /** Recibo → documento pago, e o inverso. */
     | "settles"
     | "settled_by"
+    /** F7: correcção → documento rejeitado pela AGT, e o inverso. */
+    | "corrects"
+    | "corrected_by"
     /** Factura final → factura de adiantamento, e o inverso. */
     | "uses_advance"
     | "advance_used_by";

@@ -52,6 +52,13 @@ export type DocumentOrigin = {
   reason: string;
 };
 
+/**
+ * Correcção de um documento rejeitado pela AGT (F7, [DOC] E46): o documento novo indica o rejeitado e sai com
+ * `documentStatus` "C" e `rejectedDocumentNo`. O número do rejeitado que vai para a AGT lê-se sempre da base;
+ * o daqui serve só para mostrar.
+ */
+export type DocumentCorrection = { documentId: string; number: string };
+
 /** Período que a factura global agrega. */
 export type BillingPeriod = { start: string; end: string };
 
@@ -68,6 +75,8 @@ export type InvoiceDraft = {
   lines: DraftLine[];
   /** Nota de crédito e nota de débito. */
   origin?: DocumentOrigin;
+  /** Correcção de um documento rejeitado pela AGT (F7). */
+  correction?: DocumentCorrection;
   /** Factura global. */
   period?: BillingPeriod;
   /** Factura final: facturas de adiantamento que lhe ficam ligadas. */

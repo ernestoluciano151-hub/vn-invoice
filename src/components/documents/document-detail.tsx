@@ -46,6 +46,7 @@ import {
   validityDaysLeft,
 } from "@/modules/documents/domain/lifecycle";
 import { adjustmentBlockers, createAdjustment, type AdjustmentKind } from "@/modules/documents/domain/adjustments";
+import { AGT_ORIGIN_REJECTED, createCorrection } from "@/modules/documents/domain/lifecycle";
 import { cancelReceipt } from "@/modules/documents/domain/receipts";
 import { ADJUSTABLE_TYPES, SETTLEABLE_TYPES, settlement, settlementView } from "@/modules/documents/domain/settlement";
 import { Money } from "@/modules/invoicing/domain/money";
@@ -60,7 +61,7 @@ import { PrintablePaper } from "./printable-paper";
 import { ReceiptPaper } from "./receipt-paper";
 import { ReasonDialog } from "./reason-dialog";
 import { SendDocumentDialog } from "./send-document-dialog";
-import { FiscalInfoCard } from "./fiscal-info-card";
+import { FiscalInfoCard, useFiscalInfo } from "./fiscal-info-card";
 import { documentTotals, formatDateTime, paperData } from "./document-view";
 
 const EVENT_LABEL: Record<DocumentEvent["action"], string> = {
@@ -80,6 +81,7 @@ const EVENT_LABEL: Record<DocumentEvent["action"], string> = {
   debited: "Nota de débito emitida",
   payment_cancelled: "Recibo anulado",
   advance_linked: "Ligado à factura final",
+  corrected: "Correcção",
 };
 
 const LINK_LABEL: Record<DocumentLink["relation"], string> = {
@@ -92,10 +94,12 @@ const LINK_LABEL: Record<DocumentLink["relation"], string> = {
   settled_by: "Recibo",
   uses_advance: "Adiantamento",
   advance_used_by: "Usado na factura",
+  corrects: "Corrige o documento rejeitado",
+  corrected_by: "Corrigido por",
 };
 
 /** Ligações que apontam para o documento «pai»: se este rascunho for apagado, o pai deixa de apontar para ele. */
-const PARENT_RELATIONS: DocumentLink["relation"][] = ["converted_from", "adjusts"];
+const PARENT_RELATIONS: DocumentLink["relation"][] = ["converted_from", "adjusts", "corrects"];
 
 type Dialog = "delete" | "cancel" | "cancelReceipt" | "accept" | "refuse" | "convert" | "send" | null;
 
@@ -106,10 +110,14 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const toast = useToast();
   const router = useRouter();
+  const [correcting, setCorrecting] = useState(false);
+  const current = documents.find((d) => d.id === id);
+  // Estado na AGT: só documentos fiscais numerados (a pró-forma e o rascunho não vão para a AGT).
+  const fiscal = useFiscalInfo(id, Boolean(current && current.status !== "draft" && !getDocumentType(current.type).nonFiscal));
 
   if (!hydrated) return <LoadingState label="A abrir o documento…" />;
 
-  const doc = documents.find((d) => d.id === id);
+  const doc = current;
   if (!doc) {
     return (
       <ErrorState
@@ -138,7 +146,9 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
   const balanceView = settlementView(doc, documents, today);
   const canPay = balance !== null && SETTLEABLE_TYPES.includes(doc.type) && new Money(balance.open).gt(0);
   const adjustable = doc.status === "issued" && ADJUSTABLE_TYPES.includes(doc.type);
-  const creditBlockers = adjustable ? adjustmentBlockers(doc, "credit_note", documents) : [];
+  // D3 (F7): nota de crédito ou de débito sobre um documento rejeitado pela AGT fica recusada até à resposta da AGT.
+  const rejectedByAgt = fiscal.info?.state === "rejected";
+  const creditBlockers = adjustable ? (rejectedByAgt ? [AGT_ORIGIN_REJECTED] : adjustmentBlockers(doc, "credit_note", documents)) : [];
   const fiscalActions = adjustable || canPay;
   const now = () => new Date().toISOString();
 
@@ -179,6 +189,24 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
     const saved = await saveAll([r.value.origin, r.value.adjustment]);
     if (!saved.ok) return storageFailed(saved.error);
     router.push(`/app/invoices/${r.value.adjustment.id}/edit`);
+  }
+
+  async function correct() {
+    if (!fiscal.info) return;
+    setCorrecting(true);
+    const r = createCorrection(doc!, fiscal.info.agtDocumentNo, localId("doc"), now(), today);
+    if (!r.ok) {
+      setCorrecting(false);
+      return toast({ tone: "error", title: "Não foi possível corrigir", description: r.reasons[0] });
+    }
+    const saved = await saveAll([r.value.rejected, r.value.correction]);
+    setCorrecting(false);
+    if (!saved.ok) {
+      fiscal.reload();
+      return storageFailed(saved.error);
+    }
+    toast({ tone: "success", title: "Rascunho de correcção criado", description: "Emende o que a AGT indicou e emita. Sai com outro número." });
+    router.push(`/app/invoices/${r.value.correction.id}/edit`);
   }
 
   async function voidReceipt(reason: string): Promise<boolean> {
@@ -321,7 +349,7 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
           )}
 
           {/* Estado na AGT: só documentos com número da AGT (a pró-forma e o rascunho não vão para a AGT). */}
-          {!isDraft && !type.nonFiscal && <FiscalInfoCard documentId={doc.id} />}
+          {!isDraft && !type.nonFiscal && <FiscalInfoCard load={fiscal.load} onCorrect={correct} correcting={correcting} />}
 
           {balance && (
             <GlassCard aria-labelledby="balance-title" className="flex flex-col gap-3">
@@ -359,7 +387,7 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
                       {creditBlockers[0]}
                     </p>
                   )}
-                  <GlassButton onClick={() => adjust("debit_note")}>
+                  <GlassButton onClick={() => adjust("debit_note")} disabled={rejectedByAgt} aria-describedby={rejectedByAgt ? "credit-why" : undefined}>
                     <FilePlus2 aria-hidden className="size-4 text-primary" />
                     Criar nota de débito
                   </GlassButton>

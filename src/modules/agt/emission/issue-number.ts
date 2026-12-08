@@ -81,6 +81,13 @@ export async function allocateIssueNumber(
   return { allocation, series: `${documentType} ${chosen.seriesCode}`, sequence: Number(allocation.number) };
 }
 
+/** Correcção (F7): o número da AGT do documento corrigido, só se ele estiver mesmo rejeitado. */
+export async function rejectedAgtDocumentNo(tx: TenantTx, documentId: string | undefined): Promise<string | null> {
+  if (!documentId) return null;
+  const row = await tx.document.findFirst({ where: { id: documentId }, select: { agtState: true, agtDocumentNo: true } });
+  return row?.agtState === "rejected" ? row.agtDocumentNo : null;
+}
+
 /**
  * Confirma, antes de gravar, que o documento emitido sai para a AGT tal como ficou (conversão do F4 parte 1).
  * Devolve as colunas AGT a gravar com o documento.
@@ -93,6 +100,7 @@ export async function agtColumnsIfConvertible(tx: TenantTx, doc: StoredDocument,
     agtDocumentNo: issue.allocation.documentNo,
     issuedAt: doc.issuedAt ?? null,
     originAgtDocumentNo: origin?.agtDocumentNo ?? null,
+    rejectedAgtDocumentNo: await rejectedAgtDocumentNo(tx, doc.draft.correction?.documentId),
   });
   if (!result.ok) {
     const reasons = result.problems.slice(0, 3).map((p) => (p.line ? `linha ${p.line}: ${p.message}` : p.message));

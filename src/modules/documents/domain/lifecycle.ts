@@ -152,7 +152,44 @@ function dueFor(draft: InvoiceDraft, issueDate: string): string {
 
 /** Cópia do conteúdo como novo rascunho, datado de hoje. */
 function copyDraft(draft: InvoiceDraft, type: DocumentTypeCode, today: string): InvoiceDraft {
-  return { ...draft, documentType: type, issueDate: today, dueDate: dueFor(draft, today), lines: draft.lines.map((l) => ({ ...l })) };
+  // Uma cópia nunca é a correcção de um rejeitado: essa ligação só nasce em `createCorrection`.
+  const rest = { ...draft };
+  delete rest.correction;
+  return { ...rest, documentType: type, issueDate: today, dueDate: dueFor(draft, today), lines: draft.lines.map((l) => ({ ...l })) };
+}
+
+/** D3 (F7): nota de crédito ou de débito sobre um documento rejeitado pela AGT (servidor e browser). */
+export const AGT_ORIGIN_REJECTED = "O documento de origem foi rejeitado pela AGT. Corrija-o primeiro com um documento novo, na página dele.";
+
+/**
+ * Correcção de um documento rejeitado pela AGT (F7, [DOC] E46): rascunho novo, do mesmo tipo, com o mesmo
+ * conteúdo e a data de hoje, para emendar e emitir com outro número da série da AGT. O rejeitado fica como
+ * está, só ganha a ligação. O servidor e a base confirmam que ele está mesmo rejeitado (`agtRejectedNo` vem da
+ * «Informação fiscal», lida no servidor).
+ */
+export function createCorrection(
+  rejected: StoredDocument,
+  agtRejectedNo: string,
+  correctionId: string,
+  now: string,
+  today: string,
+): Result<{ rejected: StoredDocument; correction: StoredDocument }> {
+  if (rejected.status !== "issued" || getDocumentType(rejected.type).nonFiscal) return fail("Só se corrige um documento fiscal emitido.");
+  if (rejected.links.some((l) => l.relation === "corrected_by")) return fail("Este documento já tem uma correcção.");
+  const number = agtRejectedNo.trim();
+  if (!number) return fail("O documento não tem número da AGT.");
+  const correction = newDocument(correctionId, { ...copyDraft(rejected.draft, rejected.type, today), correction: { documentId: rejected.id, number } }, now);
+  correction.links = [{ id: rejected.id, type: rejected.type, number: rejected.number, relation: "corrects" }];
+  correction.history = [event("created", now, `Correcção de ${number}, rejeitado pela AGT`)];
+  return ok({
+    correction,
+    rejected: {
+      ...rejected,
+      links: [...rejected.links, { id: correction.id, type: correction.type, number: null, relation: "corrected_by" }],
+      updatedAt: now,
+      history: [...rejected.history, event("corrected", now, "Rascunho de correcção criado")],
+    },
+  });
 }
 
 /** Pró-forma emitida → rascunho de factura ligado a ela (e ela marcada como aceite). */

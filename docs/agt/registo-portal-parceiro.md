@@ -2,6 +2,8 @@
 
 > Criado a 05/11/2026 para o processo de certificação em curso. **Não é certificação nem homologação:** é a preparação dos formulários.
 >
+> **Pedido de registo enviado a 08/12/2026 no Portal do Parceiro de produção; estado «Pendente».** Ver §9.
+>
 > **Fontes:**
 > - «Portal do Parceiro, Facturação Electrónica, Guia Rápido do Utilizador» (AGT, PDF de 13 páginas, sem versão nem data), entregue pelo responsável a 05/11/2026. Os campos abaixo foram lidos nas imagens dos ecrãs do guia.
 > - Documentação oficial da API, lida a 05/11/2026: `https://portaldoparceiro.minfin.gov.ao/doc-agt/faturacao-electronica/1/` (páginas «Gestão de Certificados e Chaves», «Registar Factura» e «Validar Documento»).
@@ -123,6 +125,8 @@ A lista oficial do campo `documentType` tem 18 códigos [DOC «Registar Factura�
 
 A pró-forma não consta da lista oficial e não se comunica (AGT-DOC-05).
 
+**Decisão do responsável (08/12/2026), no formulário de produção:** marcar os 6 tipos que já existem e mais 6 previstos, para não ser preciso nova certificação quando chegarem (o portal avisa que um tipo não indicado obriga a uma). Previstos: «Outros recibos», «Recibo em numerário (cash)», «Factura/Recibo de Autofacturação» (AF), «Talão de Venda» (TV, com o futuro módulo de stock e ponto de venda), «Aviso de Cobrança» (AC) e «Aviso de Cobrança/Recibo» (AR). Ficaram de fora a Factura Genérica (só instituições financeiras), o Estorno e os quatro de seguros. A lista do portal mostra nomes e não códigos: o código dos dois recibos (RG, RC ou outro) continua por confirmar com a AGT (AGT-DOC-05). A Nota de Crédito vem marcada pelo portal e não se pode retirar. A gestão de stock não tem tipo nesta lista: as guias não são facturas (RJF-DOC-04) e o inventário vai no SAF-T de inventário.
+
 ## 5. Declarações (software, produtor, representante)
 
 O guia só mostra os campos de carregamento em PDF; **não traz modelo nem diz o que a declaração tem de conter**. Não se redige nenhuma declaração por suposição (INSTRUCOES §3). Antes de preparar os PDF:
@@ -136,7 +140,9 @@ Com o modelo, prepara-se aqui o texto e o anexo técnico com factos do código (
 
 - **Onde está:** `docs/compliance/declaracoes/` no Mac do responsável (PDF de 3 páginas e o HTML de onde sai). **Fora do Git** (`.gitignore`), porque o repositório é público e a declaração tem a morada, o telefone e os emails do produtor.
 - **Conteúdo:** identificação do produtor (denominação como aparece no portal, NIF, sede, representante legal, contactos); software «VN INVOICE» versão 1.0 (`productId` e `productVersion`), SaaS multi-empresa, documentação técnica v2 (`schemaVersion` 2.0) e Decreto Presidencial n.º 71/25; documentos FT, FR, NC, ND, FA e FG (pró-forma sem valor fiscal; RG à espera da confirmação da AGT); funcionalidades implementadas (numeração pela série da AGT, inalterabilidade na base, motor fiscal, validação antes do número, JWS RS256, pedidos de até 30 com `submissionUUID`, consulta de estado, correcção de rejeitados com `documentStatus` C, informação fiscal, isolamento e perfis, separação de ambientes); funcionalidades em conclusão (séries, chaves dos contribuintes, `consultarFactura` e reconciliação, QR, `anularFactura`, ensaio em homologação); declaração expressa de que **não está certificado** e de que a emissão fiscal em produção está bloqueada; compromissos e compromisso de honra.
-- **Falta:** assinatura e carimbo do representante legal, confirmação da denominação completa e o carregamento no portal. Os tipos de documento seleccionados no formulário têm de ser os mesmos da declaração.
+- **Actualizada a 08/12/2026** com a tabela dos 6 tipos previstos (§4), para coincidir com o formulário. Assinada, carimbada e carregada no portal a 08/12/2026.
+
+**Declaração do Produtor preparada a 08/12/2026**, também sem modelo oficial e fora do Git (2 páginas): identificação do produtor e do software, declarações (produtor e titular dos direitos, registo em nome próprio, NIF activo, Certidão de Conformidade Tributária válida, SaaS operado pelo produtor, ainda não certificado e emissão em produção bloqueada), compromissos e compromisso de honra. Assinada, carimbada e carregada no portal a 08/12/2026.
 
 ## 6. Pedido à AGT
 
@@ -171,15 +177,41 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 ## 8. Checklist
 
 - [x] Grafia final do nome do software: `VN INVOICE` (05/11/2026).
-- [ ] Versão inicial (responsável; proposta `1.0`).
+- [x] Versão inicial: `1.0` (08/12/2026).
 - [x] Identificação legal do produtor: Versão de Negócios SU, LDA, NIF 5002174308 (05/11/2026).
-- [ ] Endereço, email e telemóvel do produtor para o formulário (responsável).
-- [ ] Tipos de documento, incluindo RG e AF (responsável e contabilista).
-- [ ] Par de chaves de testes gerado no Mac e pública pronta (§3).
-- [ ] Modelos das declarações (portal ou AGT) e PDF preparados (§5). Declaração do Software preparada a 08/12/2026 sem modelo oficial, fora do Git; falta assinar, carimbar e carregar.
+- [x] Endereço e contactos do produtor: na Declaração do Produtor, fora do Git (08/12/2026). No formulário, o email e o telemóvel vêm dos dados da AGT e aparecem «N/A»; actualizar no Portal do Contribuinte.
+- [x] Tipos de documento: 12 marcados a 08/12/2026 (§4). Falta o código dos recibos (AGT) e a validação das retenções da autofacturação (contabilista) antes de os oferecer.
+- [x] Pares de chaves de testes e de produção gerados no Mac a 08/12/2026 (§3, §9). A pública de testes vai para o portal de homologação.
+- [x] Declarações do Software e do Produtor preparadas sem modelo oficial, assinadas e carregadas a 08/12/2026 (§5). Se a AGT pedir o modelo dela, refazem-se.
 - [x] Email à AGT enviado (§6) a 05/11/2026.
 - [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/` (a de 07/12/2026 já está; falta a do email de 05/11/2026).
 - [x] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026): na posse do responsável, informado a 07/12/2026. Fica com o responsável; confirmar que continua válida na data do pedido de certificação.
-- [ ] NIF 5002174308 reconhecido no Portal do Parceiro (pedido à AGT a 07/12/2026).
+- [x] NIF 5002174308 reconhecido no Portal do Parceiro de produção: o formulário trouxe-o preenchido a 08/12/2026. Falta confirmar no de homologação.
 - [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
-- [ ] Registo no Portal do Parceiro de testes e só depois no de produção.
+- [ ] Registo no Portal do Parceiro de homologação. **A ordem inverteu-se:** o de produção foi feito primeiro, a 08/12/2026 (§9).
+- [ ] Pedido de produção deferido (estado «Pendente» a 08/12/2026).
+
+## 9. Pedido de registo no Portal do Parceiro de produção (08/12/2026)
+
+Feito pelo responsável em `portaldoparceiro.minfin.gov.ao`, «Facturação Electrónica», «Registo de solicitação de software», com o formulário preenchido nesta sessão e conferido no resumo antes de «Solicitar». O portal respondeu «operação realizada com sucesso» e a «Lista de software» mostra:
+
+| Nome do software | Data de registo | Estado |
+|---|---|---|
+| VN INVOICE | 08/12/2026 | Pendente |
+
+**O que foi enviado:**
+- Nome `VN INVOICE` e versão `1.0` («Registar versão» marcado).
+- Chave pública RSA 4096 de **produção**. SHA-256 do ficheiro `agt-software-prod.pub.pem`: `44b099ec9567cdadfa51c40729d09f2ae7cebcbd82babc097a0d3592757e26d7`. A privada está cifrada no Mac do responsável (`~/vn-invoice-agt`), fora do Git e do servidor.
+- 12 tipos de documento (§4): Factura, Factura/Recibo, Nota de Crédito, Nota de Débito, Factura de Adiantamento, Factura Global, Outros recibos, Recibo em numerário (cash), Factura/Recibo de Autofacturação, Talão de Venda, Aviso de Cobrança e Aviso de Cobrança/Recibo.
+- Perfil «Produtor», com o NIF e a denominação lidos pelo portal nos dados da AGT («VERSÃO DE NEGÓCIOS - COMÉRCIO GERAL E PRESTAÇÃO DE SERVIÇOS»).
+- Declaração do Software e Declaração do Produtor assinadas e carimbadas (§5).
+
+**O par de testes** (`agt-software-hml.pub.pem`, SHA-256 `675ee68165e71c3ad2a27c8c9b562d65992760682b6d5eba8570d31e9de62b44`) é outro e ainda não foi registado. Vai para o Portal do Parceiro de homologação.
+
+**Isto não é certificação.** O software continua não certificado, a integração com a AGT continua desligada em produção e nada se envia à AGT até haver `softwareValidationNumber` e autorização.
+
+**Perguntas a fazer à AGT:**
+- Se os 6 tipos previstos têm de ser demonstrados no ensaio de homologação antes da certificação ou se podem ser certificados mais tarde sem novo pedido.
+- Se o registo também tem de ser feito no portal de homologação, com a chave de testes, e em que ordem.
+- O código AGT de «Outros recibos» e de «Recibo em numerário (cash)» (AGT-DOC-05).
+

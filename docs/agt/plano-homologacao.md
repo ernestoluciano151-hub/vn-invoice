@@ -87,7 +87,19 @@ Leituras [HIP] da parte 2, a confirmar em homologação:
 | Interface | `src/components/documents/fiscal-info-card.tsx`, `document-detail.tsx`, `documents-manager.tsx` | Cartão «Informação fiscal» no detalhe, só em documentos com número da AGT, com a etiqueta «Ambiente de testes da AGT» em homologação e as dúvidas no «?»; etiqueta do estado na AGT na lista de documentos. Um documento por enviar diz «Ainda não foi enviado à AGT.» |
 | Testes | `tests/agt/fiscal-info.test.ts` (6), `tests/integration/agt-submissions.int.ts` (+1), `e2e/fiscal-info.spec.ts` | Filtro do que se mostra, ordem e limite do histórico, isolamento entre empresas, documento sem série da AGT; no e2e, uma série e um pedido de teste escritos na base descartável pelas transições da tarefa |
 
-Em produção nada muda: nenhum documento lá tem número da AGT, por isso o cartão e a etiqueta não aparecem. Decisões do passo 4 (08/12/2026): **D1** corrigir um rejeitado fica para o proprietário e o administrador; **D2** a ligação «corrige o documento X» guarda-se numa coluna nova (migração só aditiva, a mostrar antes de aplicar); **D3** notas de crédito e de débito sobre um rejeitado ficam recusadas até à resposta da AGT; **D4** pendências P-AGT-19 (`REGISTO_DE_CONFORMIDADE.md`) e F-22 (`docs/consolidacao/06`). Falta o F7.
+Em produção nada muda: nenhum documento lá tem número da AGT, por isso o cartão e a etiqueta não aparecem. Decisões do passo 4 (08/12/2026): **D1** corrigir um rejeitado fica para o proprietário e o administrador; **D2** a ligação «corrige o documento X» guarda-se numa coluna nova (migração só aditiva, a mostrar antes de aplicar); **D3** notas de crédito e de débito sobre um rejeitado ficam recusadas até à resposta da AGT; **D4** pendências P-AGT-19 (`REGISTO_DE_CONFORMIDADE.md`) e F-22 (`docs/consolidacao/06`).
+
+**F7, correcção de um rejeitado (feito a 08/12/2026):**
+
+| Camada | Ficheiros | O que faz |
+|---|---|---|
+| Base | migração `20261208100000_document_agt_correction` (só aditiva) | Coluna `agt_corrects_document_id`, índice único por empresa (um rejeitado tem no máximo uma correcção), chave estrangeira composta para um documento da mesma empresa e nova versão do `document_guard`: a coluna coincide com o registo; enquanto rascunho e na numeração, o corrigido tem de estar `rejected` e ser do mesmo tipo; na numeração, a série da correcção é do mesmo ambiente e NIF que a do rejeitado; depois de numerada, a ligação não muda |
+| Domínio | `documents/domain/lifecycle.ts` (`createCorrection`), `related.ts`, `invoicing/domain/draft.ts` | Rascunho novo do mesmo tipo, com o conteúdo do rejeitado e a data de hoje, ligado nos dois sentidos; o rejeitado não muda no que é fiscal, só ganha a ligação e o evento; emitida a correcção, o rejeitado aponta para o número dela; duplicar uma correcção não leva a ligação |
+| Servidor | `documents/repository.ts`, `agt/emission/issue-number.ts`, `agt/submission/stored-document-source.ts`, `agt/mapping/from-stored-document.ts` | **D1**: só quem pode criar notas de crédito (proprietário e administrador) grava uma correcção; **D3**: nota de crédito ou de débito sobre um rejeitado é recusada. A correcção sai para a AGT com `documentStatus` C e `rejectedDocumentNo`; se o rejeitado não estiver rejeitado ou não tiver número, a conversão recusa (nunca sai como normal) |
+| Interface | `fiscal-info-card.tsx`, `document-detail.tsx`, `agt-actions.ts` | Botão «Corrigir com um documento novo» no cartão, só num rejeitado sem correcção, a quem pode corrigir e com a emissão aberta para a empresa; ligações «Corrige o rejeitado» e «Corrigido por»; botões das notas desligados com o motivo |
+| Testes | `tests/agt/correction.test.ts` (6), `tests/integration/agt-correction.int.ts` (5), `e2e/fiscal-info.spec.ts` (+2 passos) | Percurso completo até ao `documentStatus` C, recusas da base (não rejeitado, outro tipo, segunda correcção e duas em simultâneo, outra empresa, série de produção, ligação mudada depois de numerada), D1 e D3 |
+
+O clique no botão só se exercita nos testes de domínio e de integração: o servidor dos e2e não tem a empresa do teste em `AGT_TRIAL_TENANT_IDS`, e o e2e confirma que aí o botão não aparece. Fica por responder a P-AGT-19 (o que a correcção pode mudar) e a F-22 (efeito do rejeitado na conta do cliente: até lá, o rejeitado continua a contar como emitido e por pagar).
 
 **Ainda por fazer depois do F4:** QR e menções da AGT no PDF (adiado até ler os modelos de documentos do Portal do Parceiro de homologação); pedido de séries no backoffice (F5, à espera do acesso ao portal); chave do contribuinte guardada (F6); ligação da tarefa de submissão ao arranque do servidor (precisa do F6 para assinar); escolha da série no editor, se alguma empresa tiver mais de uma série livre.
 
@@ -122,7 +134,7 @@ Em produção nada muda: nenhum documento lá tem número da AGT, por isso o car
 | F4 | Emissão ligada à série AGT: `allocateAgtNumber` na transacção da emissão e entrada na fila. Só em `homologation` e para as empresas de `AGT_TRIAL_TENANT_IDS`; em produção continua `FISCAL_ISSUE_BLOCKED` | Hoje toda a emissão fiscal recusa (`lifecycle.ts`) | Não. **Feito a 07/12/2026** (partes 1 e 2), sem o QR no PDF |
 | F5 | Pedido e listagem de séries a funcionar em homologação | Sem série não há número | **Sim:** P-AGT-03 e P-AGT-05 (o portal de homologação deve trazer a documentação) |
 | F6 | Chave do contribuinte de teste guardada no servidor, cifrada, por empresa e NIF | Assina o documento e o pedido | **Sim:** chaves e NIFs de teste do portal; em produção, P-AGT-09 e J-09 |
-| F7 | Correcção de um rejeitado (documento novo com `documentStatus C` e `rejectedDocumentNo`) a partir da interface | Passo do plano de homologação (`testing.md` 6) | Não |
+| F7 | Correcção de um rejeitado (documento novo com `documentStatus C` e `rejectedDocumentNo`) a partir da interface | Passo do plano de homologação (`testing.md` 6) | Não. **Feito a 08/12/2026** (decisões D1 a D3) |
 | F8 | `consultarFactura` e reconciliação diária com `listarFacturas` | Passo do plano de homologação; documentos sem estado final | Parcial: `listarFacturas` é P-AGT-03 e P-AGT-05 |
 | F9 | Secção «Informação fiscal» no detalhe do documento (estado, `requestID`, mensagens oficiais, histórico), sem dados técnicos nem assinaturas | `architecture.md` §6 | Não |
 | F10 | Guia do ensaio em homologação e pasta de evidências sem segredos (`docs/compliance/homologacao/`) | `testing.md` 7 | Não |
@@ -152,7 +164,7 @@ Primeiro o que **não depende da AGT**, testado com `mock` e fixtures identifica
 1. **F1:** migração das submissões e do histórico, repositório e testes de isolamento e de só acrescentar. *Precisa de autorização (base de dados).*
 2. **F2 e F3:** tarefas de submissão e de consulta de estado no `instrumentation-node.ts`, desligadas quando `AGT_ENVIRONMENT=disabled`. Testes: idempotência, reenvio com o mesmo UUID, dois trabalhadores ao mesmo tempo, retomar depois de reiniciar, desistência.
 3. **F4:** emissão ligada à série em `homologation`, só para as empresas do ensaio; produção sem alteração. Testes: a produção continua bloqueada, o número sai da série, nada sai para a rede. Feito a 07/12/2026; o `mock` ficou de fora porque não tem séries verdadeiras.
-4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e na base descartável (o `mock` não tem séries). F9 feito a 08/12/2026; F7 por fazer.
+4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e na base descartável (o `mock` não tem séries). F9 e F7 feitos a 08/12/2026.
 5. **F10:** guia do ensaio e modelo das evidências.
 
 Depois, **com o acesso ao portal de homologação**:

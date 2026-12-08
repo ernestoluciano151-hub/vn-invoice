@@ -276,11 +276,18 @@ model Document {
   agtState       String?                 @map("agt_state")
   agtSeries      AgtSeries?              @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   agtSubmissions AgtSubmissionDocument[]
+  /// Documento rejeitado pela AGT que este corrige (F7: `documentStatus` C e `rejectedDocumentNo`). Espelha
+  /// `draft.correction.documentId`; só um rejeitado do mesmo tipo, uma correcção por rejeitado, nunca muda depois
+  /// de numerado (trigger `document_guard`, migração 20261208100000).
+  agtCorrectsDocumentId String?   @map("agt_corrects_document_id")
+  agtCorrects           Document? @relation("AgtCorrection", fields: [tenantId, agtCorrectsDocumentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  agtCorrectedBy        Document? @relation("AgtCorrection")
 
   @@id([tenantId, id])
   @@unique([tenantId, series, sequence])
   @@unique([tenantId, agtSeriesId, agtNumber])
   @@unique([tenantId, agtDocumentNo])
+  @@unique([tenantId, agtCorrectsDocumentId])
   @@index([tenantId, status])
   @@map("document")
 }

@@ -27,6 +27,8 @@ export type DocumentEvent = {
     | "refused"
     | "cloned"
     | "credited"
+    /** F7: no documento rejeitado, quando nasce e quando é emitida a correcção. */
+    | "corrected"
     | "debited"
     | "payment_cancelled"
     | "advance_linked";

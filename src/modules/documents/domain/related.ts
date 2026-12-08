@@ -53,9 +53,22 @@ function touch(doc: StoredDocument, now: string, link: DocumentLink, event: Omit
 /**
  * Documentos relacionados actualizados depois de `issued` ser emitido:
  * origem da nota (crédito/débito), documentos pagos pelo recibo e adiantamentos
- * usados pela factura final. Devolve só os que mudam.
+ * usados pela factura final, e o documento rejeitado que uma correcção corrige (F7). Devolve só os que mudam.
  */
 export function issueEffects(issued: StoredDocument, all: readonly StoredDocument[], now: string): StoredDocument[] {
+  const corrected = issued.draft.correction ? all.find((d) => d.id === issued.draft.correction!.documentId && d.id !== issued.id) : undefined;
+  const correction = corrected
+    ? [
+        touch(corrected, now, { id: issued.id, type: issued.type, number: issued.number, relation: "corrected_by" }, {
+          action: "corrected",
+          detail: `Corrigido por ${issued.number}`,
+        }),
+      ]
+    : [];
+  return [...correction, ...relatedEffects(issued, all, now)];
+}
+
+function relatedEffects(issued: StoredDocument, all: readonly StoredDocument[], now: string): StoredDocument[] {
   const others = all.filter((d) => d.id !== issued.id);
   const withIssued = [...others, issued];
   const find = (id: string) => others.find((d) => d.id === id);

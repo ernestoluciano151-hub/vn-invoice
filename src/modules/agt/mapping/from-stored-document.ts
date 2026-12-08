@@ -44,6 +44,7 @@ export type AgtConversionProblemCode =
   | "customer_country"
   | "cabinda_region"
   | "credit_reference_missing"
+  | "correction_reference_missing"
   | "no_lines"
   | "line_operation_type"
   | "line_code"
@@ -70,6 +71,11 @@ export type StoredDocumentForAgt = {
   issuedAt: Date | string | null;
   /** Nota de crédito ou de débito: `agt_document_no` do documento de origem. */
   originAgtDocumentNo?: string | null;
+  /**
+   * Correcção (F7): `agt_document_no` do documento rejeitado que ela corrige, lido da base e só quando ele
+   * está mesmo «rejected». Vai em `rejectedDocumentNo`, com `documentStatus` "C" ([DOC] E46).
+   */
+  rejectedAgtDocumentNo?: string | null;
 };
 
 
@@ -152,6 +158,11 @@ export function convertStoredDocument(input: StoredDocumentForAgt, catalog: read
     } else if (documentType === "NC") {
       problem("credit_reference_missing", "O documento de origem da nota de crédito não tem número da AGT.");
     }
+  }
+
+  const rejectedNo = draft.correction ? input.rejectedAgtDocumentNo?.trim() || null : null;
+  if (draft.correction && !rejectedNo) {
+    problem("correction_reference_missing", "O documento que esta correcção corrige não está rejeitado pela AGT ou não tem número da AGT.");
   }
 
   const totals = doc.totals;
@@ -244,7 +255,7 @@ export function convertStoredDocument(input: StoredDocumentForAgt, catalog: read
     ok: true,
     document: {
       documentNo: documentNo!,
-      documentStatus: "N",
+      ...(rejectedNo ? { documentStatus: "C" as const, rejectedDocumentNo: rejectedNo } : { documentStatus: "N" as const }),
       documentDate: draft.issueDate,
       documentType,
       systemEntryDate: entryDate!,

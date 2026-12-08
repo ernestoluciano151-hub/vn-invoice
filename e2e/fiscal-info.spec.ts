@@ -1,4 +1,6 @@
 // «Informação fiscal» (F9, docs/agt/plano-homologacao.md passo 4): a etiqueta da AGT na lista e a secção no detalhe.
+// Correcção do rejeitado (F7): fora do ensaio (empresa fora de AGT_TRIAL_TENANT_IDS) o botão «Corrigir» não aparece,
+// as notas de crédito e débito ficam bloqueadas (D3) e um rascunho de correcção aparece ligado nos dois sentidos.
 // npm run test:e2e -- e2e/fiscal-info.spec.ts (lê .env.local; base e servidor descartáveis dos e2e).
 //
 // Nada sai para a AGT: a série «TESTFT…», o pedido e a resposta são dados de teste escritos aqui na base descartável,
@@ -7,7 +9,8 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createPrismaClient } from "../src/lib/server/prisma-factory.ts";
-import { newDocument } from "../src/modules/documents/domain/lifecycle.ts";
+import { AGT_ORIGIN_REJECTED, createCorrection, newDocument } from "../src/modules/documents/domain/lifecycle.ts";
+import { isStoredDocument } from "../src/modules/documents/stored.ts";
 import { documentColumns } from "../src/modules/documents/repository.ts";
 import type { StoredDocument } from "../src/modules/documents/stored.ts";
 import { createInitialDraft, newLine } from "../src/modules/invoicing/domain/draft.ts";
@@ -103,6 +106,27 @@ async function seedAgtInvoices(account: TestAccount): Promise<{ rejected: string
   }
 }
 
+/** Rascunho de correcção do rejeitado, gravado como o detalhe o grava (o document_guard confere a ligação). */
+async function seedCorrectionDraft(account: TestAccount, rejectedId: string, rejectedNo: string): Promise<string> {
+  const db = createPrismaClient(databaseUrl!);
+  try {
+    const user = await db.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
+    const tenantId = (await db.member.findFirstOrThrow({ where: { userId: user.id }, select: { organizationId: true } })).organizationId;
+    const scoped = scopedToTenant(db, tenantId);
+    return await scoped.$transaction(async (tx) => {
+      const row = await tx.document.findFirstOrThrow({ where: { id: rejectedId } });
+      if (!isStoredDocument(row.data)) throw new Error("documento rejeitado ilegível");
+      const r = createCorrection(row.data, rejectedNo, `doc-${randomUUID()}`, new Date().toISOString(), todayInLuanda());
+      if (!r.ok) throw new Error(r.reasons.join(" "));
+      await tx.document.create({ data: { tenantId, id: r.value.correction.id, ...documentColumns(r.value.correction) } });
+      await tx.document.update({ where: { tenantId_id: { tenantId, id: rejectedId } }, data: documentColumns(r.value.rejected) });
+      return r.value.correction.id;
+    });
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 test.describe("informação fiscal da AGT", () => {
   test.skip(!canRun, "sem BETTER_AUTH_SECRET ou DATABASE_URL");
   const account = newTestAccount("e2e-fiscal");
@@ -143,6 +167,27 @@ test.describe("informação fiscal da AGT", () => {
       const card = page.getByRole("region", { name: "Informação fiscal" });
       await expect(card.getByText("Ainda não foi enviado à AGT.")).toBeVisible({ timeout: 20_000 });
       await expect(card.getByText("Envios à AGT")).toHaveCount(0);
+    });
+
+    await test.step("rejeitado fora do ensaio: sem botão Corrigir e sem notas de crédito ou débito (D3)", async () => {
+      await page.goto(`/app/invoices/${seeded.rejected}`);
+      const card = page.getByRole("region", { name: "Informação fiscal" });
+      await expect(card.getByText("Rejeitado", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("button", { name: "Corrigir com um documento novo" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Criar nota de crédito" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Criar nota de débito" })).toBeDisabled();
+      await expect(page.getByText(AGT_ORIGIN_REJECTED)).toBeVisible();
+    });
+
+    await test.step("rascunho de correcção: ligado ao rejeitado nos dois sentidos", async () => {
+      const correctionId = await seedCorrectionDraft(account, seeded.rejected, seeded.rejectedNo);
+      await page.goto(`/app/invoices/${seeded.rejected}`);
+      const card = page.getByRole("region", { name: "Informação fiscal" });
+      await expect(card.getByText("Corrigido por")).toBeVisible({ timeout: 20_000 });
+      await card.getByRole("link", { name: "Rascunho de correcção" }).click();
+      await expect(page).toHaveURL(new RegExp(`/app/invoices/${correctionId}$`));
+      await expect(page.getByText("Corrige o documento rejeitado")).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("link", { name: seeded.rejectedNo })).toBeVisible();
     });
   });
 });

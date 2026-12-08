@@ -307,7 +307,7 @@ Restaura numa base temporária do Postgres local, confere cada PDF com o SHA-256
 
 Cada versão entra numa pasta nova, para não ficarem ficheiros apagados da versão anterior dentro da imagem.
 
-1. No Mac, passo 4 até ao `scp` (com a `main` nova).
+1. No Mac, numa janela do Terminal que não seja a do `ssh`: passo 4 até ao `scp` (com a `main` nova). Antes, anota-se a versão que está no ar (`grep ^APP_VERSION /srv/vn-invoice/code/deploy/production/app.env` no servidor): é a de voltar atrás.
 2. No servidor, cópia de segurança antes de tudo:
 
 ```bash
@@ -320,18 +320,42 @@ Cada versão entra numa pasta nova, para não ficarem ficheiros apagados da vers
 rm -rf /srv/vn-invoice/code.new && mkdir /srv/vn-invoice/code.new && tar -xzf /tmp/vn-invoice.tar.gz -C /srv/vn-invoice/code.new && rm /tmp/vn-invoice.tar.gz
 cp /srv/vn-invoice/code/deploy/production/app.env /srv/vn-invoice/code.new/deploy/production/app.env
 rm -rf /srv/vn-invoice/code.prev && mv /srv/vn-invoice/code /srv/vn-invoice/code.prev && mv /srv/vn-invoice/code.new /srv/vn-invoice/code
-cd /srv/vn-invoice/code/deploy/production && nano app.env
+cd /srv/vn-invoice/code/deploy/production && sed -i 's/^APP_VERSION=.*/APP_VERSION=<versão nova>/' app.env && grep -E '^(APP_VERSION|AGT_ENVIRONMENT|AGT_TRIAL)' app.env
 ```
 
-4. Construir, migrar e trocar a aplicação:
+O `grep` tem de mostrar a versão nova e `AGT_ENVIRONMENT=disabled`, sem nenhuma linha `AGT_TRIAL`.
+
+4. Construir (não toca na base) e ver as migrações por aplicar (só lê):
 
 ```bash
-SENTRY_AUTH_TOKEN="$(cat /srv/vn-invoice/secrets/sentry_auth_token)" docker compose --env-file app.env build && docker compose --env-file app.env run --rm tools migrate && docker compose --env-file app.env up -d app
+SENTRY_AUTH_TOKEN="$(cat /srv/vn-invoice/secrets/sentry_auth_token)" docker compose --env-file app.env build
 ```
+
+```bash
+docker compose --env-file app.env run --rm tools status
+```
+
+As pendentes têm de ser só as revistas para esta versão. Depois, migrar (altera a base de produção: só com autorização) e trocar a aplicação:
+
+```bash
+docker compose --env-file app.env run --rm tools migrate
+```
+
+```bash
+docker compose --env-file app.env up -d app && sleep 20 && curl -s http://127.0.0.1:3000/api/health
+```
+
+No fim, `tools status` diz «Database schema is up to date!» e `https://vninvoice.co.ao/api/health` responde `{"status":"ok"}`.
 
 5. Voltar atrás sem migrações novas: repor o `APP_VERSION` anterior no `app.env` e `docker compose --env-file app.env up -d app` (a imagem antiga continua no servidor). Com migrações, nunca se desfazem: faz-se uma migração correctiva.
 
 O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), por isso a base, os certificados e as imagens são os mesmos qualquer que seja a pasta.
+
+**Versões postas no servidor** (a mais recente em cima):
+
+| Data | Versão | Vinha de | Migrações aplicadas | Notas |
+|---|---|---|---|---|
+| 08/12/2026 | `a05a126` | `1a4bd55` | `20261207100000_agt_submissions` (só aditiva; a única pendente no `status`) | Cópia `20261208-064212` enviada para a Backblaze antes. Rodapé com `suporte@` e `info@` (D-36) e emissão AGT de homologação (fica fechada: `AGT_ENVIRONMENT=disabled`). Saúde `ok` e rodapé conferidos de fora. Voltar atrás: `APP_VERSION=1a4bd55` |
 
 ## 4. Pendente nesta fase
 

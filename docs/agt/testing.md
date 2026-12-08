@@ -39,7 +39,7 @@ QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da 
 4. Obter uma conta de contribuinte de testes e a sua chave (P-AGT-09); registar estabelecimento ou usar "SEDE".
 5. Esclarecer P-AGT-01 a P-AGT-08 por escrito; ajustar `payloads.ts`/configuração.
 6. Em homologação: `listarSeries` → `solicitarSerie` → `registarFactura` (1 documento) → `obterEstado` até final → `consultarFactura` → caso rejeitado e correcção com `documentStatus C` → lote de 30 → erros forçados (E04, E12, E22, assinatura inválida).
-7. Guardar evidências (pedido sem segredos, resposta, data) em `docs/compliance/homologacao/`.
+7. Guardar evidências (pedido sem segredos, resposta, data) em `docs/compliance/homologacao/`. Guia do ensaio, regras do que nunca entra e modelo do registo: `docs/compliance/homologacao/README.md` e `modelo-evidencia.md` (F10, 08/12/2026).
 8. Só com aprovação oficial: configurar produção (`AGT_ALLOW_PRODUCTION=true`).
 
 **Estado real: não iniciado.** O que existe, o que falta e a ordem proposta depois da resposta da AGT de 07/12/2026: `plano-homologacao.md`.

@@ -137,7 +137,7 @@ O clique no botão só se exercita nos testes de domínio e de integração: o s
 | F7 | Correcção de um rejeitado (documento novo com `documentStatus C` e `rejectedDocumentNo`) a partir da interface | Passo do plano de homologação (`testing.md` 6) | Não. **Feito a 08/12/2026** (decisões D1 a D3) |
 | F8 | `consultarFactura` e reconciliação diária com `listarFacturas` | Passo do plano de homologação; documentos sem estado final | Parcial: `listarFacturas` é P-AGT-03 e P-AGT-05 |
 | F9 | Secção «Informação fiscal» no detalhe do documento (estado, `requestID`, mensagens oficiais, histórico), sem dados técnicos nem assinaturas | `architecture.md` §6 | Não |
-| F10 | Guia do ensaio em homologação e pasta de evidências sem segredos (`docs/compliance/homologacao/`) | `testing.md` 7 | Não |
+| F10 | Guia do ensaio em homologação e pasta de evidências sem segredos (`docs/compliance/homologacao/`) | `testing.md` 7 | Não. **Feito a 08/12/2026** (`docs/compliance/homologacao/`) |
 | F11 | Configuração de homologação: hoje `loadAgtConfig` exige `AGT_SOFTWARE_VALIDATION_NUMBER` fora de `mock`, mas esse número só vem com a certificação | Pode impedir o arranque em homologação | **Sim:** ver no portal o que se usa em testes; não se inventa um valor |
 
 ## B. Análise legal e fiscal
@@ -165,7 +165,7 @@ Primeiro o que **não depende da AGT**, testado com `mock` e fixtures identifica
 2. **F2 e F3:** tarefas de submissão e de consulta de estado no `instrumentation-node.ts`, desligadas quando `AGT_ENVIRONMENT=disabled`. Testes: idempotência, reenvio com o mesmo UUID, dois trabalhadores ao mesmo tempo, retomar depois de reiniciar, desistência.
 3. **F4:** emissão ligada à série em `homologation`, só para as empresas do ensaio; produção sem alteração. Testes: a produção continua bloqueada, o número sai da série, nada sai para a rede. Feito a 07/12/2026; o `mock` ficou de fora porque não tem séries verdadeiras.
 4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e na base descartável (o `mock` não tem séries). F9 e F7 feitos a 08/12/2026.
-5. **F10:** guia do ensaio e modelo das evidências.
+5. **F10:** guia do ensaio e modelo das evidências. Feito a 08/12/2026: `docs/compliance/homologacao/README.md` (o que nunca entra na pasta e o comando que o verifica, onde corre o ensaio, pré-requisitos com o estado, passos E1 a E10 com o que se confirma e que P-AGT podem fechar) e `modelo-evidencia.md`. O ensaio não começou.
 
 Depois, **com o acesso ao portal de homologação**:
 

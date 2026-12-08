@@ -355,6 +355,7 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 
 | Data | Versão | Vinha de | Migrações aplicadas | Notas |
 |---|---|---|---|---|
+| 08/12/2026 | `8867f27` | `a05a126` | `20261208100000_document_agt_correction` (só aditiva: coluna vazia, índice, chave estrangeira, verificação e nova versão do `document_guard`; a única pendente no `status`) | Cópia com o `backup.sh` antes. «Informação fiscal» (F9) e correcção de um rejeitado (F7); nada aparece porque nenhum documento tem número da AGT (`AGT_ENVIRONMENT=disabled`). `status` «up to date» no servidor; saúde `ok`, página inicial e entrada 200, conferidas de fora. Voltar atrás: `APP_VERSION=a05a126` |
 | 08/12/2026 | `a05a126` | `1a4bd55` | `20261207100000_agt_submissions` (só aditiva; a única pendente no `status`) | Cópia `20261208-064212` enviada para a Backblaze antes. Rodapé com `suporte@` e `info@` (D-36) e emissão AGT de homologação (fica fechada: `AGT_ENVIRONMENT=disabled`). Saúde `ok` e rodapé conferidos de fora. Voltar atrás: `APP_VERSION=1a4bd55` |
 
 ## 4. Pendente nesta fase

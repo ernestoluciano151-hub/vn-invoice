@@ -207,5 +207,5 @@ Cada operação valida no servidor: empresa activa da sessão → NIF do tenant 
 ## 6. Interface Liquid Glass
 
 - Listagem: `AgtStatusBadge` com os 7 estados visíveis (rascunho, a aguardar submissão, submetido, a aguardar validação, validado pela AGT, rejeitado, correcção necessária). O selo "Validado pela AGT" só existe quando `agt_state = validated`.
-- Detalhe do documento: secção "Informação fiscal" (estado, data de submissão, identificador da submissão, `requestID`, resultado, mensagens oficiais, histórico). Sem payloads assinados nem dados técnicos internos.
+- Detalhe do documento: secção "Informação fiscal" (estado, data de submissão, identificador da submissão, `requestID`, resultado, mensagens oficiais, histórico). Sem payloads assinados nem dados técnicos internos. **Feito a 08/12/2026 (F9):** `components/documents/fiscal-info-card.tsx`, com a etiqueta na lista (`plano-homologacao.md`, passo 4).
 - Editor de emissão: enquanto a integração estiver `disabled`, mostra "Comunicação à AGT não configurada" em vez de prometer comunicação.

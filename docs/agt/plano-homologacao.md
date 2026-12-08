@@ -78,6 +78,17 @@ Leituras [HIP] da parte 2, a confirmar em homologação:
 - O ano da série é o ano da data do documento.
 - As séries de contingência não entram na escolha automática (ficam para o modo de contingência).
 
+**Passo 4, F9 feito a 08/12/2026 (aprovado pelo responsável com as decisões D1 a D4 do passo 4), só com testes locais; nada falou com a AGT:**
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Decisões puras | `src/modules/agt/submission/fiscal-info.ts` | Monta a «Informação fiscal» a partir das linhas guardadas: estado, número da AGT, ambiente, cada pedido (data, `requestID`, estado em palavras, resultado V/I, erros oficiais só com código e descrição, tal como vieram) e as últimas 20 trocas. Nunca passa o corpo assinado, as assinaturas nem as respostas em bruto |
+| Leituras | `src/modules/agt/submission/fiscal-info-repository.ts`, `src/app/app/agt-actions.ts` | `loadFiscalInfo` e `loadAgtStates`, com a guarda `invoice:view` e o cliente preso à empresa da sessão; só se pedem as colunas que se mostram |
+| Interface | `src/components/documents/fiscal-info-card.tsx`, `document-detail.tsx`, `documents-manager.tsx` | Cartão «Informação fiscal» no detalhe, só em documentos com número da AGT, com a etiqueta «Ambiente de testes da AGT» em homologação e as dúvidas no «?»; etiqueta do estado na AGT na lista de documentos. Um documento por enviar diz «Ainda não foi enviado à AGT.» |
+| Testes | `tests/agt/fiscal-info.test.ts` (6), `tests/integration/agt-submissions.int.ts` (+1), `e2e/fiscal-info.spec.ts` | Filtro do que se mostra, ordem e limite do histórico, isolamento entre empresas, documento sem série da AGT; no e2e, uma série e um pedido de teste escritos na base descartável pelas transições da tarefa |
+
+Em produção nada muda: nenhum documento lá tem número da AGT, por isso o cartão e a etiqueta não aparecem. Decisões do passo 4 (08/12/2026): **D1** corrigir um rejeitado fica para o proprietário e o administrador; **D2** a ligação «corrige o documento X» guarda-se numa coluna nova (migração só aditiva, a mostrar antes de aplicar); **D3** notas de crédito e de débito sobre um rejeitado ficam recusadas até à resposta da AGT; **D4** pendências P-AGT-19 (`REGISTO_DE_CONFORMIDADE.md`) e F-22 (`docs/consolidacao/06`). Falta o F7.
+
 **Ainda por fazer depois do F4:** QR e menções da AGT no PDF (adiado até ler os modelos de documentos do Portal do Parceiro de homologação); pedido de séries no backoffice (F5, à espera do acesso ao portal); chave do contribuinte guardada (F6); ligação da tarefa de submissão ao arranque do servidor (precisa do F6 para assinar); escolha da série no editor, se alguma empresa tiver mais de uma série livre.
 
 ## A. Análise
@@ -141,7 +152,7 @@ Primeiro o que **não depende da AGT**, testado com `mock` e fixtures identifica
 1. **F1:** migração das submissões e do histórico, repositório e testes de isolamento e de só acrescentar. *Precisa de autorização (base de dados).*
 2. **F2 e F3:** tarefas de submissão e de consulta de estado no `instrumentation-node.ts`, desligadas quando `AGT_ENVIRONMENT=disabled`. Testes: idempotência, reenvio com o mesmo UUID, dois trabalhadores ao mesmo tempo, retomar depois de reiniciar, desistência.
 3. **F4:** emissão ligada à série em `homologation`, só para as empresas do ensaio; produção sem alteração. Testes: a produção continua bloqueada, o número sai da série, nada sai para a rede. Feito a 07/12/2026; o `mock` ficou de fora porque não tem séries verdadeiras.
-4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e com `mock`.
+4. **F9 e F7:** «Informação fiscal» no detalhe e correcção de um rejeitado. Testes e2e na base descartável (o `mock` não tem séries). F9 feito a 08/12/2026; F7 por fazer.
 5. **F10:** guia do ensaio e modelo das evidências.
 
 Depois, **com o acesso ao portal de homologação**:

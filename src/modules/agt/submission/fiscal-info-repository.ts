@@ -1,0 +1,44 @@
+/**
+ * Leituras da «Informação fiscal» (F9, infraestrutura). Recebe sempre o cliente preso à empresa activa
+ * (`scopedToTenant`): um documento de outra empresa não existe para quem pergunta. Só se pedem as colunas
+ * que se mostram; o corpo assinado e as respostas em bruto nem saem da base.
+ */
+import type { scopedToTenant } from "../../tenancy/tenant-client.ts";
+import { buildFiscalInfo, isAgtIssuedState, type AgtIssuedState, type FiscalInfoView } from "./fiscal-info.ts";
+
+type TenantClient = ReturnType<typeof scopedToTenant>;
+
+export async function readFiscalInfo(db: TenantClient, documentId: string): Promise<FiscalInfoView | null> {
+  const document = await db.document.findFirst({
+    where: { id: documentId },
+    select: { agtState: true, agtDocumentNo: true, agtSeries: { select: { environment: true } } },
+  });
+  if (!document?.agtState) return null;
+  const links = await db.agtSubmissionDocument.findMany({
+    where: { documentId },
+    select: {
+      documentStatus: true,
+      errors: true,
+      submission: {
+        select: {
+          createdAt: true,
+          status: true,
+          requestId: true,
+          events: { select: { service: true, outcome: true, httpStatus: true, createdAt: true } },
+        },
+      },
+    },
+  });
+  return buildFiscalInfo({
+    document: { agtState: document.agtState, agtDocumentNo: document.agtDocumentNo, environment: document.agtSeries?.environment ?? null },
+    submissions: links.map((l) => ({ ...l.submission, documentStatus: l.documentStatus, errors: l.errors })),
+  });
+}
+
+/** Estado na AGT de cada documento numerado com série da AGT, para a lista de documentos. */
+export async function readAgtStates(db: TenantClient): Promise<Record<string, AgtIssuedState>> {
+  const rows = await db.document.findMany({ where: { agtState: { not: null } }, select: { id: true, agtState: true } });
+  const out: Record<string, AgtIssuedState> = {};
+  for (const r of rows) if (isAgtIssuedState(r.agtState)) out[r.id] = r.agtState;
+  return out;
+}

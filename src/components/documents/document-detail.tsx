@@ -60,6 +60,7 @@ import { PrintablePaper } from "./printable-paper";
 import { ReceiptPaper } from "./receipt-paper";
 import { ReasonDialog } from "./reason-dialog";
 import { SendDocumentDialog } from "./send-document-dialog";
+import { FiscalInfoCard } from "./fiscal-info-card";
 import { documentTotals, formatDateTime, paperData } from "./document-view";
 
 const EVENT_LABEL: Record<DocumentEvent["action"], string> = {
@@ -318,6 +319,9 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
               </p>
             </div>
           )}
+
+          {/* Estado na AGT: só documentos com número da AGT (a pró-forma e o rascunho não vão para a AGT). */}
+          {!isDraft && !type.nonFiscal && <FiscalInfoCard documentId={doc.id} />}
 
           {balance && (
             <GlassCard aria-labelledby="balance-title" className="flex flex-col gap-3">

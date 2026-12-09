@@ -104,3 +104,39 @@ A integração continua desligada (`AGT_ENVIRONMENT=disabled`). Nada de cálculo
 2. I-29 e P-AGT-17: o arredondamento por excesso de `debitAmount` e o truncamento de `creditAmount` aplicam-se ao montante da linha? E o cálculo do bruto e do desconto (quantidade × preço) segue que regra?
 3. P-AGT-18: quando sai a especificação do `anularFactura`, e se a certificação a exige.
 4. RC e RG: confirmar que o recibo de pagamento de um contribuinte fora do Regime de Caixa do IVA é o RG.
+
+## 5. Releitura de 10/12/2026 (aviso do portal de homologação)
+
+> **Não é homologação nem certificação.** Leitura da documentação pública, feita no Chrome (o site responde a pedidos automáticos com uma página de verificação, que não se contornou).
+
+**Porquê:** a página inicial do Portal do Parceiro de homologação avisa que, desde 1 de Setembro, só o Schema 2 é suportado, o arredondamento vai até 10 casas decimais e passou a existir a «Fatura de Exportação» (`docs/compliance/esclarecimentos/2026-12-08-agt-homologacao.md`). Procurou-se cada aviso nas 15 páginas da v2 pública.
+
+**Método e limites:** os 15 ficheiros têm agora `Last-Modified` de 02/12/2026 (eram de 03/09/2026 a 05/11/2026). O texto de 05/11 não foi guardado e a página não está no Wayback Machine, por isso a comparação faz-se com o que os nossos documentos registaram (este ficheiro, `technical-analysis.md` e `plano-homologacao.md`), não linha a linha. Uma data nova pode ser só uma republicação.
+
+### Os três avisos
+
+| Aviso | O que diz a v2 pública | O que o VN INVOICE já faz | Fica por fazer |
+|---|---|---|---|
+| Só o Schema 2 | Todos os exemplos e tabelas pedem `schemaVersion` «2.0» | Envia «2.0» por omissão (`config/environments.ts`; só muda se `AGT_SCHEMA_VERSION` for definida) | Confirmar no servidor de ensaio que `AGT_SCHEMA_VERSION` não está definida ou é «2.0» |
+| 10 casas decimais | Secção «Regra de cálculo com arredondamentos»: `valorBase = unitPrice × quantity` **truncado à 10.ª casa**; o imposto da linha é `taxPercentage × valorBase` **arredondado para cima ao cêntimo**; `debitAmount`/`creditAmount` têm de coincidir com `quantity × unitPrice` **truncado à 2.ª casa** | Aplicado na conversão desde 07/12/2026 (`mapping/from-stored-document.ts`): o documento cujos valores congelados não batem com estas fórmulas não sai (P-AGT-17). Nada no cálculo do Fiscal Engine mudou | O aviso confirma a regra. P-AGT-17 continua aberto: o motor arredonda bruto e desconto ao meio, por isso alguns documentos ficam retidos em vez de acertados. Mudar o cálculo exige autorização e o teste de equivalência |
+| «Fatura de Exportação» | **Não há tipo de documento novo**: a lista continua com os 18 códigos. A exportação só aparece no objecto `currency`: «deverá ser especificada para facturas relativas a exportações», e `currencyCode` «AOA» é assumido como factura de exportação (I-15) | A conversão recusa documentos noutra moeda e clientes fora de Angola, por isso nenhuma exportação é enviada. A «Fatura de Exportação» não estava na lista do formulário de produção | Ver se o formulário de homologação a mostra como tipo próprio e, se sim, perguntar o código à AGT. Não entra no registo sem código oficial |
+
+### Outras coisas vistas nesta leitura
+
+- **I-30 (nova): CET.** A tabela de cenários tem um imposto «CET» (NOR 5%, cenário 17; ISE, cenário 18), com a fórmula `valorBase × quantity × taxPercentage` arredondada para cima. O `taxType` do campo `taxes` continua a admitir só IVA, IS, IEC, CEOC e NS, e a página não diz o que é o CET. Nada a fazer no código; pergunta à AGT e ao contabilista.
+- **I-31 (nova): arredondamento das divisas.** No campo `currencyAmount` o arredondamento é «matemático» (meio para cima: 100,125 → 100,13); na secção «divisas» da mesma página é a regra ISO 80000-1 (meio para o par: 100,125 → 100,12). Sem impacto hoje, porque só se enviam documentos em kwanzas.
+- **I-29 reforçada:** na secção do cálculo, o `debitAmount` diz «arredondado por excesso», mas os exemplos que lá estão são de truncamento (23,144 → 23,14; 5,9999999 → 5,99), e o parágrafo anterior diz «truncado à 2.ª casa». A leitura de truncar as duas colunas ganha força; a conversão continua a só deixar sair a nota de crédito em que as duas leituras dão o mesmo valor.
+- **Taxas de IVA na tabela de cenários:** NOR 14% (AO) e 2% (AO-CAB); INT 7% (AO); RED 5% (AO) e 1% (AO-CAB); OUT com a taxa preenchida; ISE. Só a de 14% tem código oficial no catálogo (IVA-RATE-01, NOR). A linha de 2% em Cabinda não está no registo de regras fiscais. **Nenhuma taxa é activada nem muda de estado**; fica para o contabilista.
+- **Isenções de IVA (anexo):** conferidas outra vez com `agt-exemption-reasons.ts`: os 38 códigos, as menções e as descrições são iguais. Nada a mudar.
+- **Sem mudanças encontradas** no que registámos de `obterEstado`, `listarFacturas`, `consultarFactura`, séries, `validarDocumento`, chaves e QR: as palavras dos avisos não aparecem nessas páginas, e os pontos I-25 a I-29 continuam lá.
+
+### Conclusão
+
+Dos três avisos, dois já estão cobertos pelo código (Schema 2 e as 10 casas) e um não chega a afectar o envio (exportação, porque não se envia moeda estrangeira). O P-AGT-17 não fecha: a AGT confirma a regra dela, mas o nosso cálculo continua diferente em alguns casos. A documentação técnica do portal de homologação pode trazer mais do que a pública; a leitura dela continua a ser o primeiro passo quando houver acesso.
+
+### Perguntas a juntar ao email técnico (depois de ler a documentação de homologação)
+
+5. A «Fatura de Exportação» é um tipo de documento com código próprio ou só uma factura com o objecto `currency`?
+6. I-30: o que é o CET e se pode ser usado no `taxType`.
+7. I-31: no `currencyAmount` vale o arredondamento «matemático» ou o ISO 80000-1?
+8. Confirmar que «10 casas decimais» do aviso é a regra do `valorBase` truncado à 10.ª casa, e não outra (por exemplo, a precisão do `unitPrice` ou da `quantity`).

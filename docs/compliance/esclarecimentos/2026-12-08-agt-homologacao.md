@@ -30,7 +30,7 @@ Com a sessão do representante legal iniciada, no navegador da aplicação e no 
 - «Facturação Electrónica», «Solicitar registo de software» abre a janela «Representação Legal» com «Não existe(m) representante(s) Legal(ais)», também ao pesquisar pelo NIF 5002174308. Só há «Conta Própria».
 - «Mudar Representação», no menu do perfil, mostra a mesma lista vazia.
 - O Portal do Contribuinte de homologação (`quiosqueagt.hml.minfin.gov.ao/facturacao-eletronica`) responde «403 Forbidden».
-- A página inicial avisa que, desde 1 de Setembro, só o Schema 2 é suportado, o arredondamento vai até 10 casas decimais e passou a existir a «Fatura de Exportação». Por confirmar na documentação técnica de homologação antes do ensaio.
+- A página inicial avisa que, desde 1 de Setembro, só o Schema 2 é suportado, o arredondamento vai até 10 casas decimais e passou a existir a «Fatura de Exportação». Por confirmar na documentação técnica de homologação antes do ensaio. A documentação pública v2 foi relida a 10/12/2026 com estes três avisos em mente (`docs/agt/v2-diferencas.md` §5).
 
 Não se usou «Conta Própria» (o software ficaria em nome pessoal, não da empresa) nem «Gerenciar Representante» (altera a conta na AGT).
 

@@ -167,6 +167,8 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 
 **Resposta e seguimento (07/12/2026):** a AGT respondeu ao pedido do XSD com os requisitos da certificação no novo modelo, entre eles a **Certidão de Conformidade Tributária válida**, e com o endereço do Portal do Parceiro de homologação (`https://portaldoparceiro.hml.minfin.gov.ao/`). O responsável respondeu no mesmo dia a pedir a confirmação do NIF colectivo, a sincronização do NIF 5002174308 entre os dois portais e o acesso às APIs e às chaves e NIFs de teste. Detalhe em `docs/compliance/esclarecimentos/2026-12-07-agt-produtores.md`.
 
+**Resposta e seguimento (08/12/2026):** a AGT confirmou que a certificação se faz no portal de **homologação** (registo, todos os cenários de teste às APIs, formulário da consulta de NIF e certificado de homologação) e que a empresa precisa de representante legal no Portal do Contribuinte. No portal de homologação a representação da empresa não aparece; o responsável pediu no mesmo dia a sua activação, o acesso ao WebService de teste e o destino do pedido de produção. Detalhe em `docs/compliance/esclarecimentos/2026-12-08-agt-homologacao.md`.
+
 ## 7. O que a aplicação ainda precisa antes de a AGT a testar
 
 - **A integração com a AGT está desligada** (`AGT_ENVIRONMENT=disabled`) e a Fase 9 espera pela certificação (decisão de 05/11/2026). Se a certificação exigir emissão em homologação (pergunta 2 do §6), **a ordem tem de mudar:** a Fase 9 em homologação vem antes da certificação, sempre com credenciais de testes e nunca de produção.
@@ -209,6 +211,8 @@ Feito pelo responsável em `portaldoparceiro.minfin.gov.ao`, «Facturação Elec
 **O par de testes** (`agt-software-hml.pub.pem`, SHA-256 `675ee68165e71c3ad2a27c8c9b562d65992760682b6d5eba8570d31e9de62b44`) é outro e ainda não foi registado. Vai para o Portal do Parceiro de homologação.
 
 **Isto não é certificação.** O software continua não certificado, a integração com a AGT continua desligada em produção e nada se envia à AGT até haver `softwareValidationNumber` e autorização.
+
+**Resposta da AGT (08/12/2026):** a certificação faz-se em homologação; o destino deste pedido de produção foi perguntado no mesmo dia (`docs/compliance/esclarecimentos/2026-12-08-agt-homologacao.md`).
 
 **Perguntas a fazer à AGT:**
 - Se os 6 tipos previstos têm de ser demonstrados no ensaio de homologação antes da certificação ou se podem ser certificados mais tarde sem novo pedido.

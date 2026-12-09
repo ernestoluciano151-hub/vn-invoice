@@ -77,6 +77,8 @@ Estes pontos **bloqueiam** a implementação definitiva da parte afectada até e
 | I-27 | Consultar Estado | Exemplo de resposta tem `requestErrorList` (não está na tabela de `statusResult`) e é JSON inválido (falta vírgula). |
 | I-28 | Listar Facturas (v2) | Os campos assinados passam a incluir `requestedPage`, mas o parâmetro de entrada chama-se `page`. |
 | I-29 | Registar Factura (v2) | `debitAmount` arredondado por excesso e `creditAmount` truncado, com exemplos sob o cabeçalho «Valor do taxContribution». A lista de tipos tem uma nota (*) sobre o Regime de Caixa sem asterisco em nenhum código (na página «Listar Facturas» está no RC, «Recibo de Caixa»). |
+| I-30 | Registar Factura (v2, lida a 10/12/2026) | A tabela de cenários tem o imposto «CET» (NOR 5%, cenários 17 e 18), que não consta dos valores do `taxType` (IVA, IS, IEC, CEOC, NS) nem é explicado. |
+| I-31 | Registar Factura (v2, lida a 10/12/2026) | `currencyAmount`: arredondamento «matemático» (100,125 → 100,13); secção «divisas»: ISO 80000-1, meio para o par (100,125 → 100,12). |
 
 **Nota sobre `iat` [HIP]** (antes I-05): o texto pede um objecto "contendo apenas os campos exigidos"; os exemplos usam bibliotecas JWT genéricas, algumas das quais acrescentam claims como `iat` por omissão. A doc. não diz se claims extra são toleradas — a implementação assina só os campos listados.
 

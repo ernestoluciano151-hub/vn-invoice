@@ -101,6 +101,18 @@ Em produção nada muda: nenhum documento lá tem número da AGT, por isso o car
 
 O clique no botão só se exercita nos testes de domínio e de integração: o servidor dos e2e não tem a empresa do teste em `AGT_TRIAL_TENANT_IDS`, e o e2e confirma que aí o botão não aparece. Fica por responder a P-AGT-19 (o que a correcção pode mudar) e a F-22 (efeito do rejeitado na conta do cliente: até lá, o rejeitado continua a contar como emitido e por pagar).
 
+**F8 parte 1, consulta com `consultarFactura` (feito a 10/12/2026):** aprovado pelo responsável com três decisões: o E93 («documento desconhecido») **fica como está e vai a revisão**; cada consulta fica numa **tabela nova, só de acrescentar**; há um **botão «Consultar na AGT», com o selo P**. Só testes locais com uma AGT falsa; nada falou com a AGT.
+
+| Camada | Ficheiros | O que faz |
+|---|---|---|
+| Base | migração `20261210100000_agt_document_check` (só aditiva; aplicada nas bases locais de testes e de desenvolvimento) | Tabela `agt_document_check`: cada consulta tal como foi e veio, a decisão e o V/P; só de acrescentar (trigger), sem `TRUNCATE`; só para um documento com esse número da AGT e do mesmo ambiente da série; consulta manual com quem a pediu |
+| Domínio | `src/modules/agt/submission/consult.ts` | `decideAfterConsult`: V ou P valida; E93 fica e vai a revisão; resposta sem V/P ou de outro documento fica por rever; E97, E98, 429, 5xx, 404 e rede tentam noutra volta; E94, E08, E39, E40, 401 e 403 são erro de configuração. `promotionSteps`: só «issued_pending_submission», «submitted» e «pending_validation» sobem a «validated», pelos passos da máquina de estados |
+| Servidor | `submission/document-check.ts`, `submission/submission-worker.ts` (`reconcile`), `keys/key-provider.ts` | Consulta assinada com a chave do contribuinte, gravada e aplicada na mesma transacção, relendo o estado; a reconciliação consulta, no máximo uma vez por dia cada um, os documentos de pedidos abandonados e os que o resultado final deixou por resolver (E09 ou fora da lista), e pára a volta se a AGT pedir para abrandar. Até ao F6 não há chave do contribuinte no servidor: o botão diz-o (`UnavailableTaxpayerKeyProvider`) e nada sai |
+| Interface | `fiscal-info.ts`, `fiscal-info-repository.ts`, `fiscal-info-card.tsx`, `agt-actions.ts` (`consultAtAgt`) | Botão «Consultar na AGT» só para o proprietário e o administrador e só com a emissão da AGT aberta para a empresa, no máximo uma consulta manual por minuto; selo «Válido com penalização» com o motivo oficial; selo «Em revisão» quando a última consulta não confirmou um documento à espera; consultas no histórico; duas perguntas novas no «?» |
+| Testes | `tests/agt/consult.test.ts` (7), `tests/agt/fiscal-info.test.ts` (+3), `tests/integration/agt-submissions.int.ts` (+4), `e2e/fiscal-info.spec.ts` (+1 passo, 1 alterado) | Decisões, passos, P à vista, E93 em revisão e nova consulta só no dia seguinte, abrandar, isolamento entre empresas, sem chave nada sai, tabela só de acrescentar e guardas da base |
+
+Fica por fazer no F8: a reconciliação diária com `listarFacturas` (P-AGT-03 e P-AGT-05) e o que fazer a um pedido abandonado antes de chegar à AGT, que hoje só a revisão resolve. A tarefa continua sem ligação ao arranque do servidor (precisa do F6). A documentação não diz o que a consulta devolve para um documento rejeitado; fica para a AGT.
+
 **Ainda por fazer depois do F4:** QR e menções da AGT no PDF (adiado até ler os modelos de documentos do Portal do Parceiro de homologação); pedido de séries no backoffice (F5, à espera do acesso ao portal); chave do contribuinte guardada (F6); ligação da tarefa de submissão ao arranque do servidor (precisa do F6 para assinar); escolha da série no editor, se alguma empresa tiver mais de uma série livre.
 
 ## A. Análise
@@ -135,7 +147,7 @@ O clique no botão só se exercita nos testes de domínio e de integração: o s
 | F5 | Pedido e listagem de séries a funcionar em homologação | Sem série não há número | **Sim:** P-AGT-03 e P-AGT-05 (o portal de homologação deve trazer a documentação) |
 | F6 | Chave do contribuinte de teste guardada no servidor, cifrada, por empresa e NIF | Assina o documento e o pedido | **Sim:** chaves e NIFs de teste do portal; em produção, P-AGT-09 e J-09 |
 | F7 | Correcção de um rejeitado (documento novo com `documentStatus C` e `rejectedDocumentNo`) a partir da interface | Passo do plano de homologação (`testing.md` 6) | Não. **Feito a 08/12/2026** (decisões D1 a D3) |
-| F8 | `consultarFactura` e reconciliação diária com `listarFacturas` | Passo do plano de homologação; documentos sem estado final | Parcial: `listarFacturas` é P-AGT-03 e P-AGT-05 |
+| F8 | `consultarFactura` e reconciliação diária com `listarFacturas` | Passo do plano de homologação; documentos sem estado final | Parcial: `listarFacturas` é P-AGT-03 e P-AGT-05. **`consultarFactura` feito a 10/12/2026** (parte 1) |
 | F9 | Secção «Informação fiscal» no detalhe do documento (estado, `requestID`, mensagens oficiais, histórico), sem dados técnicos nem assinaturas | `architecture.md` §6 | Não |
 | F10 | Guia do ensaio em homologação e pasta de evidências sem segredos (`docs/compliance/homologacao/`) | `testing.md` 7 | Não. **Feito a 08/12/2026** (`docs/compliance/homologacao/`) |
 | F11 | Configuração de homologação: hoje `loadAgtConfig` exige `AGT_SOFTWARE_VALIDATION_NUMBER` fora de `mock`, mas esse número só vem com a certificação | Pode impedir o arranque em homologação | **Sim:** ver no portal o que se usa em testes; não se inventa um valor |

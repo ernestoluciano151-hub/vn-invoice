@@ -20,7 +20,7 @@ import type { StoredDocument } from "../../src/modules/documents/stored.ts";
 import type { InvoiceDraft } from "../../src/modules/invoicing/domain/draft.ts";
 import { scopedToTenant } from "../../src/modules/tenancy/tenant-client.ts";
 import { AgtConfigError, loadAgtConfig } from "../../src/modules/agt/config/environments.ts";
-import { InMemoryTaxpayerKeyProvider } from "../../src/modules/agt/keys/key-provider.ts";
+import { InMemoryTaxpayerKeyProvider, UnavailableTaxpayerKeyProvider } from "../../src/modules/agt/keys/key-provider.ts";
 import type { IssuedDocumentForAgt } from "../../src/modules/agt/mapping/register-invoice.ts";
 import { SigningKey, verifyJws } from "../../src/modules/agt/signing/jws.ts";
 import { agtDocumentColumns } from "../../src/modules/agt/series/allocator.ts";
@@ -28,6 +28,7 @@ import { parseSeriesFEResult } from "../../src/modules/agt/series/series-result.
 import { allocateAgtNumber, recordSeriesRequest, storeAuthorisedSeries } from "../../src/modules/agt/series/series-repository.ts";
 import { SUBMISSION_TRANSITIONS, type SubmissionStatus } from "../../src/modules/agt/submission/outcomes.ts";
 import { createAgtSubmissionWorker, type AgtDocumentSource } from "../../src/modules/agt/submission/submission-worker.ts";
+import { checkDocumentAtAgt } from "../../src/modules/agt/submission/document-check.ts";
 import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
 import { readAgtStates, readFiscalInfo } from "../../src/modules/agt/submission/fiscal-info-repository.ts";
 import { issuanceTotals } from "../../src/modules/fiscal-engine/issuance.ts";
@@ -650,5 +651,145 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     const local = issuedDoc("LOCAL", 1);
     await dbA.document.create({ data: { tenantId: a.tenantId, id: local.id, ...documentColumns(local) } });
     assert.equal(await readFiscalInfo(dbA, local.id), null);
+  });
+  // F8: reconciliação com consultarFactura. As respostas têm a forma da AGT-FE v2 «Consultar Factura»; nenhuma veio da AGT.
+  const tinyPolicy = { initialDelayMs: 1_000, multiplier: 1, maxDelayMs: 1_000, maxAttempts: 2, throttleMultiplier: 1 };
+  const docNoOf = async (c: Company, id: string) => (await scopedToTenant(base, c.tenantId).document.findFirst({ where: { id }, select: { agtDocumentNo: true } }))!.agtDocumentNo!;
+  const checksOf = (c: Company, id: string) => scopedToTenant(base, c.tenantId).agtDocumentCheck.findMany({ where: { documentId: id }, orderBy: { createdAt: "asc" } });
+
+  test("F8: abandonado na consulta de estado, a AGT diz P: fica validado, com a consulta gravada e a penalização à vista", async () => {
+    const a = await newCompany();
+    const [id] = await issue(a, 1);
+    const docNo = await docNoOf(a, id);
+    const { w, calls } = worker([a], (call) => {
+      if (call.service === "registarFactura") return { status: 200, body: { requestID: "202600000000801" } };
+      if (call.service === "obterEstado") return { status: 503, body: null };
+      return { status: 200, body: { documentNo: call.body.documentNo, validationStatus: "P", customerAcceptance: "N" } };
+    }, { pollPolicy: tinyPolicy });
+    await w.prepare();
+    await w.processDue();
+    assert.deepEqual(await w.reconcile(), { checked: 0, validated: 0, review: 0, retry: 0, skipped: 0 }, "um pedido por acabar não se reconcilia");
+    advance(61_000);
+    await w.processDue();
+    advance(2_000);
+    assert.equal((await w.processDue()).gaveUp, 1);
+    assert.deepEqual(await states(a, [id]), ["submitted"]);
+
+    assert.deepEqual(await w.reconcile(), { checked: 1, validated: 1, review: 0, retry: 0, skipped: 0 });
+    assert.deepEqual(await states(a, [id]), ["validated"]);
+    const consult = calls.find((c) => c.service === "consultarFactura")!;
+    assert.equal(consult.body.documentNo, docNo);
+    assert.equal(consult.body.taxRegistrationNumber, a.nif);
+    assert.equal(verifyJws(consult.body.jwsSignature as string, a.taxPublic).valid, true);
+    const [check] = await checksOf(a, id);
+    assert.equal(check.decision, "validated");
+    assert.equal(check.validationStatus, "P");
+    assert.equal(check.origin, "automatic");
+    assert.equal(check.requestedBy, null);
+    assert.equal(check.environment, "homologation");
+    assert.deepEqual(check.requestBody, consult.body, "fica gravado exactamente o que saiu");
+
+    const info = (await readFiscalInfo(scopedToTenant(base, a.tenantId), id))!;
+    assert.equal(info.state, "validated");
+    assert.equal(info.penalty, true);
+    // As trocas de envio têm a hora da base e as consultas a do relógio do teste: procura-se a linha, sem ordem.
+    assert.ok(info.events.some((e) => e.label === "Consultado na AGT: válido com penalização"));
+
+    assert.deepEqual(await w.reconcile(), { checked: 0, validated: 0, review: 0, retry: 0, skipped: 0 }, "um validado não volta a ser consultado");
+    const db = scopedToTenant(base, a.tenantId);
+    const key = { tenantId_id: { tenantId: a.tenantId, id: check.id } };
+    await rejectsWith(db.agtDocumentCheck.update({ where: key, data: { decision: "unknown", validationStatus: null } }), "42501");
+    await rejectsWith(db.agtDocumentCheck.delete({ where: key }), "42501");
+  });
+
+  test("F8: abandonado no envio e E93 na consulta: fica como está, vai a revisão e só volta a ser consultado no dia seguinte", async () => {
+    const a = await newCompany();
+    const [id] = await issue(a, 1);
+    const docNo = await docNoOf(a, id);
+    let consults = 0;
+    const { w } = worker([a], (call) => {
+      if (call.service === "registarFactura") return { status: 503, body: null };
+      consults += 1;
+      return { status: 400, body: { errorList: [{ idError: "E93", descriptionError: `Documento desconhecido (${docNo})` }] } };
+    }, { sendPolicy: tinyPolicy });
+    await w.prepare();
+    await w.processDue();
+    advance(2_000);
+    assert.equal((await w.processDue()).gaveUp, 1);
+
+    assert.deepEqual(await w.reconcile(), { checked: 1, validated: 0, review: 1, retry: 0, skipped: 0 });
+    assert.deepEqual(await states(a, [id]), ["issued_pending_submission"]);
+    assert.ok(logs.some((m) => m.includes(docNo) && m.includes("E93") && m.includes("revisão")));
+    const info = (await readFiscalInfo(scopedToTenant(base, a.tenantId), id, false, true))!;
+    assert.equal(info.needsReview, true);
+    assert.equal(info.canConsult, true);
+    assert.equal((await checksOf(a, id))[0].decision, "unknown");
+
+    advance(60 * 60_000);
+    assert.equal((await w.reconcile()).checked, 0);
+    advance(24 * 60 * 60_000);
+    assert.equal((await w.reconcile()).checked, 1);
+    assert.equal(consults, 2);
+  });
+
+  test("F8: a AGT pede para abrandar: grava, pára a volta e não muda nada", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 2);
+    let consults = 0;
+    const { w } = worker([a], (call) => {
+      if (call.service === "registarFactura") return { status: 503, body: null };
+      consults += 1;
+      return { status: 429, body: { errorEntry: { errorCode: "E98", errorDescription: "demasiadas solicitações" } } };
+    }, { sendPolicy: tinyPolicy });
+    await w.prepare();
+    await w.processDue();
+    advance(2_000);
+    await w.processDue();
+    assert.deepEqual(await w.reconcile(), { checked: 1, validated: 0, review: 0, retry: 1, skipped: 0 });
+    assert.equal(consults, 1, "depois de um pedido para abrandar, a volta pára");
+    assert.deepEqual(await states(a, ids), ["issued_pending_submission", "issued_pending_submission"]);
+  });
+
+  test("F8: isolamento, documento de outra empresa, sem chave e guarda da base", async () => {
+    const a = await newCompany();
+    const b = await newCompany();
+    const [idA] = await issue(a, 1);
+    const [idB] = await issue(b, 1);
+    const sendFails = () => ({ status: 503, body: null });
+    for (const c of [a, b]) {
+      const { w } = worker([c], sendFails, { sendPolicy: tinyPolicy });
+      await w.prepare();
+      await w.processDue();
+    }
+    advance(2_000);
+    for (const c of [a, b]) await worker([c], sendFails, { sendPolicy: tinyPolicy }).w.processDue();
+
+    const { w, calls } = worker([a], () => ({ status: 200, body: { validationStatus: "V" } }));
+    assert.equal((await w.reconcile()).validated, 1);
+    assert.deepEqual(await states(b, [idB]), ["issued_pending_submission"], "a tarefa de uma empresa não toca na outra");
+    assert.ok(calls.every((c) => c.body.taxRegistrationNumber === a.nif));
+    const seenByB = scopedToTenant(base, b.tenantId);
+    assert.equal(await seenByB.agtDocumentCheck.count({ where: { documentId: idA } }), 0, "outra empresa não vê as consultas");
+    await assert.rejects(seenByB.agtDocumentCheck.findMany({ where: { tenantId: a.tenantId } }), /tenantId diferente/);
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_document_check"`), "42501");
+
+    const deps = { config, softwareKeys, taxpayerKeys, fetch: fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } })).fetchImpl, now: () => clock, log: (m: string) => logs.push(m) };
+    assert.deepEqual(await checkDocumentAtAgt(scopedToTenant(base, b.tenantId), b.tenantId, idA, deps, { origin: "automatic" }), { kind: "not_applicable" });
+
+    const none = fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } }));
+    const noKey = await checkDocumentAtAgt(scopedToTenant(base, b.tenantId), b.tenantId, idB, { ...deps, taxpayerKeys: new UnavailableTaxpayerKeyProvider(), fetch: none.fetchImpl }, { origin: "manual", requestedBy: "user-teste" });
+    assert.deepEqual(noKey, { kind: "no_key" });
+    assert.equal(none.calls.length, 0, "sem chave, nada sai");
+    assert.equal((await checksOf(b, idB)).length, 0);
+
+    const manual = await checkDocumentAtAgt(scopedToTenant(base, b.tenantId), b.tenantId, idB, deps, { origin: "manual", requestedBy: "user-teste" });
+    assert.equal(manual.kind === "checked" && manual.state, "validated");
+    assert.equal((await checksOf(b, idB))[0].requestedBy, "user-teste");
+
+    const dbB = scopedToTenant(base, b.tenantId);
+    const row = { documentId: idB, environment: "homologation", origin: "automatic", requestBody: {}, outcome: "timeout", decision: "retry" };
+    await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: "FT OUTRO/1", ...row } }), "23514");
+    await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: await docNoOf(b, idB), ...row, environment: "production" } }), "23514");
+    await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: await docNoOf(b, idB), ...row, decision: "validated" } }), "23514");
   });
 });

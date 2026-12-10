@@ -8,8 +8,11 @@ import { buildFiscalInfo, isAgtIssuedState, type AgtIssuedState, type FiscalInfo
 
 type TenantClient = ReturnType<typeof scopedToTenant>;
 
-/** `mayCorrect`: quem pergunta pode corrigir um rejeitado (D1) e a emissão com número da AGT está aberta. */
-export async function readFiscalInfo(db: TenantClient, documentId: string, mayCorrect = false): Promise<FiscalInfoView | null> {
+/**
+ * `mayCorrect`: quem pergunta pode corrigir um rejeitado (D1) e a emissão com número da AGT está aberta.
+ * `mayConsult`: quem pergunta pode consultar o documento na AGT (F8), nas mesmas condições.
+ */
+export async function readFiscalInfo(db: TenantClient, documentId: string, mayCorrect = false, mayConsult = false): Promise<FiscalInfoView | null> {
   const document = await db.document.findFirst({
     where: { id: documentId },
     select: {
@@ -36,12 +39,20 @@ export async function readFiscalInfo(db: TenantClient, documentId: string, mayCo
       },
     },
   });
+  const checks = await db.agtDocumentCheck.findMany({
+    where: { documentId },
+    select: { createdAt: true, decision: true, validationStatus: true },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
   return buildFiscalInfo({
     document: { agtState: document.agtState, agtDocumentNo: document.agtDocumentNo, environment: document.agtSeries?.environment ?? null },
     submissions: links.map((l) => ({ ...l.submission, documentStatus: l.documentStatus, errors: l.errors })),
     correctedBy: document.agtCorrectedBy,
     corrects: document.agtCorrects,
     mayCorrect,
+    mayConsult,
+    checks,
   });
 }
 

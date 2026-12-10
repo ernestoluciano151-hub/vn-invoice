@@ -137,6 +137,7 @@ model Organization {
   agtSeries           AgtSeries[]
   agtSeriesRequests   AgtSeriesRequest[]
   agtSubmissions      AgtSubmission[]
+  agtDocumentChecks   AgtDocumentCheck[]
 
   @@unique([slug])
   @@map("organization")
@@ -267,21 +268,22 @@ model Document {
   /// Série electrónica atribuída pela AGT (Fase 9, preparado e desligado). Nulos na pró-forma e enquanto
   /// a emissão fiscal estiver bloqueada. Depois da emissão, só o `agtState` muda, pelas transições da
   /// máquina de estados (trigger `document_guard`).
-  agtSeriesId    String?                 @map("agt_series_id") @db.Uuid
+  agtSeriesId           String?                 @map("agt_series_id") @db.Uuid
   /// Número sequencial dentro do intervalo autorizado (sem zeros à esquerda no `agtDocumentNo`).
-  agtNumber      BigInt?                 @map("agt_number")
+  agtNumber             BigInt?                 @map("agt_number")
   /// `documentNo` da AGT, ex. «FT FT6325S2C/7».
-  agtDocumentNo  String?                 @map("agt_document_no")
+  agtDocumentNo         String?                 @map("agt_document_no")
   /// Estado face à AGT (src/modules/agt/submission/state-machine.ts), nunca «validated» por omissão.
-  agtState       String?                 @map("agt_state")
-  agtSeries      AgtSeries?              @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  agtSubmissions AgtSubmissionDocument[]
+  agtState              String?                 @map("agt_state")
+  agtSeries             AgtSeries?              @relation(fields: [tenantId, agtSeriesId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  agtSubmissions        AgtSubmissionDocument[]
+  agtChecks             AgtDocumentCheck[]
   /// Documento rejeitado pela AGT que este corrige (F7: `documentStatus` C e `rejectedDocumentNo`). Espelha
   /// `draft.correction.documentId`; só um rejeitado do mesmo tipo, uma correcção por rejeitado, nunca muda depois
   /// de numerado (trigger `document_guard`, migração 20261208100000).
-  agtCorrectsDocumentId String?   @map("agt_corrects_document_id")
-  agtCorrects           Document? @relation("AgtCorrection", fields: [tenantId, agtCorrectsDocumentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  agtCorrectedBy        Document? @relation("AgtCorrection")
+  agtCorrectsDocumentId String?                 @map("agt_corrects_document_id")
+  agtCorrects           Document?               @relation("AgtCorrection", fields: [tenantId, agtCorrectsDocumentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  agtCorrectedBy        Document?               @relation("AgtCorrection")
 
   @@id([tenantId, id])
   @@unique([tenantId, series, sequence])
@@ -1201,4 +1203,34 @@ model AgtSubmissionEvent {
   @@id([tenantId, id])
   @@index([tenantId, submissionId, createdAt])
   @@map("agt_submission_event")
+}
+
+/// Cada consulta de um documento à AGT com `consultarFactura` (F8): o que foi, o que veio e a decisão
+/// (src/modules/agt/submission/consult.ts). Só de acrescentar (trigger). Evidência da homologação.
+model AgtDocumentCheck {
+  tenantId         String       @map("tenant_id")
+  id               String       @default(uuid()) @db.Uuid
+  documentId       String       @map("document_id")
+  documentNo       String       @map("document_no")
+  environment      String
+  /// automatic (reconciliação da tarefa) · manual (botão «Consultar na AGT», com `requestedBy`).
+  origin           String
+  requestedBy      String?      @map("requested_by")
+  /// Corpo enviado (sem credenciais; as assinaturas JWS não são segredos).
+  requestBody      Json         @map("request_body")
+  /// ok | agt_error | network_error | timeout (AgtHttpResult).
+  outcome          String
+  httpStatus       Int?         @map("http_status")
+  responseBody     Json?        @map("response_body")
+  /// validated · unknown (E93) · unexpected · retry · config_error.
+  decision         String
+  /// V válida · P válida com penalização; só com `decision` validated.
+  validationStatus String?      @map("validation_status") @db.Char(1)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant           Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  document         Document     @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, documentId, createdAt])
+  @@map("agt_document_check")
 }

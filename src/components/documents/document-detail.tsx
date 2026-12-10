@@ -349,7 +349,7 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
           )}
 
           {/* Estado na AGT: só documentos com número da AGT (a pró-forma e o rascunho não vão para a AGT). */}
-          {!isDraft && !type.nonFiscal && <FiscalInfoCard load={fiscal.load} onCorrect={correct} correcting={correcting} />}
+          {!isDraft && !type.nonFiscal && <FiscalInfoCard documentId={id} load={fiscal.load} onCorrect={correct} correcting={correcting} onReload={fiscal.reload} />}
 
           {balance && (
             <GlassCard aria-labelledby="balance-title" className="flex flex-col gap-3">

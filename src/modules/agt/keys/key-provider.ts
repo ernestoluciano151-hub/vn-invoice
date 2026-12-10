@@ -64,3 +64,26 @@ export class InMemoryTaxpayerKeyProvider implements TaxpayerKeyProvider {
     return entry.key;
   }
 }
+
+/**
+ * Chave do contribuinte enquanto não houver onde a guardar (F6 por fazer, docs/agt/plano-homologacao.md): recusa
+ * sempre, para a interface mostrar o estado real em vez de fingir uma consulta.
+ */
+export class UnavailableTaxpayerKeyProvider implements TaxpayerKeyProvider {
+  async getTaxpayerKey(): Promise<SigningKey> {
+    throw new KeyNotConfiguredError("A chave AGT da empresa ainda não está guardada no servidor.");
+  }
+}
+
+/** Chave do produtor a partir do ambiente (`AGT_SOFTWARE_PRIVATE_KEY_PATH`), lida só quando for precisa. */
+export function softwareKeyProviderFromEnv(env: Record<string, string | undefined>): SoftwareKeyProvider {
+  const path = env.AGT_SOFTWARE_PRIVATE_KEY_PATH?.trim();
+  if (!path) {
+    return {
+      getSoftwareKey: async () => {
+        throw new KeyNotConfiguredError("A chave do produtor não está configurada.");
+      },
+    };
+  }
+  return new FileSoftwareKeyProvider(path, env.AGT_PRIVATE_KEY_PASSPHRASE || undefined);
+}

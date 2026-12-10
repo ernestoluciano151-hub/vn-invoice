@@ -6,6 +6,7 @@
 /** Modelos com `tenantId`. Cada tabela de negócio nova entra aqui e na suite de acesso cruzado. */
 export const TENANT_SCOPED_MODELS = [
   "AuditLog",
+  "AgtDocumentCheck",
   "AgtSeries",
   "AgtSeriesRequest",
   "AgtSubmission",

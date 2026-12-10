@@ -30,7 +30,7 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | `tests/integration/agt-correction.int.ts` | Base de testes com séries de teste: percurso até à correcção numerada e convertida com C; o `document_guard` recusa corrigir um documento não rejeitado, de outro tipo ou de outra empresa, uma segunda correcção (também em simultâneo), uma série de produção e mudar a ligação depois de numerada; D1 e D3 no servidor. Nenhum pedido sai para a rede. |
 
 ## Por implementar
-QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação (F8), SAF-T.
+QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação com `listarFacturas` (F8, a consulta com `consultarFactura` está feita e testada em `tests/agt/consult.test.ts` e `tests/integration/agt-submissions.int.ts`), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.

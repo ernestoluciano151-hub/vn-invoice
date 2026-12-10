@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FilePen, Landmark } from "lucide-react";
-import { loadFiscalInfo } from "@/app/app/agt-actions";
+import { FilePen, Landmark, RefreshCw } from "lucide-react";
+import { consultAtAgt, loadFiscalInfo } from "@/app/app/agt-actions";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { GlassButton } from "@/components/ui/button";
@@ -22,6 +22,16 @@ const FISCAL_FAQ: FaqItem[] = [
     question: "O documento foi rejeitado. E agora?",
     answer:
       "Um documento rejeitado fica guardado como está e o número dele não volta a ser usado. Carregue em Corrigir com um documento novo: abrimos um rascunho do mesmo tipo, com o mesmo conteúdo e a data de hoje. Emende o que a AGT indicou e emita. O documento novo sai com outro número e indica qual foi o rejeitado. Só o proprietário e o administrador podem corrigir.",
+  },
+  {
+    question: "O que é «Válido com penalização»?",
+    answer:
+      "Quer dizer que a AGT aceitou o documento, mas registou que foi comunicado com mais de 24 horas de atraso e sem contingência aprovada pela AGT. O documento continua válido.",
+  },
+  {
+    question: "Para que serve Consultar na AGT?",
+    answer:
+      "Pergunta à AGT o estado deste documento e guarda a resposta. Se a AGT o tiver como válido, o estado passa a Validado. Se responder que não o conhece, o documento fica como está e o caso vai a revisão. Só o proprietário e o administrador podem consultar.",
   },
   {
     question: "O que são os códigos como E12?",
@@ -58,8 +68,31 @@ export function useFiscalInfo(documentId: string, enabled: boolean) {
 }
 
 /** Estado do documento face à AGT. Só aparece em documentos com número da AGT; o resto fica como estava. */
-export function FiscalInfoCard({ load, onCorrect, correcting = false }: { load: FiscalInfoLoad; onCorrect?: () => void; correcting?: boolean }) {
+export function FiscalInfoCard({
+  documentId,
+  load,
+  onCorrect,
+  correcting = false,
+  onReload,
+}: {
+  documentId: string;
+  load: FiscalInfoLoad;
+  onCorrect?: () => void;
+  correcting?: boolean;
+  onReload?: () => void;
+}) {
+  const [consulting, setConsulting] = useState(false);
+  const [consultNote, setConsultNote] = useState<{ ok: boolean; text: string } | null>(null);
   if (load.status === "idle" || load.status === "loading" || (load.status === "ready" && !load.info)) return null;
+
+  async function consult() {
+    setConsulting(true);
+    setConsultNote(null);
+    const r = await consultAtAgt(documentId);
+    setConsulting(false);
+    setConsultNote(r.ok ? { ok: true, text: r.value } : { ok: false, text: r.error });
+    if (r.ok) onReload?.();
+  }
 
   return (
     <GlassCard aria-labelledby="fiscal-info-title" className="flex flex-col gap-3">
@@ -74,17 +107,43 @@ export function FiscalInfoCard({ load, onCorrect, correcting = false }: { load: 
           {load.error}
         </p>
       ) : (
-        load.status === "ready" && load.info && <FiscalInfoBody info={load.info} onCorrect={onCorrect} correcting={correcting} />
+        load.status === "ready" &&
+        load.info && (
+          <FiscalInfoBody
+            info={load.info}
+            onCorrect={onCorrect}
+            correcting={correcting}
+            onConsult={consult}
+            consulting={consulting}
+            consultNote={consultNote}
+          />
+        )
       )}
     </GlassCard>
   );
 }
 
-function FiscalInfoBody({ info, onCorrect, correcting }: { info: FiscalInfoView; onCorrect?: () => void; correcting: boolean }) {
+function FiscalInfoBody({
+  info,
+  onCorrect,
+  correcting,
+  onConsult,
+  consulting,
+  consultNote,
+}: {
+  info: FiscalInfoView;
+  onCorrect?: () => void;
+  correcting: boolean;
+  onConsult: () => void;
+  consulting: boolean;
+  consultNote: { ok: boolean; text: string } | null;
+}) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <AgtStatusBadge state={info.state} />
+        {info.penalty && <StatusBadge tone="warning">Válido com penalização</StatusBadge>}
+        {info.needsReview && <StatusBadge tone="warning">Em revisão</StatusBadge>}
         {info.environment === "homologation" && <StatusBadge tone="demo">Ambiente de testes da AGT</StatusBadge>}
       </div>
       <p className="text-xs leading-relaxed text-ink-muted">{info.explanation}</p>
@@ -112,6 +171,17 @@ function FiscalInfoBody({ info, onCorrect, correcting }: { info: FiscalInfoView;
           </>
         )}
       </dl>
+      {info.canConsult && (
+        <GlassButton variant="glass" onClick={onConsult} disabled={consulting}>
+          <RefreshCw aria-hidden className={consulting ? "size-4 animate-spin" : "size-4"} />
+          {consulting ? "A consultar a AGT" : "Consultar na AGT"}
+        </GlassButton>
+      )}
+      {consultNote && (
+        <p role={consultNote.ok ? "status" : "alert"} className={consultNote.ok ? "text-xs leading-relaxed text-ink-muted" : "text-xs leading-relaxed text-danger-ink"}>
+          {consultNote.text}
+        </p>
+      )}
       {info.canCorrect && onCorrect && (
         <GlassButton variant="accent" onClick={onCorrect} disabled={correcting}>
           <FilePen aria-hidden className="size-4" />

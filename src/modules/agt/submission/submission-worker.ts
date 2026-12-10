@@ -10,6 +10,10 @@
  *    «submitted». Recusado na recepção, passam a «correction_required».
  * 3. `processDue` consulta o estado com `obterEstado` (docs/agt/status-polling.md) até ao resultado final.
  *
+ * 4. `reconcile` (F8) consulta com `consultarFactura`, no máximo uma vez por dia cada um, os documentos que ficaram
+ *    sem resultado: os de pedidos abandonados e os que o resultado final deixou por resolver (E09 ou fora da lista).
+ *    Cada consulta fica em `agt_document_check`; só a validação (V ou P) muda o estado (`document-check.ts`).
+ *
  * Cada troca com a AGT fica em `agt_submission_event` (só de acrescentar). Cada linha é reservada por uma volta
  * (`claimed_until`); se o processo cair a meio, outra volta retoma-a quando a reserva acaba.
  *
@@ -26,6 +30,8 @@ import type { SoftwareKeyProvider, TaxpayerKeyProvider } from "../keys/key-provi
 import { MAX_DOCUMENTS_PER_REQUEST, type IssuedDocumentForAgt } from "../mapping/register-invoice.ts";
 import { DEFAULT_POLLING_POLICY, type PollingPolicy } from "../polling/backoff.ts";
 import { AgtConversionError } from "./stored-document-source.ts";
+import { AUTOMATIC_CHECK_INTERVAL_MS } from "./consult.ts";
+import { checkDocumentAtAgt } from "./document-check.ts";
 import { buildRegisterInvoiceRequest, buildStatusRequest, type SigningContext } from "./request-builder.ts";
 import {
   DEFAULT_SEND_POLICY,
@@ -80,6 +86,7 @@ type Claimed = {
 };
 
 export type PrepareSummary = { submissions: number; documents: number; skipped: number };
+export type ReconcileSummary = { checked: number; validated: number; review: number; retry: number; skipped: number };
 export type ProcessSummary = {
   accepted: number;
   refused: number;
@@ -389,9 +396,64 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
     return summary;
   }
 
+  /**
+   * Documentos sem resultado que a reconciliação consulta: com número da AGT deste ambiente, ainda à espera
+   * («issued_pending_submission», «submitted» ou «pending_validation»), num pedido abandonado ou num pedido acabado
+   * que os deixou por resolver, e sem consulta automática ou manual nas últimas 24 horas.
+   */
+  async function reconcileCandidates(limit: number): Promise<{ tenant_id: string; id: string }[]> {
+    const since = new Date(now().getTime() - AUTOMATIC_CHECK_INTERVAL_MS);
+    return db.$queryRaw<{ tenant_id: string; id: string }[]>`
+      select d.tenant_id, d.id
+      from document d
+      join agt_series s on s.tenant_id = d.tenant_id and s.id = d.agt_series_id
+      where s.environment = ${environment}
+        and (${onlyTenants}::text[] is null or d.tenant_id = any(${onlyTenants}::text[]))
+        and d.agt_state in ('issued_pending_submission', 'submitted', 'pending_validation')
+        and exists (
+          select 1 from agt_submission_document sd
+          join agt_submission sub on sub.tenant_id = sd.tenant_id and sub.id = sd.submission_id
+          where sd.tenant_id = d.tenant_id and sd.document_id = d.id and sub.status in ('gave_up', 'done'))
+        and not exists (
+          select 1 from agt_submission_document sd
+          join agt_submission sub on sub.tenant_id = sd.tenant_id and sub.id = sd.submission_id
+          where sd.tenant_id = d.tenant_id and sd.document_id = d.id and sub.status in ('to_send', 'to_poll'))
+        and not exists (
+          select 1 from agt_document_check c
+          where c.tenant_id = d.tenant_id and c.document_id = d.id and c.created_at > ${since})
+      order by d.created_at
+      limit ${limit}`;
+  }
+
+  async function reconcile(limit = 50): Promise<ReconcileSummary> {
+    const summary: ReconcileSummary = { checked: 0, validated: 0, review: 0, retry: 0, skipped: 0 };
+    const checkDeps = { config, softwareKeys: deps.softwareKeys, taxpayerKeys: deps.taxpayerKeys, fetch: deps.fetch, now, log };
+    for (const row of await reconcileCandidates(limit)) {
+      try {
+        const result = await checkDocumentAtAgt(scopedToTenant(db, row.tenant_id), row.tenant_id, row.id, checkDeps, { origin: "automatic" });
+        if (result.kind !== "checked") {
+          summary.skipped += 1;
+          continue;
+        }
+        summary.checked += 1;
+        if (result.decision.kind === "validated") summary.validated += 1;
+        else if (result.decision.kind === "retry") {
+          summary.retry += 1;
+          // A AGT pediu para abrandar (ou não responde): o resto fica para a volta de amanhã.
+          break;
+        } else summary.review += 1;
+      } catch (error) {
+        summary.skipped += 1;
+        log(`reconciliação de um documento falhou (${short(error)})`);
+      }
+    }
+    return summary;
+  }
+
   return {
     prepare,
     processDue,
+    reconcile,
     /** Uma volta: prepara os pedidos novos e trata dos que estão prontos. */
     async tick() {
       const prepared = await prepare();

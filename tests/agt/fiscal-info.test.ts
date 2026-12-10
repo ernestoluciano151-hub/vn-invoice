@@ -114,3 +114,34 @@ test("erros oficiais: só código e descrição em texto", () => {
     { code: "E9", description: "" },
   ]);
 });
+
+test("F8: consulta com P mostra a penalização e entra no histórico", () => {
+  const info = buildFiscalInfo({
+    document: doc("validated"),
+    submissions: [],
+    checks: [
+      { createdAt: at(1), decision: "unknown", validationStatus: null },
+      { createdAt: at(5), decision: "validated", validationStatus: "P" },
+    ],
+  })!;
+  assert.equal(info.penalty, true);
+  assert.equal(info.needsReview, false);
+  assert.match(info.explanation, /penalização/);
+  assert.deepEqual(info.events.map((e) => e.label), ["Consultado na AGT: válido com penalização", "Consultado na AGT: documento desconhecido"]);
+});
+
+test("F8: E93 num documento à espera pede revisão; num validado ou rejeitado não", () => {
+  const checks = [{ createdAt: at(2), decision: "unknown", validationStatus: null }];
+  const waiting = buildFiscalInfo({ document: doc("submitted"), submissions: [], checks })!;
+  assert.equal(waiting.needsReview, true);
+  assert.match(waiting.explanation, /rever o caso/);
+  assert.equal(buildFiscalInfo({ document: doc("rejected"), submissions: [], checks })!.needsReview, false);
+  assert.equal(buildFiscalInfo({ document: doc("validated"), submissions: [], checks })!.penalty, false);
+  const retried = buildFiscalInfo({ document: doc("submitted"), submissions: [], checks: [{ createdAt: at(3), decision: "retry", validationStatus: null }] })!;
+  assert.equal(retried.needsReview, false, "sem resposta não é motivo de revisão");
+});
+
+test("F8: o botão só aparece a quem pode consultar", () => {
+  assert.equal(buildFiscalInfo({ document: doc("submitted"), submissions: [] })!.canConsult, false);
+  assert.equal(buildFiscalInfo({ document: doc("submitted"), submissions: [], mayConsult: true })!.canConsult, true);
+});

@@ -33,6 +33,10 @@ export type FiscalInfoRows = {
   corrects?: { id: string; agtDocumentNo: string | null } | null;
   /** F7: quem pergunta pode corrigir (D1) e a emissão com número da AGT está aberta para a empresa. */
   mayCorrect?: boolean;
+  /** F8: quem pergunta pode consultar na AGT (proprietário ou administrador, emissão da AGT aberta). */
+  mayConsult?: boolean;
+  /** F8: consultas `consultarFactura` deste documento (`agt_document_check`), em qualquer ordem. */
+  checks?: { createdAt: Date; decision: string; validationStatus: string | null }[];
   submissions: {
     createdAt: Date;
     status: string;
@@ -68,6 +72,12 @@ export type FiscalInfoView = {
   corrects: { id: string; agtDocumentNo: string | null } | null;
   /** F7: mostra o botão «Corrigir»: rejeitado, ainda sem correcção, e quem pergunta pode corrigir. */
   canCorrect: boolean;
+  /** F8: a AGT respondeu P (válida com penalização) na consulta mais recente que validou o documento. */
+  penalty: boolean;
+  /** F8: a consulta mais recente não confirmou o documento (E93, resposta por rever ou configuração) e ele continua à espera. */
+  needsReview: boolean;
+  /** F8: mostra o botão «Consultar na AGT». */
+  canConsult: boolean;
 };
 
 /** Quantas trocas com a AGT o histórico mostra (as consultas de estado podem ser dezenas). */
@@ -105,6 +115,29 @@ function eventLabel(e: { service: string; outcome: string; httpStatus: number | 
   return sending ? "A AGT respondeu ao envio com erros" : "A AGT respondeu à consulta com erros";
 }
 
+const PENALTY_EXPLANATION =
+  "A AGT validou este documento com penalização: foi comunicado com mais de 24 horas de atraso e sem contingência aprovada pela AGT.";
+const REVIEW_EXPLANATION =
+  "Na última consulta, a AGT não confirmou este documento. Vamos rever o caso; não precisa de fazer nada por agora.";
+
+/** Estados à espera de resultado: só aí uma consulta sem confirmação pede revisão. */
+const WAITING_STATES: readonly AgtIssuedState[] = ["issued_pending_submission", "submitted", "pending_validation"];
+
+function checkLabel(c: { decision: string; validationStatus: string | null }): string {
+  switch (c.decision) {
+    case "validated":
+      return c.validationStatus === "P" ? "Consultado na AGT: válido com penalização" : "Consultado na AGT: válido";
+    case "unknown":
+      return "Consultado na AGT: documento desconhecido";
+    case "unexpected":
+      return "Consultado na AGT: resposta por rever";
+    case "config_error":
+      return "A AGT recusou a consulta";
+    default:
+      return "Consulta sem resposta da AGT; tenta-se de novo";
+  }
+}
+
 /** Erros oficiais guardados (`storedErrors`): só código e descrição em texto; o resto (incluindo `raw`) fica de fora. */
 export function officialErrors(stored: unknown): AgtOfficialError[] {
   if (!Array.isArray(stored)) return [];
@@ -123,15 +156,24 @@ export function buildFiscalInfo(rows: FiscalInfoRows): FiscalInfoView | null {
   const { agtState, agtDocumentNo, environment } = rows.document;
   if (!isAgtIssuedState(agtState) || !agtDocumentNo) return null;
   const newestFirst = [...rows.submissions].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const events = newestFirst
-    .flatMap((s) => s.events)
+  const checks = [...(rows.checks ?? [])].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const events = [
+    ...newestFirst.flatMap((s) => s.events).map((e) => ({ createdAt: e.createdAt, label: eventLabel(e) })),
+    ...checks.map((c) => ({ createdAt: c.createdAt, label: checkLabel(c) })),
+  ]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     .slice(0, FISCAL_INFO_MAX_EVENTS)
-    .map((e) => ({ at: e.createdAt.toISOString(), label: eventLabel(e) }));
+    .map((e) => ({ at: e.createdAt.toISOString(), label: e.label }));
+  const lastValidated = checks.find((c) => c.decision === "validated");
+  const penalty = agtState === "validated" && lastValidated?.validationStatus === "P";
+  const latest = checks[0];
+  const needsReview =
+    WAITING_STATES.includes(agtState) && latest !== undefined && ["unknown", "unexpected", "config_error"].includes(latest.decision);
+  const explanation = penalty ? PENALTY_EXPLANATION : needsReview ? REVIEW_EXPLANATION : EXPLANATION[agtState];
   return {
     state: agtState,
     stateLabel: AGT_STATE_LABELS[agtState],
-    explanation: EXPLANATION[agtState],
+    explanation,
     agtDocumentNo,
     environment: environment === "homologation" || environment === "production" ? environment : null,
     submissions: newestFirst.map((s) => ({
@@ -145,5 +187,8 @@ export function buildFiscalInfo(rows: FiscalInfoRows): FiscalInfoView | null {
     correctedBy: rows.correctedBy ?? null,
     corrects: rows.corrects ?? null,
     canCorrect: agtState === "rejected" && !rows.correctedBy && rows.mayCorrect === true,
+    penalty,
+    needsReview,
+    canConsult: rows.mayConsult === true,
   };
 }

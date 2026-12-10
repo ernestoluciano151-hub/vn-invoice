@@ -24,4 +24,4 @@
 - **Sem duplicados**: uma submissão tem um `submissionUUID` único; reenvio por falha de rede usa o mesmo UUID e payload (a AGT devolve o `requestID` original em duplicados [DOC]). Lock por linha (`FOR UPDATE SKIP LOCKED`) para que dois workers não consultem o mesmo pedido.
 - **Recuperação**: o agendamento (`nextPollAt`, `attempts`) está na BD; um reinício do worker retoma onde parou.
 - **Registo**: cada consulta gera `AgtEvent` com `resultCode` e erros oficiais.
-- **Reconciliação**: diariamente, `listarFacturas` (EMITIDAS) e `consultarFactura` para documentos sem estado final.
+- **Reconciliação**: diariamente, `listarFacturas` (EMITIDAS) e `consultarFactura` para documentos sem estado final. **Feito a 10/12/2026 (F8 parte 1):** `consultarFactura` no máximo uma vez por dia por documento, nos pedidos abandonados e nos documentos que o resultado final deixou por resolver; só V ou P mudam o estado; o E93 vai a revisão (`submission/consult.ts`, `document-check.ts`). `listarFacturas` continua por fazer (P-AGT-03, P-AGT-05).

@@ -1,4 +1,6 @@
 // «Informação fiscal» (F9, docs/agt/plano-homologacao.md passo 4): a etiqueta da AGT na lista e a secção no detalhe.
+// Consulta na AGT (F8): o selo «Válido com penalização», a marca «Em revisão» depois de um E93 e, fora do ensaio, sem
+// o botão «Consultar na AGT».
 // Correcção do rejeitado (F7): fora do ensaio (empresa fora de AGT_TRIAL_TENANT_IDS) o botão «Corrigir» não aparece,
 // as notas de crédito e débito ficam bloqueadas (D3) e um rascunho de correcção aparece ligado nos dois sentidos.
 // npm run test:e2e -- e2e/fiscal-info.spec.ts (lê .env.local; base e servidor descartáveis dos e2e).
@@ -26,7 +28,7 @@ import { canRun, databaseUrl, newTestAccount, registerWithCompany, removeTestAcc
 const REQUEST_ID = `2026${randomInt(10_000_000_000, 99_999_999_999)}`;
 
 /** Série de teste e duas facturas: uma rejeitada pela «AGT» de teste e outra ainda por enviar. */
-async function seedAgtInvoices(account: TestAccount): Promise<{ rejected: string; pending: string; rejectedNo: string }> {
+async function seedAgtInvoices(account: TestAccount): Promise<{ rejected: string; pending: string; rejectedNo: string; validated: string }> {
   const db = createPrismaClient(databaseUrl!);
   try {
     const user = await db.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
@@ -100,7 +102,19 @@ async function seedAgtInvoices(account: TestAccount): Promise<{ rejected: string
       data: { documentStatus: "I", errors: [{ code: "E12", description: "lineNumber", documentNo: rejected.documentNo, raw: { fixture: "TEST" } }] },
     });
     await scoped.document.update({ where: { tenantId_id: { tenantId, id: rejected.id } }, data: { agtState: "rejected" } });
-    return { rejected: rejected.id, pending: pending.id, rejectedNo: rejected.documentNo };
+
+    // F8: um validado em que a consulta respondeu P, e um E93 no que ainda não saiu (consultas gravadas como a tarefa).
+    const validated = await issue();
+    await scoped.document.update({ where: { tenantId_id: { tenantId, id: validated.id } }, data: { agtState: "submitted" } });
+    await scoped.document.update({ where: { tenantId_id: { tenantId, id: validated.id } }, data: { agtState: "validated" } });
+    const check = { environment: "homologation", origin: "automatic", requestBody: { fixture: "TEST" }, outcome: "ok", httpStatus: 200 };
+    await scoped.agtDocumentCheck.create({
+      data: { tenantId, documentId: validated.id, documentNo: validated.documentNo, ...check, responseBody: { fixture: "TEST", validationStatus: "P" }, decision: "validated", validationStatus: "P" },
+    });
+    await scoped.agtDocumentCheck.create({
+      data: { tenantId, documentId: pending.id, documentNo: pending.documentNo, ...check, httpStatus: 400, outcome: "agt_error", responseBody: { fixture: "TEST" }, decision: "unknown" },
+    });
+    return { rejected: rejected.id, pending: pending.id, rejectedNo: rejected.documentNo, validated: validated.id };
   } finally {
     await db.$disconnect();
   }
@@ -162,11 +176,27 @@ test.describe("informação fiscal da AGT", () => {
       await expect(page.getByRole("dialog").getByText("O documento foi rejeitado. E agora?")).toBeVisible();
     });
 
-    await test.step("detalhe do que ainda não saiu: diz que não foi enviado", async () => {
+    await test.step("detalhe do que ainda não saiu, com E93 na consulta: fica à espera e em revisão", async () => {
       await page.goto(`/app/invoices/${seeded.pending}`);
       const card = page.getByRole("region", { name: "Informação fiscal" });
-      await expect(card.getByText("Ainda não foi enviado à AGT.")).toBeVisible({ timeout: 20_000 });
+      await expect(card.getByText("A aguardar submissão", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(card.getByText("Em revisão", { exact: true })).toBeVisible();
+      await expect(card.getByText(/Vamos rever o caso/)).toBeVisible();
+      await expect(card.getByText("Consultado na AGT: documento desconhecido")).toBeVisible();
       await expect(card.getByText("Envios à AGT")).toHaveCount(0);
+    });
+
+    await test.step("validado com P: selo de penalização e, fora do ensaio, sem o botão Consultar na AGT", async () => {
+      await page.goto(`/app/invoices/${seeded.validated}`);
+      const card = page.getByRole("region", { name: "Informação fiscal" });
+      await expect(card.getByText("Validado pela AGT", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(card.getByText("Válido com penalização", { exact: true })).toBeVisible();
+      await expect(card.getByText(/mais de 24 horas de atraso/)).toBeVisible();
+      await expect(card.getByText("Consultado na AGT: válido com penalização")).toBeVisible();
+      await expect(card.getByRole("button", { name: "Consultar na AGT" })).toHaveCount(0);
+      await card.getByRole("button", { name: "Dúvidas sobre a informação fiscal" }).click();
+      await expect(page.getByRole("dialog").getByText("O que é «Válido com penalização»?")).toBeVisible();
+      await page.keyboard.press("Escape");
     });
 
     await test.step("rejeitado fora do ensaio: sem botão Corrigir e sem notas de crédito ou débito (D3)", async () => {

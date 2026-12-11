@@ -17,6 +17,7 @@ export function ReasonAction({
   confirmLabel,
   danger = false,
   run,
+  onDone,
 }: {
   label: string;
   title: string;
@@ -24,6 +25,11 @@ export function ReasonAction({
   confirmLabel: string;
   danger?: boolean;
   run: (reason: string) => Promise<PlatformActionResult<string | undefined>>;
+  /**
+   * Quem mostra a mensagem do fim. Útil quando o botão desaparece depois da acção (por exemplo, retirar a única
+   * chave): a mensagem fica onde continua à vista em vez de desaparecer com o botão.
+   */
+  onDone?: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -39,7 +45,8 @@ export function ReasonAction({
     if (!result.ok) return setError(result.error);
     setOpen(false);
     setReason("");
-    setDone(result.value ?? "Feito.");
+    if (onDone) onDone(result.value ?? "Feito.");
+    else setDone(result.value ?? "Feito.");
   }
 
   return (

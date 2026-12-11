@@ -18,6 +18,8 @@ const moment = (iso: string) => MOMENT.format(new Date(iso));
  */
 export function AgtKeyPanel({ tenantId, panel }: { tenantId: string; panel: Panel }) {
   const { active, blocked } = panel;
+  // Uma só mensagem, a da última acção: o botão «Retirar a chave» desaparece com a chave e levaria a sua consigo.
+  const [notice, setNotice] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-3 text-xs">
       {active ? (
@@ -52,7 +54,7 @@ export function AgtKeyPanel({ tenantId, panel }: { tenantId: string; panel: Pane
         <p className="rounded-control bg-white/60 px-3 py-2 text-ink-muted">{blocked}</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <UploadKey tenantId={tenantId} replacing={Boolean(active)} />
+          <UploadKey tenantId={tenantId} replacing={Boolean(active)} onOpen={() => setNotice(null)} onDone={setNotice} />
           {active && (
             <ReasonAction
               label="Retirar a chave"
@@ -60,8 +62,17 @@ export function AgtKeyPanel({ tenantId, panel }: { tenantId: string; panel: Pane
               confirmLabel="Retirar"
               danger
               text="A chave é apagada do servidor e a empresa deixa de poder assinar pedidos à AGT até carregar outra. Use isto se a chave foi comprometida ou deixou de valer."
-              run={(reason) => revokeAgtKeyAction(tenantId, reason)}
+              run={(reason) => {
+                setNotice(null);
+                return revokeAgtKeyAction(tenantId, reason);
+              }}
+              onDone={setNotice}
             />
+          )}
+          {notice && (
+            <span role="status" className="text-xs font-semibold text-success-ink">
+              {notice}
+            </span>
           )}
         </div>
       )}
@@ -83,12 +94,11 @@ export function AgtKeyPanel({ tenantId, panel }: { tenantId: string; panel: Pane
   );
 }
 
-function UploadKey({ tenantId, replacing }: { tenantId: string; replacing: boolean }) {
+function UploadKey({ tenantId, replacing, onOpen, onDone }: { tenantId: string; replacing: boolean; onOpen: () => void; onDone: (message: string) => void }) {
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
 
   async function submit() {
     if (!form.current) return;
@@ -99,7 +109,7 @@ function UploadKey({ tenantId, replacing }: { tenantId: string; replacing: boole
     if (!result.ok) return setError(result.error);
     form.current.reset();
     setOpen(false);
-    setDone(result.value ?? "Feito.");
+    onDone(result.value ?? "Feito.");
   }
 
   function close() {
@@ -110,14 +120,9 @@ function UploadKey({ tenantId, replacing }: { tenantId: string; replacing: boole
 
   return (
     <>
-      <GlassButton size="sm" variant="glass" onClick={() => { setOpen(true); setDone(null); }}>
+      <GlassButton size="sm" variant="glass" onClick={() => { setOpen(true); onOpen(); }}>
         {replacing ? "Substituir a chave" : "Carregar a chave"}
       </GlassButton>
-      {done && (
-        <span role="status" className="text-xs font-semibold text-success-ink">
-          {done}
-        </span>
-      )}
       <GlassModal
         open={open}
         onClose={close}

@@ -33,4 +33,4 @@ secrets:
 - [ ] Chave do software gerada (4096) e pública registada no Portal do Parceiro de homologação.
 - [ ] `AGT_SIGNATURE_VERSION` definido.
 - [ ] Pendências P-AGT-01..05 respondidas ou aceites como risco de teste.
-- [ ] Worker com logs sem segredos (verificado).
+- [ ] Worker com logs sem segredos (verificado). Hoje a tarefa corre dentro do servidor (`instrumentation-node.ts`), só com `AGT_WORKER_ENABLED=true`, em homologação e no Mac do responsável (D-41).

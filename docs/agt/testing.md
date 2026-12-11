@@ -18,7 +18,8 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | Ficheiro | Cobre |
 |---|---|
 | `tests/agt/submission-outcomes.test.ts` | Decisões depois de um envio (recebido, pedido repetido com o `requestID` original, recusa 400/422, repetir, abrandar, desistir) e de uma consulta (final documento a documento, 7, 8, E96, E97, E98, 429, 9, desconhecido); E09 fica para a reconciliação; erros de cada documento. |
-| `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. Desde o F4 parte 1, também o pedido feito com a conversão verdadeira e um documento por converter que não prende os outros. |
+| `tests/integration/agt-submissions.int.ts` | Base de testes com uma AGT falsa no teste: percurso completo assinado, 31 documentos em dois pedidos, empresas e NIFs separados, reenvio com o mesmo UUID e corpo, recusa, cancelamento, E09, desistência, duas tarefas ao mesmo tempo, reserva caída, isolamento entre empresas e guardas da base. Desde o F4 parte 1, também o pedido feito com a conversão verdadeira e um documento por converter que não prende os outros. Desde o F6, a tarefa montada como no arranque assina com a chave do cofre e deixa à espera a empresa sem chave. |
+| `tests/agt/worker-startup.test.ts` | Arranque da tarefa (F6 parte 2): só nasce com o interruptor, em homologação, fora de produção, com empresas do ensaio e chave-mestra; motivos sem segredos; o mesmo motivo no log uma vez por hora; voltas sem sobreposição. |
 | `tests/agt/from-stored-document.test.ts` | Conversão de um documento guardado (F4 parte 1): IVA 14% com NOR, isenção com motivo, desconto, consumidor final, nota de crédito com a referência da origem, factura global com a data da operação, e as recusas (P-AGT-17, I-29, linha sem código, unidade ou tipo, regra sem código oficial, tipos e casos fora desta versão). |
 | `e2e/operation-type.spec.ts` | Tipo de operação no formulário do artigo (sugestão, troca de unidade, gravação) e na linha escrita à mão do editor. |
 | `tests/agt/issue-mode.test.ts` | Emissão com número da AGT (F4 parte 2): quando abre (homologação, empresa do ensaio, nunca com `NODE_ENV=production`, nunca em `mock`), bloqueios com e sem a emissão aberta, número da AGT no documento e no histórico, validações do editor. |
@@ -30,13 +31,13 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | `tests/integration/agt-correction.int.ts` | Base de testes com séries de teste: percurso até à correcção numerada e convertida com C; o `document_guard` recusa corrigir um documento não rejeitado, de outro tipo ou de outra empresa, uma segunda correcção (também em simultâneo), uma série de produção e mudar a ligação depois de numerada; D1 e D3 no servidor. Nenhum pedido sai para a rede. |
 
 ## Por implementar
-QR e menções da AGT no PDF, chave do contribuinte guardada (F6), ligação da tarefa ao arranque do servidor, reconciliação com `listarFacturas` (F8, a consulta com `consultarFactura` está feita e testada em `tests/agt/consult.test.ts` e `tests/integration/agt-submissions.int.ts`), SAF-T.
+QR e menções da AGT no PDF, chaves de teste carregadas no cofre (F6, o cofre e a ligação da tarefa ao arranque estão feitos), reconciliação com `listarFacturas` (F8, a consulta com `consultarFactura` está feita e testada em `tests/agt/consult.test.ts` e `tests/integration/agt-submissions.int.ts`), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.
 2. Gerar o par de chaves do software (homologação) e registar a pública no Portal do Parceiro de homologação.
 3. Obter `softwareValidationNumber` / processo de certificação (P-AGT-10).
-4. Obter uma conta de contribuinte de testes e a sua chave (P-AGT-09); registar estabelecimento ou usar "SEDE". A chave carrega-se no backoffice, na ficha da empresa do ensaio, secção «Chave AGT» (F6, `authentication.md` §4), com `AGT_KEY_ENCRYPTION_KEY` definida.
+4. Obter uma conta de contribuinte de testes e a sua chave (P-AGT-09); registar estabelecimento ou usar "SEDE". A chave carrega-se no backoffice, na ficha da empresa do ensaio, secção «Chave AGT» (F6, `authentication.md` §4), com `AGT_KEY_ENCRYPTION_KEY` definida. A tarefa de envio só começa com `AGT_WORKER_ENABLED=true` e o servidor reiniciado.
 5. Esclarecer P-AGT-01 a P-AGT-08 por escrito; ajustar `payloads.ts`/configuração.
 6. Em homologação: `listarSeries` → `solicitarSerie` → `registarFactura` (1 documento) → `obterEstado` até final → `consultarFactura` → caso rejeitado e correcção com `documentStatus C` → lote de 30 → erros forçados (E04, E12, E22, assinatura inválida).
 7. Guardar evidências (pedido sem segredos, resposta, data) em `docs/compliance/homologacao/`. Guia do ensaio, regras do que nunca entra e modelo do registo: `docs/compliance/homologacao/README.md` e `modelo-evidencia.md` (F10, 08/12/2026).

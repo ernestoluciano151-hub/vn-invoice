@@ -7,6 +7,7 @@
 export const TENANT_SCOPED_MODELS = [
   "AuditLog",
   "AgtDocumentCheck",
+  "AgtTaxpayerCredential",
   "AgtSeries",
   "AgtSeriesRequest",
   "AgtSubmission",

@@ -110,34 +110,35 @@ model Verification {
 }
 
 model Organization {
-  id                  String                      @id
-  name                String
-  slug                String
-  logo                String?
-  createdAt           DateTime
-  metadata            String?
-  members             Member[]
-  invitations         Invitation[]
-  profile             CompanyProfile?
-  customers           Customer[]
-  items               CatalogItem[]
-  documents           Document[]
-  deletedDrafts       DeletedDraft[]
-  documentPdfs        DocumentPdf[]
-  subscription        Subscription?
-  contracts           SubscriptionContract[]
-  usage               UsageCounter[]
-  privatePlans        PlanVersion[]
-  orders              SubscriptionOrder[]
-  deletionRequests    AccountDeletionRequest[]
-  paymentAttempts     PaymentAttempt[]
-  reconciliationItems PaymentReconciliationItem[]
-  supportAccessGrants SupportAccessGrant[]
-  suspensions         CompanySuspension[]
-  agtSeries           AgtSeries[]
-  agtSeriesRequests   AgtSeriesRequest[]
-  agtSubmissions      AgtSubmission[]
-  agtDocumentChecks   AgtDocumentCheck[]
+  id                     String                      @id
+  name                   String
+  slug                   String
+  logo                   String?
+  createdAt              DateTime
+  metadata               String?
+  members                Member[]
+  invitations            Invitation[]
+  profile                CompanyProfile?
+  customers              Customer[]
+  items                  CatalogItem[]
+  documents              Document[]
+  deletedDrafts          DeletedDraft[]
+  documentPdfs           DocumentPdf[]
+  subscription           Subscription?
+  contracts              SubscriptionContract[]
+  usage                  UsageCounter[]
+  privatePlans           PlanVersion[]
+  orders                 SubscriptionOrder[]
+  deletionRequests       AccountDeletionRequest[]
+  paymentAttempts        PaymentAttempt[]
+  reconciliationItems    PaymentReconciliationItem[]
+  supportAccessGrants    SupportAccessGrant[]
+  suspensions            CompanySuspension[]
+  agtSeries              AgtSeries[]
+  agtSeriesRequests      AgtSeriesRequest[]
+  agtSubmissions         AgtSubmission[]
+  agtDocumentChecks      AgtDocumentCheck[]
+  agtTaxpayerCredentials AgtTaxpayerCredential[]
 
   @@unique([slug])
   @@map("organization")
@@ -1233,4 +1234,31 @@ model AgtDocumentCheck {
   @@id([tenantId, id])
   @@index([tenantId, documentId, createdAt])
   @@map("agt_document_check")
+}
+
+/// Cofre das chaves privadas dos contribuintes (F6, docs/agt/authentication.md §3). Cada chave vai cifrada em envelope
+/// (src/modules/agt/keys/envelope.ts) com a chave-mestra `AGT_KEY_ENCRYPTION_KEY`, que vive fora da base. Uma em uso
+/// por empresa e ambiente; retirar apaga os cifrados e guarda quem e quando (gatilho na base). Só homologação por agora.
+model AgtTaxpayerCredential {
+  tenantId              String       @map("tenant_id")
+  id                    String       @default(uuid()) @db.Uuid
+  taxRegistrationNumber String       @map("tax_registration_number")
+  environment           String
+  /// SHA-256 da chave pública (SPKI DER), em hexadecimal.
+  publicKeyFingerprint  String       @map("public_key_fingerprint") @db.Char(64)
+  modulusBits           Int          @map("modulus_bits")
+  /// Identificador público da chave-mestra que cifrou a DEK (`masterKeyId`).
+  masterKeyId           String       @map("master_key_id")
+  wrappedDek            Bytes?       @map("wrapped_dek")
+  ciphertext            Bytes?
+  /// Pessoa da equipa da plataforma que carregou a chave.
+  uploadedBy            String       @map("uploaded_by")
+  uploadedAt            DateTime     @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  revokedAt             DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  revokedBy             String?      @map("revoked_by")
+  tenant                Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, uploadedAt])
+  @@map("agt_taxpayer_credential")
 }

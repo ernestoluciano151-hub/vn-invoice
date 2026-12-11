@@ -9,7 +9,8 @@
 import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenant-action";
 import { loadAgtConfig } from "@/modules/agt/config/environments";
 import { agtIssueEnvironment } from "@/modules/agt/emission/issue-mode";
-import { UnavailableTaxpayerKeyProvider, softwareKeyProviderFromEnv } from "@/modules/agt/keys/key-provider";
+import { DbTaxpayerKeyProvider } from "@/modules/agt/keys/credential-repository";
+import { softwareKeyProviderFromEnv } from "@/modules/agt/keys/key-provider";
 import { MANUAL_CHECK_INTERVAL_MS } from "@/modules/agt/submission/consult";
 import { checkDocumentAtAgt } from "@/modules/agt/submission/document-check";
 import { readAgtStates, readFiscalInfo } from "@/modules/agt/submission/fiscal-info-repository";
@@ -61,6 +62,8 @@ const CONSULT_MESSAGES = {
  * F8: consulta o documento na AGT (`consultarFactura`) e grava a resposta. Só a validação (V ou P) muda o estado;
  * o E93 e as respostas por perceber ficam para revisão. Devolve a frase a mostrar; a secção volta a ler-se depois.
  */
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export async function consultAtAgt(documentId: string): Promise<ActionResult<string>> {
   const guard = await tenantAction("invoice", "view");
   if (!guard.ok) return guard;
@@ -74,11 +77,16 @@ export async function consultAtAgt(documentId: string): Promise<ActionResult<str
       db,
       tenantId,
       documentId,
-      { config: loadAgtConfig(process.env), softwareKeys: softwareKeyProviderFromEnv(process.env), taxpayerKeys: new UnavailableTaxpayerKeyProvider() },
+      {
+        config: loadAgtConfig(process.env),
+        softwareKeys: softwareKeyProviderFromEnv(process.env),
+        // A emissão da AGT só abre em homologação (agtIssueEnvironment acima): é esse o ambiente da chave.
+        taxpayerKeys: new DbTaxpayerKeyProvider(db, "homologation", () => process.env.AGT_KEY_ENCRYPTION_KEY),
+      },
       { origin: "manual", requestedBy: userId },
     );
     if (result.kind === "not_applicable") return failure(CONSULT_MESSAGES.notApplicable);
-    if (result.kind === "no_key") return failure(CONSULT_MESSAGES.noKey);
+    if (result.kind === "no_key") return failure(result.reason ? `Ainda não é possível consultar: ${lowerFirst(result.reason)}` : CONSULT_MESSAGES.noKey);
     switch (result.decision.kind) {
       case "validated":
         return ok(result.decision.validationStatus === "P" ? "A AGT tem este documento como válido, com penalização." : "A AGT tem este documento como válido.");

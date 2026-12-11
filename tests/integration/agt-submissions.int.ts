@@ -8,7 +8,7 @@
 // do módulo. Qualquer pedido à rede verdadeira falha o teste.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomInt, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createPrismaClient } from "../../src/lib/server/prisma-factory.ts";
 import { databaseErrorCode } from "../../src/lib/server/database-error.ts";
@@ -29,6 +29,8 @@ import { allocateAgtNumber, recordSeriesRequest, storeAuthorisedSeries } from ".
 import { SUBMISSION_TRANSITIONS, type SubmissionStatus } from "../../src/modules/agt/submission/outcomes.ts";
 import { createAgtSubmissionWorker, type AgtDocumentSource } from "../../src/modules/agt/submission/submission-worker.ts";
 import { checkDocumentAtAgt } from "../../src/modules/agt/submission/document-check.ts";
+import { DbTaxpayerKeyProvider, storeCredential, type CredentialDb } from "../../src/modules/agt/keys/credential-repository.ts";
+import { readTaxpayerKeyFile } from "../../src/modules/agt/keys/taxpayer-key-file.ts";
 import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
 import { readAgtStates, readFiscalInfo } from "../../src/modules/agt/submission/fiscal-info-repository.ts";
 import { issuanceTotals } from "../../src/modules/fiscal-engine/issuance.ts";
@@ -778,7 +780,7 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
 
     const none = fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } }));
     const noKey = await checkDocumentAtAgt(scopedToTenant(base, b.tenantId), b.tenantId, idB, { ...deps, taxpayerKeys: new UnavailableTaxpayerKeyProvider(), fetch: none.fetchImpl }, { origin: "manual", requestedBy: "user-teste" });
-    assert.deepEqual(noKey, { kind: "no_key" });
+    assert.deepEqual(noKey, { kind: "no_key", reason: "A chave AGT da empresa ainda não está guardada no servidor." });
     assert.equal(none.calls.length, 0, "sem chave, nada sai");
     assert.equal((await checksOf(b, idB)).length, 0);
 
@@ -791,5 +793,31 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: "FT OUTRO/1", ...row } }), "23514");
     await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: await docNoOf(b, idB), ...row, environment: "production" } }), "23514");
     await rejectsWith(dbB.agtDocumentCheck.create({ data: { tenantId: b.tenantId, documentNo: await docNoOf(b, idB), ...row, decision: "validated" } }), "23514");
+  });
+  test("F6: a consulta sai assinada com a chave tirada do cofre, e só com ela", async () => {
+    const c = await newCompany();
+    const [id] = await issue(c, 1);
+    const master = randomBytes(32);
+    const vaultPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const read = readTaxpayerKeyFile(vaultPair.privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+    assert.ok(read.ok);
+    const db = scopedToTenant(base, c.tenantId);
+    await storeCredential(db as unknown as CredentialDb, { tenantId: c.tenantId, taxRegistrationNumber: c.nif, environment: "homologation", material: read.value, uploadedBy: "equipa-teste", masterKey: master });
+
+    const agt = fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } }));
+    const vault = new DbTaxpayerKeyProvider(db as unknown as CredentialDb, "homologation", () => master.toString("base64"));
+    const result = await checkDocumentAtAgt(db, c.tenantId, id, { config, softwareKeys, taxpayerKeys: vault, fetch: agt.fetchImpl, now: () => clock }, { origin: "manual", requestedBy: "user-teste" });
+    assert.equal(result.kind === "checked" && result.state, "validated");
+    assert.equal(agt.calls.length, 1);
+    assert.equal(verifyJws(agt.calls[0].body.jwsSignature as string, vaultPair.publicKey).valid, true, "assinada com a chave do cofre");
+    assert.equal(verifyJws(agt.calls[0].body.jwsSignature as string, c.taxPublic).valid, false, "e não com outra");
+
+    // Com a chave-mestra errada nada sai, e a interface recebe o motivo.
+    const [other] = await issue(c, 1);
+    const silent = fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } }));
+    const wrong = new DbTaxpayerKeyProvider(db as unknown as CredentialDb, "homologation", () => randomBytes(32).toString("base64"), (m) => logs.push(m));
+    const refused = await checkDocumentAtAgt(db, c.tenantId, other, { config, softwareKeys, taxpayerKeys: wrong, fetch: silent.fetchImpl, now: () => clock, log: (m) => logs.push(m) }, { origin: "manual", requestedBy: "user-teste" });
+    assert.deepEqual(refused, { kind: "no_key", reason: "Não foi possível abrir a chave AGT guardada. Avise a equipa técnica." });
+    assert.equal(silent.calls.length, 0);
   });
 });

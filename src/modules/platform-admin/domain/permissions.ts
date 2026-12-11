@@ -28,6 +28,8 @@ export const PLATFORM_PERMISSIONS = [
   "monitoring.read",
   "audit.read",
   "team.manage",
+  /** Chave AGT das empresas do ensaio (F6): carregar, substituir e retirar. Só o administrador. */
+  "agt.keys.manage",
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 

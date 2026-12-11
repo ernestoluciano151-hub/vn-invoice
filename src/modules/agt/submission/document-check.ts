@@ -14,7 +14,7 @@ import type { Prisma } from "../../../generated/prisma/client.ts";
 import type { scopedToTenant } from "../../tenancy/tenant-client.ts";
 import { assertServiceAllowed, type AgtConfig } from "../config/environments.ts";
 import { AgtHttpClient, type FetchLike } from "../http/client.ts";
-import type { SoftwareKeyProvider, TaxpayerKeyProvider } from "../keys/key-provider.ts";
+import { KeyNotConfiguredError, type SoftwareKeyProvider, type TaxpayerKeyProvider } from "../keys/key-provider.ts";
 import { decideAfterConsult, promotionSteps, type ConsultDecision } from "./consult.ts";
 import { buildConsultDocumentRequest } from "./request-builder.ts";
 import type { AgtDocumentState } from "./state-machine.ts";
@@ -35,8 +35,8 @@ export type CheckOrigin = { origin: "automatic" } | { origin: "manual"; requeste
 export type DocumentCheckResult =
   /** O documento não tem número da AGT deste ambiente: nada sai. */
   | { kind: "not_applicable" }
-  /** Sem chave para assinar (F6 por fazer, ou chave de outro NIF): nada sai. */
-  | { kind: "no_key" }
+  /** Sem chave para assinar (nenhuma guardada, de outro NIF ou que não abriu): nada sai. `reason` diz qual, para mostrar. */
+  | { kind: "no_key"; reason: string | null }
   /** A consulta saiu e ficou gravada. `state` é o estado do documento depois dela. */
   | { kind: "checked"; decision: ConsultDecision; state: AgtDocumentState | null };
 
@@ -94,7 +94,7 @@ export async function checkDocumentAtAgt(
     });
   } catch (error) {
     log(`consulta do documento ${documentNo}: não foi possível assinar (${short(error)})`);
-    return { kind: "no_key" };
+    return { kind: "no_key", reason: error instanceof KeyNotConfiguredError ? error.message : null };
   }
 
   const result = await new AgtHttpClient(config, deps.fetch).post("consultarFactura", requestBody);

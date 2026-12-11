@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AgtKeyPanel } from "@/components/backoffice/agt-key-panel";
 import { CompanyActions, CompanyNoteForm } from "@/components/backoffice/company-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoney } from "@/modules/invoicing/domain/money";
+import { prisma } from "@/lib/server/prisma";
+import { agtKeyPanel } from "@/modules/platform-admin/agt-keys-store";
 import { assistedGrant } from "@/modules/platform-admin/assisted-view";
 import { companyFile } from "@/modules/platform-admin/companies-store";
 import { DURATION_LABELS, MEMBER_ROLE_LABELS, PAYMENT_STATUS_LABELS, STATUS_LABELS, STATUS_TONES } from "@/modules/platform-admin/domain/labels";
@@ -28,6 +31,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const sub = file.subscription;
   const canAssist = context.can("company.assisted_read");
   const grant = canAssist ? await assistedGrant(file.id) : null;
+  const agtKey = context.can("agt.keys.manage") ? await agtKeyPanel(prisma, file.id, process.env) : null;
 
   return (
     <>
@@ -210,6 +214,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                 Sem autorização. Para ver os documentos, a empresa tem de autorizar em Configurações, Utilizadores, durante 1 hora.
               </p>
             )}
+          </Section>
+        )}
+
+        {agtKey && (
+          <Section title="Chave AGT">
+            <AgtKeyPanel tenantId={file.id} panel={agtKey} />
           </Section>
         )}
 

@@ -21,6 +21,8 @@ export const FILE_SECRETS = [
   "VAPID_PRIVATE_KEY",
   "BREVO_API_KEY",
   "BREVO_WEBHOOK_SECRET",
+  // Chave-mestra do cofre das chaves AGT dos contribuintes (F6, docs/agt/authentication.md §3).
+  "AGT_KEY_ENCRYPTION_KEY",
 ] as const;
 
 export class SecretFileError extends Error {

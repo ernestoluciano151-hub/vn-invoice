@@ -37,7 +37,7 @@ src/modules/agt/
 
 Por implementar (dependem da Fase 3 — base de dados): repositórios Prisma, worker de submissão/polling, serviço de reconciliação, UI de detalhe fiscal.
 
-**07/12/2026 (D-41):** a tarefa de submissão e de consulta de estado existe em `submission/outcomes.ts` (decisões puras) e `submission/submission-worker.ts` (base de dados), com as tabelas da migração `20261207100000_agt_submissions`. Ainda não está ligada ao arranque do servidor. Estado e diferenças face à proposta do §4 em `plano-homologacao.md`.
+**07/12/2026 (D-41):** a tarefa de submissão e de consulta de estado existe em `submission/outcomes.ts` (decisões puras) e `submission/submission-worker.ts` (base de dados), com as tabelas da migração `20261207100000_agt_submissions`. Ligada ao arranque do servidor a 11/12/2026, só em homologação e com `AGT_WORKER_ENABLED=true` (`submission/worker-startup.ts`). Estado e diferenças face à proposta do §4 em `plano-homologacao.md`.
 
 ## 3. Fluxo completo de uma submissão
 

@@ -6,7 +6,8 @@ import { loadMarketingConfig } from "./modules/communications/marketing/config";
  * Arranque no runtime Node: lê primeiro os segredos dados por `<NOME>_FILE` (Docker secrets) e depois
  * liga o processador da fila de emails, que repete os envios falhados (doc. 05 §1), e o das notificações
  * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos e a conciliação diária (doc. 05 §9)
- * e, só com a Brevo ligada, a fila da Brevo (docs/brevo.md B1). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
+ * e, só com a Brevo ligada, a fila da Brevo (docs/brevo.md B1). Só com AGT_WORKER_ENABLED=true e em homologação, a tarefa de
+ * submissão à AGT (docs/agt/plano-homologacao.md). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
  */
 export async function startNodeServer() {
   loadSecretFiles(process.env, (path) => readFileSync(path, "utf8"));
@@ -20,6 +21,7 @@ export async function startNodeServer() {
   await startPaymentReconsult();
   await startPaymentReconciliation();
   if (marketing.enabled) await startMarketingSync();
+  await startAgtWorker();
   const { emailOutbox } = await import("./lib/server/email-outbox");
   const INTERVAL_MS = 60_000;
   const timer = setInterval(() => {
@@ -103,4 +105,37 @@ async function startMarketingSync() {
       });
   }, INTERVAL_MS);
   timer.unref();
+}
+
+/**
+ * Tarefa de submissão à AGT (F2, F3 e reconciliação do F8, docs/agt/plano-homologacao.md): só em homologação, com
+ * AGT_WORKER_ENABLED=true, para as empresas do ensaio e com a chave de cada uma tirada do cofre (F6). Uma volta de
+ * minuto a minuto (pedidos novos, envios e consultas de estado que já chegaram à hora) e a reconciliação de hora a
+ * hora (cada documento é consultado no máximo uma vez por dia). Em produção nem nasce.
+ */
+async function startAgtWorker() {
+  const { createAgtWorkerFromEnv, oneAtATime, throttledLog } = await import("./modules/agt/submission/worker-startup");
+  const log = throttledLog((message) => console.error(`[agt] ${message}`), 60 * 60_000);
+  const { prisma } = await import("./lib/server/prisma");
+  let started: ReturnType<typeof createAgtWorkerFromEnv>;
+  try {
+    started = createAgtWorkerFromEnv(prisma, process.env, { log });
+  } catch (error) {
+    // A tarefa não impede o resto do servidor de arrancar.
+    console.error(`[agt] a tarefa de submissão não arrancou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+    return;
+  }
+  if (!started.run) {
+    if (started.reason) console.error(`[agt] a tarefa de submissão não arrancou: ${started.reason}`);
+    return;
+  }
+  const { worker } = started;
+  console.error(`[agt] tarefa de submissão em homologação para ${started.tenantIds.length} empresa(s) do ensaio`);
+  const failed = (what: string) => (error: unknown) => log(`${what} falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
+  const tick = oneAtATime(() => worker.tick());
+  const reconcile = oneAtATime(() => worker.reconcile());
+  const tickTimer = setInterval(() => void tick().catch(failed("volta da tarefa")), 60_000);
+  const reconcileTimer = setInterval(() => void reconcile().catch(failed("reconciliação")), 60 * 60_000);
+  tickTimer.unref();
+  reconcileTimer.unref();
 }

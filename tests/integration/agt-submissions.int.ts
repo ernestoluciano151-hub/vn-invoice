@@ -32,6 +32,10 @@ import { checkDocumentAtAgt } from "../../src/modules/agt/submission/document-ch
 import { DbTaxpayerKeyProvider, storeCredential, type CredentialDb } from "../../src/modules/agt/keys/credential-repository.ts";
 import { readTaxpayerKeyFile } from "../../src/modules/agt/keys/taxpayer-key-file.ts";
 import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
+import { createAgtWorkerFromEnv } from "../../src/modules/agt/submission/worker-startup.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readAgtStates, readFiscalInfo } from "../../src/modules/agt/submission/fiscal-info-repository.ts";
 import { issuanceTotals } from "../../src/modules/fiscal-engine/issuance.ts";
 import { newLine, type DraftLine } from "../../src/modules/invoicing/domain/draft.ts";
@@ -819,5 +823,68 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     const refused = await checkDocumentAtAgt(db, c.tenantId, other, { config, softwareKeys, taxpayerKeys: wrong, fetch: silent.fetchImpl, now: () => clock, log: (m) => logs.push(m) }, { origin: "manual", requestedBy: "user-teste" });
     assert.deepEqual(refused, { kind: "no_key", reason: "Não foi possível abrir a chave AGT guardada. Avise a equipa técnica." });
     assert.equal(silent.calls.length, 0);
+  });
+
+  test("F6: a tarefa montada como no arranque assina cada pedido com a chave da empresa tirada do cofre", async () => {
+    const withKey = await newCompany();
+    const withoutKey = await newCompany();
+    const outside = await newCompany();
+    const [sentDoc] = await issue(withKey, 1, issuedWithLines([catalogLine]));
+    const [waiting] = await issue(withoutKey, 1, issuedWithLines([catalogLine]));
+    const [untouched] = await issue(outside, 1, issuedWithLines([catalogLine]));
+
+    const master = randomBytes(32);
+    const vaultPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const read = readTaxpayerKeyFile(vaultPair.privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+    assert.ok(read.ok);
+    const dbWithKey = scopedToTenant(base, withKey.tenantId);
+    await storeCredential(dbWithKey as unknown as CredentialDb, { tenantId: withKey.tenantId, taxRegistrationNumber: withKey.nif, environment: "homologation", material: read.value, uploadedBy: "equipa-teste", masterKey: master });
+
+    // A chave do produtor vem de um ficheiro, como no servidor; aqui é uma gerada no momento, numa pasta temporária.
+    const dir = mkdtempSync(join(tmpdir(), "vn-agt-teste-"));
+    const softwarePath = join(dir, "software.pem");
+    writeFileSync(softwarePath, softwarePair.privateKey.export({ type: "pkcs8", format: "pem" }).toString(), { mode: 0o600 });
+    try {
+      const env = {
+        ...ENV,
+        NODE_ENV: "test",
+        AGT_WORKER_ENABLED: "true",
+        AGT_SOFTWARE_PRIVATE_KEY_PATH: softwarePath,
+        AGT_TRIAL_TENANT_IDS: `${withKey.tenantId},${withoutKey.tenantId}`,
+        AGT_KEY_ENCRYPTION_KEY: master.toString("base64"),
+      };
+      const agt = fakeAgt(() => ({ status: 200, body: { requestID: "202600000000951" } }));
+      const startLogs: string[] = [];
+      const started = createAgtWorkerFromEnv(base, env, { fetch: agt.fetchImpl, now: () => clock, log: (m) => startLogs.push(m) });
+      assert.ok(started.run);
+      assert.deepEqual(started.tenantIds, [withKey.tenantId, withoutKey.tenantId]);
+
+      const { prepared, processed } = await started.worker.tick();
+      // O documento da empresa sem chave conta como deixado para a volta seguinte.
+      assert.deepEqual(prepared, { submissions: 1, documents: 1, skipped: 1 });
+      assert.equal(processed.accepted, 1);
+      assert.equal(agt.calls.length, 1);
+      const body = agt.calls[0].body;
+      assert.equal(body.taxRegistrationNumber, withKey.nif);
+      assert.equal(verifyJws(body.jwsSignature as string, vaultPair.publicKey).valid, true, "assinado com a chave do cofre");
+      assert.equal(verifyJws(body.jwsSignature as string, withKey.taxPublic).valid, false, "e não com outra");
+      assert.equal(verifyJws((body.softwareInfo as { jwsSoftwareSignature: string }).jwsSoftwareSignature, softwarePair.publicKey).valid, true);
+      assert.deepEqual(await states(withKey, [sentDoc]), ["submitted"]);
+
+      // A empresa do ensaio sem chave fica à espera, com o motivo no log e sem bytes da chave; a de fora nem é vista.
+      assert.deepEqual(await states(withoutKey, [waiting]), ["issued_pending_submission"]);
+      assert.equal((await submissions(withoutKey)).length, 0);
+      assert.ok(startLogs.some((m) => m.includes(withoutKey.tenantId) && m.includes("KeyNotConfiguredError")), startLogs.join("\n"));
+      assert.deepEqual(await states(outside, [untouched]), ["issued_pending_submission"]);
+      assert.equal((await submissions(outside)).length, 0);
+      assert.ok(!startLogs.some((m) => m.includes(master.toString("base64"))), "o log não leva a chave-mestra");
+
+      // Sem o interruptor, ou num servidor de produção, a tarefa nem nasce.
+      assert.deepEqual(createAgtWorkerFromEnv(base, { ...env, AGT_WORKER_ENABLED: "false" }), { run: false, reason: null });
+      const production = createAgtWorkerFromEnv(base, { ...env, NODE_ENV: "production" });
+      assert.equal(production.run, false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

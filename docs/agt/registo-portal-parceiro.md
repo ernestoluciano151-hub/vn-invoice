@@ -169,6 +169,30 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 
 **Resposta e seguimento (08/12/2026):** a AGT confirmou que a certificação se faz no portal de **homologação** (registo, todos os cenários de teste às APIs, formulário da consulta de NIF e certificado de homologação) e que a empresa precisa de representante legal no Portal do Contribuinte. No portal de homologação a representação da empresa não aparece; o responsável pediu no mesmo dia a sua activação, o acesso ao WebService de teste e o destino do pedido de produção. Detalhe em `docs/compliance/esclarecimentos/2026-12-08-agt-homologacao.md`.
 
+### Pedido técnico preparado a 12/12/2026 (por enviar)
+
+**Estado:** rascunho, **não enviado**. Envia-o o responsável pelo Gmail da empresa, se concordar com o texto, como «responder a todos» no fio de 08/12/2026: para `produtores.dfe.dcrr.agt@minfin.gov.ao`, com cópia para `apoio.agt@minfin.gov.ao` e os três técnicos, **sem** `dfe.dcrr.agt@minfin.gov.ao`. As respostas vão para `docs/compliance/esclarecimentos/`.
+
+**Porquê agora:** a regra de 08/12/2026 é ler a documentação de homologação antes de mandar perguntas técnicas, mas essa leitura depende da representação legal, que ainda não está activa. O ponto 2 (F11) impede a tarefa de envio de arrancar em homologação (`plano-homologacao.md` §F11) e não se inventa um valor. Os pontos 3 a 6 vêm da releitura de 10/12/2026 (`v2-diferencas.md` §5); os pontos 7 e 8 repetem o que ficou sem resposta (§6 de 05/11/2026 e §9).
+
+**Antes de enviar, o responsável confirma:** se a representação legal já aparece no portal de homologação (se sim, o ponto 1 sai e os pontos técnicos só seguem depois de ler a documentação de lá); e se prefere mandar só os pontos 1 e 2 agora e o resto depois dessa leitura.
+
+> Exmos. Senhores,
+>
+> Na sequência da nossa mensagem de 08/12/2026, sobre o software «VN INVOICE» 1.0 da Versão de Negócios SU, LDA, NIF 5002174308, vimos reforçar o pedido de acesso e juntar algumas questões técnicas para preparar os cenários de teste em homologação.
+>
+> 1. Representação legal em homologação. No Portal do Parceiro de homologação continua a não aparecer a representação legal da empresa, o que nos impede de registar o software. Agradecemos a sua activação ou sincronização e o acesso ao serviço de teste das APIs (WebService), com as credenciais, as chaves e os NIFs de teste.
+> 2. Número de validação do software nos testes. O objecto `softwareInfoDetail`, assinado na `jwsSoftwareSignature`, inclui o campo `softwareValidationNumber`, que é atribuído com a certificação. Que valor devemos enviar neste campo nos testes em homologação, antes de o software estar certificado?
+> 3. «Fatura de Exportação». A página inicial do Portal do Parceiro de homologação refere a «Fatura de Exportação». É um tipo de documento com código próprio, que não encontramos na lista de `documentType` da documentação v2, ou uma factura com o objecto `currency` preenchido?
+> 4. Imposto «CET». A tabela de cenários da documentação v2 inclui um imposto «CET» (cenários 17 e 18), mas o campo `taxType` só admite IVA, IS, IEC, CEOC e NS. O que é o CET e com que código deve ser enviado?
+> 5. Arredondamento do `currencyAmount`. A descrição do campo indica o arredondamento «matemático» (100,125 passa a 100,13) e a secção das divisas indica a norma ISO 80000-1 (100,125 passa a 100,12). Qual das regras se aplica?
+> 6. «10 casas decimais». Confirmam que o aviso da página inicial se refere ao `valorBase` (`unitPrice` × `quantity` truncado à 10.ª casa decimal), e não a outra precisão, por exemplo a do `unitPrice` ou da `quantity`?
+> 7. Questões da nossa mensagem de 05/11/2026 ainda sem resposta: (a) na assinatura do `listarFacturas`, o campo é `requestedPage` ou `page`; (b) o arredondamento por excesso do `debitAmount` e o truncamento do `creditAmount` aplicam-se só ao montante da linha ou também ao cálculo de quantidade × preço e do desconto; (c) quando será publicada a especificação do `anularFactura` e se a certificação a exige; (d) se o recibo de pagamento de um contribuinte fora do Regime de Caixa do IVA é o RG.
+> 8. Tipos de documento: (a) se os tipos indicados no pedido de registo que ainda não emitimos (Outros recibos, Recibo em numerário, Factura/Recibo de Autofacturação, Talão de Venda, Aviso de Cobrança e Aviso de Cobrança/Recibo) têm de ser demonstrados nos testes de homologação ou se podem ser acrescentados mais tarde sem novo pedido; (b) os códigos de `documentType` de «Outros recibos» e de «Recibo em numerário (cash)».
+>
+> Com os melhores cumprimentos,
+> Representante Legal, Versão de Negócios SU, LDA, NIF 5002174308
+
 ## 7. O que a aplicação ainda precisa antes de a AGT a testar
 
 - **A integração com a AGT está desligada** (`AGT_ENVIRONMENT=disabled`) e a Fase 9 espera pela certificação (decisão de 05/11/2026). Se a certificação exigir emissão em homologação (pergunta 2 do §6), **a ordem tem de mudar:** a Fase 9 em homologação vem antes da certificação, sempre com credenciais de testes e nunca de produção.
@@ -214,7 +238,7 @@ Feito pelo responsável em `portaldoparceiro.minfin.gov.ao`, «Facturação Elec
 
 **Resposta da AGT (08/12/2026):** a certificação faz-se em homologação; o destino deste pedido de produção foi perguntado no mesmo dia (`docs/compliance/esclarecimentos/2026-12-08-agt-homologacao.md`).
 
-**Perguntas a fazer à AGT:**
+**Perguntas a fazer à AGT** (no rascunho de 12/12/2026, §6, ponto 8, por enviar):
 - Se os 6 tipos previstos têm de ser demonstrados no ensaio de homologação antes da certificação ou se podem ser certificados mais tarde sem novo pedido.
 - Se o registo também tem de ser feito no portal de homologação, com a chave de testes, e em que ordem.
 - O código AGT de «Outros recibos» e de «Recibo em numerário (cash)» (AGT-DOC-05).

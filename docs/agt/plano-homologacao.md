@@ -154,7 +154,7 @@ Fica por fazer no F8: a reconciliação diária com `listarFacturas` (P-AGT-03 e
 | F8 | `consultarFactura` e reconciliação diária com `listarFacturas` | Passo do plano de homologação; documentos sem estado final | Parcial: `listarFacturas` é P-AGT-03 e P-AGT-05. **`consultarFactura` feito a 10/12/2026** (parte 1) |
 | F9 | Secção «Informação fiscal» no detalhe do documento (estado, `requestID`, mensagens oficiais, histórico), sem dados técnicos nem assinaturas | `architecture.md` §6 | Não |
 | F10 | Guia do ensaio em homologação e pasta de evidências sem segredos (`docs/compliance/homologacao/`) | `testing.md` 7 | Não. **Feito a 08/12/2026** (`docs/compliance/homologacao/`) |
-| F11 | Configuração de homologação: hoje `loadAgtConfig` exige `AGT_SOFTWARE_VALIDATION_NUMBER` fora de `mock`, mas esse número só vem com a certificação | Pode impedir o arranque em homologação | **Sim:** ver no portal o que se usa em testes; não se inventa um valor |
+| F11 | Configuração de homologação: hoje `loadAgtConfig` exige `AGT_SOFTWARE_VALIDATION_NUMBER` fora de `mock`, mas esse número só vem com a certificação | Pode impedir o arranque em homologação | **Sim:** ver no portal o que se usa em testes; não se inventa um valor. Pergunta preparada a 12/12/2026, por enviar (`registo-portal-parceiro.md` §6, ponto 2) |
 
 ## B. Análise legal e fiscal
 

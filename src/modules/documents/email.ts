@@ -5,6 +5,7 @@
  */
 import { renderTransactionalEmail, type TransactionalEmailData } from "../communications/email/transactional.ts";
 import type { EmailContent } from "../communications/email/templates.ts";
+import { EMAIL_LOGO_PATH } from "../communications/email/layout.ts";
 import { BANK_ACCOUNT_KINDS } from "../company/types.ts";
 import { getDocumentType } from "../invoicing/config/document-types.ts";
 import { formatDateIso } from "../invoicing/config/commercial-terms.ts";
@@ -12,7 +13,7 @@ import { formatMoney } from "../invoicing/domain/money.ts";
 import type { StoredDocument } from "./stored.ts";
 
 /** Logótipo do VN INVOICE servido pelo site público (os clientes de email não abrem data URLs). */
-export const EMAIL_LOGO_PATH = "/brand/vn-invoice-icon.png";
+export { EMAIL_LOGO_PATH };
 
 export function documentEmailData(doc: StoredDocument, options: { message?: string; siteUrl: string }): TransactionalEmailData {
   if (!doc.company || !doc.number || !doc.totals) throw new Error("Só documentos emitidos seguem por email.");

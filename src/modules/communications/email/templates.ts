@@ -1,13 +1,24 @@
 /**
  * Modelos dos emails transaccionais da conta. Texto humano, sem travessões, com versão em texto simples.
  * Nunca incluem dados fiscais. Os links trazem tokens: não se registam em logs.
+ *
+ * Desenho «Eco-Suave Corporativa» (D-40), com a mesma moldura dos emails dos documentos (`layout.ts`):
+ * aplicado aos emails do sistema a 13/12/2026, a pedido do responsável. Os textos não mudaram.
  */
+import { DOC_COLORS as C } from "../../../lib/design/document-tokens.ts";
+import { SITE_URL } from "../../../lib/seo.ts";
+import { buttonHtml, EMAIL_LOGO_PATH, escapeHtml, FONT, PRODUCT, renderEmailShell } from "./layout.ts";
+
+export { escapeHtml };
+
 export type EmailContent = { subject: string; html: string; text: string };
 
-const PRODUCT = "VN INVOICE";
+/** Etiqueta no canto do email: diz logo de que assunto se trata. */
+type EmailTag = "Conta" | "Segurança" | "Convite" | "Subscrição" | "Backoffice";
 
 export function verificationEmail(input: { name: string; url: string }): EmailContent {
   return build({
+    tag: "Conta",
     subject: `Confirme o seu email no ${PRODUCT}`,
     greeting: input.name,
     paragraphs: [
@@ -20,6 +31,7 @@ export function verificationEmail(input: { name: string; url: string }): EmailCo
 
 export function resetPasswordEmail(input: { name: string; url: string }): EmailContent {
   return build({
+    tag: "Segurança",
     subject: `Definir uma nova senha no ${PRODUCT}`,
     greeting: input.name,
     paragraphs: [
@@ -32,6 +44,7 @@ export function resetPasswordEmail(input: { name: string; url: string }): EmailC
 
 export function passwordChangedEmail(input: { name: string }): EmailContent {
   return build({
+    tag: "Segurança",
     subject: `A sua senha do ${PRODUCT} foi alterada`,
     greeting: input.name,
     paragraphs: [
@@ -43,6 +56,7 @@ export function passwordChangedEmail(input: { name: string }): EmailContent {
 
 export function invitationEmail(input: { inviterName: string; companyName: string; url: string }): EmailContent {
   return build({
+    tag: "Convite",
     subject: `Convite para a empresa ${input.companyName} no ${PRODUCT}`,
     paragraphs: [
       `${input.inviterName} enviou-lhe um convite para trabalhar na empresa ${input.companyName} no ${PRODUCT}.`,
@@ -65,6 +79,7 @@ export function existingAccountAttemptEmail(input: {
 }): EmailContent {
   const what = input.reason === "email" ? "o seu email" : "o NIF da sua conta";
   return build({
+    tag: "Segurança",
     subject: input.reason === "email" ? `Tentativa de abrir uma conta com o seu email no ${PRODUCT}` : `Tentativa de abrir uma conta com o NIF da sua conta no ${PRODUCT}`,
     greeting: input.name,
     paragraphs: [
@@ -86,6 +101,7 @@ export function existingAccountAttemptEmail(input: {
 export function subscriptionNoticeEmail(input: { companyName: string; subject: string; paragraphs: readonly string[]; url: string }): EmailContent {
   const company = input.companyName.replace(/[\r\n]+/g, " ").trim() || "a sua empresa";
   return build({
+    tag: "Subscrição",
     subject: input.subject.replaceAll("{empresa}", company),
     paragraphs: input.paragraphs.map((p) => p.replaceAll("{empresa}", company)),
     action: { label: "Ver a subscrição", url: input.url },
@@ -98,6 +114,7 @@ export function subscriptionNoticeEmail(input: { companyName: string; subject: s
  */
 export function platformPasswordLinkEmail(input: { name: string; url: string; firstTime: boolean }): EmailContent {
   return build({
+    tag: "Backoffice",
     subject: input.firstTime ? `Acesso à equipa do ${PRODUCT}` : `Nova senha do backoffice do ${PRODUCT}`,
     greeting: input.name,
     paragraphs: input.firstTime
@@ -116,6 +133,7 @@ export function platformPasswordLinkEmail(input: { name: string; url: string; fi
 
 export function platformPasswordChangedEmail(input: { name: string }): EmailContent {
   return build({
+    tag: "Backoffice",
     subject: `A sua senha do backoffice do ${PRODUCT} foi alterada`,
     greeting: input.name,
     paragraphs: [
@@ -126,35 +144,43 @@ export function platformPasswordChangedEmail(input: { name: string }): EmailCont
 }
 
 function build(input: {
+  tag: EmailTag;
   subject: string;
   greeting?: string;
   paragraphs: string[];
   action?: { label: string; url: string };
 }): EmailContent {
+  const e = escapeHtml;
   const hello = input.greeting ? `Olá ${input.greeting},` : "Olá,";
-  const html = [
-    `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a">`,
-    `<p style="font-size:18px;font-weight:700;margin:0 0 16px">${PRODUCT}</p>`,
-    `<p>${escapeHtml(hello)}</p>`,
-    ...input.paragraphs.map((p) => `<p style="line-height:1.5">${escapeHtml(p)}</p>`),
-    input.action
-      ? `<p style="margin:24px 0"><a href="${escapeAttr(input.action.url)}" style="background:#2563eb;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700">${escapeHtml(input.action.label)}</a></p>` +
-        `<p style="font-size:12px;color:#64748b">Se o botão não abrir, copie este endereço: ${escapeHtml(input.action.url)}</p>`
-      : "",
-    `<p style="font-size:12px;color:#64748b;margin-top:32px">Versão de Negócios · ${PRODUCT}</p>`,
-    `</div>`,
-  ].join("");
+  const paragraph = `margin:0 0 12px;font-size:14px;line-height:22px;color:${C.muted};`;
+  const url = input.action ? linkUrl(input.action.url) : null;
+  const html = renderEmailShell({
+    subject: input.subject,
+    preheader: input.paragraphs[0] ?? input.subject,
+    logoUrl: `${SITE_URL}${EMAIL_LOGO_PATH}`,
+    tag: input.tag,
+    rows: [
+      `<tr><td class="vn-pad" style="padding:0 32px ${url ? "8px" : "28px"};${FONT}color:${C.ink};">`,
+      `<p style="margin:0 0 12px;font-size:16px;font-weight:600;">${e(hello)}</p>`,
+      ...input.paragraphs.map((p) => `<p style="${paragraph}">${e(p)}</p>`),
+      `</td></tr>`,
+      input.action && url
+        ? `<tr><td class="vn-pad" style="padding:12px 32px 28px;" align="center">${buttonHtml(input.action.label, url)}` +
+          `<p style="margin:16px 0 0;${FONT}font-size:12px;line-height:18px;color:${C.subtle};text-align:left;">Se o botão não abrir, copie este endereço para o navegador:<br><span style="word-break:break-all;">${e(url)}</span></p></td></tr>`
+        : "",
+    ],
+    footer: [
+      `<p style="margin:0;font-size:13px;line-height:20px;color:${C.muted};">Versão de Negócios · ${PRODUCT}</p>`,
+      `<p style="margin:8px 0 0;font-size:12px;line-height:18px;color:${C.subtle};">Mensagem automática do ${PRODUCT}.</p>`,
+    ].join(""),
+  });
   const text = [hello, "", ...input.paragraphs, ...(input.action ? ["", `${input.action.label}: ${input.action.url}`] : [])].join("\n");
   return { subject: input.subject, html, text };
 }
 
-export function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-function escapeAttr(url: string): string {
-  // Só links http(s): nada de javascript: ou data: num email.
+/** Só links http(s): nada de javascript: ou data: num email. Devolve o endereço normalizado, por escapar. */
+function linkUrl(url: string): string {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Link de email inválido.");
-  return escapeHtml(parsed.toString());
+  return parsed.toString();
 }

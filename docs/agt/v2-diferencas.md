@@ -136,6 +136,8 @@ Dos três avisos, dois já estão cobertos pelo código (Schema 2 e as 10 casas)
 
 ### Perguntas a juntar ao email técnico (depois de ler a documentação de homologação)
 
+Preparadas a 12/12/2026 no rascunho do pedido técnico, por enviar (`registo-portal-parceiro.md` §6, pontos 3 a 6).
+
 5. A «Fatura de Exportação» é um tipo de documento com código próprio ou só uma factura com o objecto `currency`?
 6. I-30: o que é o CET e se pode ser usado no `taxType`.
 7. I-31: no `currencyAmount` vale o arredondamento «matemático» ou o ISO 80000-1?

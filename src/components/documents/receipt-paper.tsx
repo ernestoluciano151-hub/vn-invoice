@@ -7,14 +7,26 @@ import { formatDateIso, formatDateTimeLuanda } from "@/modules/invoicing/config/
 import { paymentMechanismLabel } from "@/modules/invoicing/config/payment-mechanisms";
 import { receiptTotal } from "@/modules/documents/domain/receipts";
 import type { CompanySnapshot, StoredDocument } from "@/modules/documents/stored";
-import { ClosingNotes, DRAFT_MARK, MetaTable, NotesPanel, PaperHeader, PaperTitle, TABLE_HEAD_ROW, TABLE_ROW, TotalBox, Watermark } from "./paper-parts";
+import { ClosingNotes, DRAFT_MARK, MetaTable, NotesPanel, PaperHeader, PaperTitle, TABLE_HEAD_ROW, TABLE_ROW, TotalBox, Watermark, type PaperAgtQr } from "./paper-parts";
 
 /**
  * Recibo em A4, igual ao PDF (desenho «Eco-Suave Corporativa»). Mostra, por documento pago, o total e o IVA
  * tal como ficaram nesse documento: o recibo não recalcula impostos. Retenções, IVA cativo e Selo ainda não
  * são tratados (P-LEG-05, P-LEG-08).
  */
-export function ReceiptPaper({ receipt, company, documents, copyLabel }: { receipt: StoredDocument; company: CompanySnapshot; documents: readonly StoredDocument[]; copyLabel?: string }) {
+export function ReceiptPaper({
+  receipt,
+  company,
+  documents,
+  copyLabel,
+  agtQr,
+}: {
+  receipt: StoredDocument;
+  company: CompanySnapshot;
+  documents: readonly StoredDocument[];
+  copyLabel?: string;
+  agtQr?: PaperAgtQr | null;
+}) {
   const { draft, payment } = receipt;
   const total = receiptTotal(payment);
   const words = kwanzaAmountInWords(total);
@@ -34,6 +46,7 @@ export function ReceiptPaper({ receipt, company, documents, copyLabel }: { recei
         customerLabel="Recebemos de"
         customerName={customer?.name || "Cliente por escolher"}
         customerAddress={customer?.address ? [customer.address, customer.municipality, customer.province, customer.country].filter(Boolean).join(", ") : undefined}
+        agtQr={agtQr}
       />
 
       <PaperTitle title="Recibo" number={receipt.number} cancelled={receipt.status === "cancelled"} cancelledLabel="Anulado" copyLabel={copyLabel} />

@@ -79,6 +79,7 @@ Estes pontos **bloqueiam** a implementação definitiva da parte afectada até e
 | I-29 | Registar Factura (v2) | `debitAmount` arredondado por excesso e `creditAmount` truncado, com exemplos sob o cabeçalho «Valor do taxContribution». A lista de tipos tem uma nota (*) sobre o Regime de Caixa sem asterisco em nenhum código (na página «Listar Facturas» está no RC, «Recibo de Caixa»). |
 | I-30 | Registar Factura (v2, lida a 10/12/2026) | A tabela de cenários tem o imposto «CET» (NOR 5%, cenários 17 e 18), que não consta dos valores do `taxType` (IVA, IS, IEC, CEOC, NS) nem é explicado. |
 | I-31 | Registar Factura (v2, lida a 10/12/2026) | `currencyAmount`: arredondamento «matemático» (100,125 → 100,13); secção «divisas»: ISO 80000-1, meio para o par (100,125 → 100,12). |
+| I-32 | QR Code (v2, relida a 14/12/2026) | Pede a versão 4 (33×33) com correcção M, que leva no máximo 62 bytes; o endereço de consulta que manda codificar tem mais de 100 (117 com o exemplo oficial «FT FT6325S2C/10006»), o que exige a versão 6 ou 7. Também não diz que endereço usar em homologação nem se o QR só vai em documentos validados. |
 
 **Nota sobre `iat` [HIP]** (antes I-05): o texto pede um objecto "contendo apenas os campos exigidos"; os exemplos usam bibliotecas JWT genéricas, algumas das quais acrescentam claims como `iat` por omissão. A doc. não diz se claims extra são toleradas — a implementação assina só os campos listados.
 
@@ -179,7 +180,7 @@ Usado pelo **adquirente** para confirmar (`C`) ou rejeitar (`R`) um documento em
 ## 7. QR Code (documentos impressos)
 
 [DOC] QR Code Model 2, versão 4 (33×33), correcção M, modo Byte, UTF-8, PNG 350×350 px. URL: `https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=<nifEmissor>&document=<documentNo>`, espaços do `documentNo` como `%20`. Logótipo AGT (descarregável na própria página) < 20% da imagem.
-[ARQ] Só é impresso em documentos **validados** pela AGT (antes disso o QR apontaria para um documento inexistente no sistema da AGT). **[HIP]** confirmar se é obrigatório imprimir antes da validação.
+[ARQ, revisto a 14/12/2026] Decisões do responsável: o QR vai no documento **desde a emissão** (o PDF original é arquivado na emissão e não muda; o endereço passa a responder quando a AGT registar o documento) e usa a **versão mínima** onde o endereço cabe, com tudo o resto como está escrito (I-32). Só nos documentos com número da AGT (hoje só em homologação). Perguntas à AGT em P-AGT-20. Implementação: `src/modules/agt/mapping/qr-code.ts`.
 
 ## 8. Mapa funcional
 

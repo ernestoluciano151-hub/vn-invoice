@@ -22,6 +22,7 @@ import { findExemptionReason } from "../../fiscal-engine/catalog/agt-exemption-r
 import { BANK_ACCOUNT_KINDS } from "../../company/types.ts";
 import { DOC_COLORS as C, DOC_FONT_FAMILY, DOC_FONT_FILES, DOC_RADIUS as R } from "../../../lib/design/document-tokens.ts";
 import type { CompanySnapshot } from "../stored.ts";
+import { AGT_QR_SPEC } from "../../agt/mapping/qr-code.ts";
 
 // A hifenização da biblioteca é a do inglês e parte mal as palavras portuguesas: fica desligada.
 Font.registerHyphenationCallback((word) => [word]);
@@ -41,14 +42,20 @@ Font.register({
 /** Muda sempre que o desenho do PDF mudar; fica guardada com cada original. */
 export const PDF_TEMPLATE_VERSION = "a4-v2";
 
+/** Lado do QR da AGT no papel (pt) e do logótipo por cima (AGT_QR_SPEC.logoSideFraction). */
+const QR_SIDE = 76;
+const QR_LOGO_SIDE = Math.round(QR_SIDE * AGT_QR_SPEC.logoSideFraction * 10) / 10;
+
 /**
- * Espaços preparados no desenho e vazios hoje. O VN INVOICE não está validado pela AGT: não há número de
- * software validado, assinatura nem documentos validados, por isso nada disto se preenche. Quando existirem,
- * chegam da configuração e dos dados do documento, nunca escritos no código.
+ * Marcas da AGT no documento. O QR existe nos documentos com número da AGT (hoje só em homologação, desde a
+ * emissão: decisão de 14/12/2026, `agt/mapping/qr-code.ts`). A frase do software validado continua vazia: o
+ * VN INVOICE não está validado pela AGT; quando estiver, chega da configuração, nunca escrita no código.
  */
 export type FiscalMarks = {
-  /** QR de um documento validado pela AGT, já em imagem (data URL PNG). */
+  /** QR da AGT do documento, já em imagem (data URL PNG). */
   agtQrDataUrl?: string;
+  /** Logótipo da AGT, por cima do centro do QR (abaixo de 20% da imagem). */
+  agtQrLogoDataUrl?: string | null;
   /** Frase do software validado com o excerto da assinatura, tal como a configuração a der. */
   softwareCertificationText?: string;
 };
@@ -96,7 +103,8 @@ const s = StyleSheet.create({
   companyLine: { fontSize: 7.5, color: C.muted, lineHeight: 1.4 },
   companyTax: { fontSize: 7.5, fontWeight: 600, marginTop: 3 },
   qrBox: { padding: 5, backgroundColor: C.panel, borderWidth: 0.75, borderColor: C.line, borderRadius: R, alignItems: "center" },
-  qr: { width: 70, height: 70 },
+  qr: { width: QR_SIDE, height: QR_SIDE },
+  qrLogo: { position: "absolute", width: QR_LOGO_SIDE, height: QR_LOGO_SIDE, left: (QR_SIDE - QR_LOGO_SIDE) / 2, top: (QR_SIDE - QR_LOGO_SIDE) / 2, objectFit: "contain" },
   customerBox: { alignSelf: "stretch", backgroundColor: C.panel, borderWidth: 0.75, borderColor: C.line, borderRadius: R, paddingVertical: 8, paddingHorizontal: 10 },
   customerName: { fontWeight: 600, fontSize: 10, marginTop: 2 },
   titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 8 },
@@ -192,7 +200,7 @@ function customerAddress(c: { address?: string; municipality?: string; province?
   return c?.address ? [c.address, c.municipality, c.province, c.country].filter(Boolean).join(", ") : "";
 }
 
-/** Cabeçalho: emitente à esquerda; QR da AGT (só com documento validado) e destinatário à direita. */
+/** Cabeçalho: emitente à esquerda; QR da AGT (documentos com número da AGT) e destinatário à direita. */
 function headerBlock(company: CompanySnapshot, customer: { label: string; name: string; address: string }, marks: FiscalMarks | undefined): ReactElement {
   return h(
     View,
@@ -208,7 +216,18 @@ function headerBlock(company: CompanySnapshot, customer: { label: string; name: 
     h(
       View,
       { style: s.headerRight },
-      marks?.agtQrDataUrl ? h(View, { style: s.qrBox }, h(Image, { style: s.qr, src: marks.agtQrDataUrl })) : null,
+      marks?.agtQrDataUrl
+        ? h(
+            View,
+            { style: s.qrBox },
+            h(
+              View,
+              { style: s.qr },
+              h(Image, { style: s.qr, src: marks.agtQrDataUrl }),
+              marks.agtQrLogoDataUrl ? h(Image, { style: s.qrLogo, src: marks.agtQrLogoDataUrl }) : null,
+            ),
+          )
+        : null,
       h(
         View,
         { style: s.customerBox },

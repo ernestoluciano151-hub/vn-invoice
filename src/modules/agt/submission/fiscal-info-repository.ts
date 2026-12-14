@@ -4,7 +4,9 @@
  * que se mostram; o corpo assinado e as respostas em bruto nem saem da base.
  */
 import type { scopedToTenant } from "../../tenancy/tenant-client.ts";
-import { buildFiscalInfo, isAgtIssuedState, type AgtIssuedState, type FiscalInfoView } from "./fiscal-info.ts";
+import { isStoredDocument } from "../../documents/stored.ts";
+import { agtQrMarks } from "../mapping/qr-code.ts";
+import { buildFiscalInfo, isAgtIssuedState, type AgtIssuedState, type AgtPaperQr, type FiscalInfoView } from "./fiscal-info.ts";
 
 type TenantClient = ReturnType<typeof scopedToTenant>;
 
@@ -18,6 +20,7 @@ export async function readFiscalInfo(db: TenantClient, documentId: string, mayCo
     select: {
       agtState: true,
       agtDocumentNo: true,
+      data: true,
       agtSeries: { select: { environment: true } },
       agtCorrectedBy: { select: { id: true, number: true } },
       agtCorrects: { select: { id: true, agtDocumentNo: true } },
@@ -53,7 +56,16 @@ export async function readFiscalInfo(db: TenantClient, documentId: string, mayCo
     mayCorrect,
     mayConsult,
     checks,
+    qr: await paperQr(document.data, document.agtDocumentNo),
   });
+}
+
+/** O mesmo QR do PDF arquivado: NIF congelado no documento e número da AGT. Sem NIF, não há QR. */
+async function paperQr(data: unknown, agtDocumentNo: string | null): Promise<AgtPaperQr | null> {
+  const nif = isStoredDocument(data) ? data.company?.taxId?.trim() : "";
+  if (!agtDocumentNo || !nif) return null;
+  const marks = await agtQrMarks(nif, agtDocumentNo);
+  return { dataUrl: marks.agtQrDataUrl, logoDataUrl: marks.agtQrLogoDataUrl };
 }
 
 /** Estado na AGT de cada documento numerado com série da AGT, para a lista de documentos. */

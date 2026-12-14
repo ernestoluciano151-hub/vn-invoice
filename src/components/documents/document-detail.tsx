@@ -491,9 +491,9 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
               copies={printCopyLabels(company.documents.copies, doc.draft.customer?.billing)}
               render={(copy) =>
                 isReceipt ? (
-                  <ReceiptPaper receipt={doc} company={paperData(doc, company, today).company} documents={documents} copyLabel={copy} />
+                  <ReceiptPaper receipt={doc} company={paperData(doc, company, today).company} documents={documents} copyLabel={copy} agtQr={fiscal.info?.qr} />
                 ) : (
-                  <DocumentPaper data={paperData(doc, company, today)} copyLabel={copy} />
+                  <DocumentPaper data={paperData(doc, company, today)} copyLabel={copy} agtQr={fiscal.info?.qr} />
                 )
               }
             />

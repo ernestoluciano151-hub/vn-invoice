@@ -8,7 +8,9 @@ import { databaseErrorCode } from "../../../lib/server/database-error.ts";
 import { documentTaxRates } from "../../invoicing/config/document-tax-rates.ts";
 import type { AuditAction } from "../../audit/domain/audit-entry.ts";
 import { isStoredDocument, type StoredDocument } from "../stored.ts";
+import { agtQrMarks } from "../../agt/mapping/qr-code.ts";
 import { PDF_MIME_TYPE, renderDocumentPdf, renderReceiptPdf, sha256Hex, type RenderedPdf } from "./render.ts";
+import type { FiscalMarks } from "./template.ts";
 import { paidDocumentIds, receiptPdfData } from "./receipt-data.ts";
 
 type TenantClient = ReturnType<typeof scopedToTenant>;
@@ -45,14 +47,26 @@ export async function paidDocuments(db: Db, receipt: StoredDocument): Promise<St
   return rows.map((r) => r.data).filter(isStoredDocument);
 }
 
+/**
+ * QR da AGT de um documento com número da AGT (decisão de 14/12/2026: desde a emissão). O emitente é o NIF que
+ * ficou congelado no documento, o mesmo com que a série da AGT foi escolhida.
+ */
+export async function agtFiscalMarks(doc: StoredDocument, agtDocumentNo: string | null | undefined): Promise<FiscalMarks | undefined> {
+  if (!agtDocumentNo) return undefined;
+  return agtQrMarks(doc.company?.taxId ?? "", agtDocumentNo);
+}
+
 /** Desenha o original a partir do que ficou congelado na emissão e guarda-o. */
 export async function archiveOriginalPdf(db: Db, tenantId: string, doc: StoredDocument, createdBy: string | null): Promise<ArchivedPdf> {
   if (!hasArchivablePdf(doc)) throw new Error("Este documento não tem PDF original.");
   const issuedAt = doc.issuedAt!;
+  // O número da AGT já está gravado na linha (a emissão grava-a antes de arquivar, na mesma transacção).
+  const agtRow = await db.document.findFirst({ where: { id: doc.id }, select: { agtDocumentNo: true } });
+  const fiscalMarks = await agtFiscalMarks(doc, agtRow?.agtDocumentNo);
   // O original é o do momento da emissão, mesmo que o documento venha a ser anulado depois.
   const pdf: RenderedPdf =
     doc.type === "receipt"
-      ? await renderReceiptPdf({ ...receiptPdfData(doc, await paidDocuments(db, doc), doc.company!, "issued"), issuedAt })
+      ? await renderReceiptPdf({ ...receiptPdfData(doc, await paidDocuments(db, doc), doc.company!, "issued"), issuedAt, fiscalMarks })
       : await renderDocumentPdf({
           type: doc.type,
           number: doc.number,
@@ -62,6 +76,7 @@ export async function archiveOriginalPdf(db: Db, tenantId: string, doc: StoredDo
           totals: doc.totals!,
           rates: documentTaxRates(doc.draft.issueDate, doc.draft.issueDate),
           issuedAt,
+          fiscalMarks,
         });
   const row = await db.documentPdf.create({
     data: {
@@ -77,6 +92,7 @@ export async function archiveOriginalPdf(db: Db, tenantId: string, doc: StoredDo
     },
   });
   const action: AuditAction = "document.pdf_archived";
+  const agtQr = fiscalMarks ? { agtQr: true, agtQrLogo: Boolean(fiscalMarks.agtQrLogoDataUrl) } : {};
   await db.auditLog.create({
     data: {
       tenantId,
@@ -84,7 +100,7 @@ export async function archiveOriginalPdf(db: Db, tenantId: string, doc: StoredDo
       actorId: createdBy,
       targetType: "document",
       targetId: doc.id,
-      metadata: { number: doc.number, sha256: pdf.sha256, sizeBytes: pdf.sizeBytes, templateVersion: pdf.templateVersion },
+      metadata: { number: doc.number, sha256: pdf.sha256, sizeBytes: pdf.sizeBytes, templateVersion: pdf.templateVersion, ...agtQr },
     },
   });
   return { ...row, content: pdf.content };

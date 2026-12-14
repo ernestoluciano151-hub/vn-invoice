@@ -37,7 +37,7 @@ describe("matriz de permissões da equipa", () => {
     }
   });
 
-  test("só o administrador gere a equipa, a auditoria, os códigos promocionais, publica planos e mexe nas chaves AGT", () => {
+  test("só o administrador gere a equipa, a auditoria, os códigos promocionais, publica planos e mexe nas chaves AGT e na revisão AGT", () => {
     for (const role of PLATFORM_ROLES) {
       const admin = role === "PLATFORM_ADMIN";
       assert.equal(platformCan(role, "team.manage"), admin);
@@ -45,6 +45,7 @@ describe("matriz de permissões da equipa", () => {
       assert.equal(platformCan(role, "promo.manage"), admin);
       assert.equal(platformCan(role, "plan.publish"), admin);
       assert.equal(platformCan(role, "agt.keys.manage"), admin);
+      assert.equal(platformCan(role, "agt.review.read"), admin);
     }
   });
 
@@ -64,6 +65,7 @@ describe("matriz de permissões da equipa", () => {
     assert.deepEqual(navFor("TECHNICAL").map((i) => i.href), ["/backoffice", "/backoffice/monitorizacao"]);
     assert.equal(navFor("PLATFORM_ADMIN").length, PLATFORM_NAV.length);
     assert.ok(!navFor("SUPPORT").some((i) => i.href === "/backoffice/equipa"));
+    assert.ok(!navFor("TECHNICAL").some((i) => i.href === "/backoffice/agt"));
   });
 });
 

@@ -11,6 +11,7 @@ export const PLATFORM_NAV: readonly PlatformNavItem[] = [
   { href: "/backoffice/comercial", label: "Comercial", permission: "settings.read" },
   { href: "/backoffice/eliminacoes", label: "Pedidos de eliminação", permission: "deletion.read" },
   { href: "/backoffice/monitorizacao", label: "Monitorização", permission: "monitoring.read" },
+  { href: "/backoffice/agt", label: "Revisão AGT", permission: "agt.review.read" },
   { href: "/backoffice/equipa", label: "Equipa", permission: "team.manage" },
   { href: "/backoffice/auditoria", label: "Auditoria", permission: "audit.read" },
 ];

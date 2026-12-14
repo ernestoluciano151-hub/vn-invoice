@@ -30,6 +30,8 @@ export const PLATFORM_PERMISSIONS = [
   "team.manage",
   /** Chave AGT das empresas do ensaio (F6): carregar, substituir e retirar. Só o administrador. */
   "agt.keys.manage",
+  /** Revisão AGT (F8): o que a tarefa deixou por resolver, com números de documentos e erros oficiais. Só o administrador. */
+  "agt.review.read",
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 

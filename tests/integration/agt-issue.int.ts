@@ -16,6 +16,9 @@ import type { Customer } from "../../src/modules/customers/types.ts";
 import { FISCAL_ISSUE_BLOCKED, issueDocument, newDocument } from "../../src/modules/documents/domain/lifecycle.ts";
 import { companySnapshot } from "../../src/modules/documents/domain/snapshot.ts";
 import { documentColumns, Refused, writeDocument, type DocumentWriter } from "../../src/modules/documents/repository.ts";
+import { agtQrPng } from "../../src/modules/agt/mapping/qr-code.ts";
+import { renderDocumentPdf } from "../../src/modules/documents/pdf/render.ts";
+import { readFiscalInfo } from "../../src/modules/agt/submission/fiscal-info-repository.ts";
 import type { StoredDocument } from "../../src/modules/documents/stored.ts";
 import { calculateDocument } from "../../src/modules/invoicing/domain/calculate.ts";
 import { documentTaxRates } from "../../src/modules/invoicing/config/document-tax-rates.ts";
@@ -152,6 +155,31 @@ describe("emissão com número da AGT", { skip: !url && "sem TEST_DATABASE_URL" 
     assert.equal(r.agtNumber, 1n);
     assert.equal(r.agtState, "issued_pending_submission");
     assert.equal(await scopedToTenant(base, c.tenantId).documentPdf.count({ where: { documentId: saved.id } }), 1);
+
+    // QR da AGT desde a emissão (decisão de 14/12/2026): no PDF arquivado, na auditoria e no papel do navegador.
+    const db = scopedToTenant(base, c.tenantId);
+    const pdf = await db.documentPdf.findFirstOrThrow({ where: { documentId: saved.id } });
+    const images = (Buffer.from(pdf.content).toString("latin1").match(/\/Subtype \/Image/g) ?? []).length;
+    const audit = await db.auditLog.findFirstOrThrow({ where: { action: "document.pdf_archived", targetId: saved.id } });
+    assert.equal((audit.metadata as { agtQr?: boolean }).agtQr, true);
+    const info = (await readFiscalInfo(db, saved.id))!;
+    const qr = await agtQrPng(c.nif, `FT ${code}/1`);
+    assert.equal(info.qr?.dataUrl, `data:image/png;base64,${qr.png.toString("base64")}`, "o papel mostra o mesmo QR do PDF");
+    assert.equal(qr.url, `https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=${c.nif}&document=FT%20${code}/1`);
+
+    // O mesmo documento desenhado sem as marcas da AGT tem menos imagens (o QR, com a sua máscara de transparência).
+    const bare = await renderDocumentPdf({
+      type: saved.type,
+      number: saved.number,
+      state: "issued",
+      company: saved.company!,
+      draft: saved.draft,
+      totals: saved.totals!,
+      rates: documentTaxRates(TODAY, TODAY),
+      issuedAt: saved.issuedAt!,
+    });
+    const bareImages = (bare.content.toString("latin1").match(/\/Subtype \/Image/g) ?? []).length;
+    assert.ok(images > bareImages, `${images} imagens com QR, ${bareImages} sem`);
   });
 
   test("sem a emissão aberta (produção, outra empresa, mock): continua bloqueada, com série ou sem ela", async () => {

@@ -37,6 +37,8 @@ export type FiscalInfoRows = {
   mayConsult?: boolean;
   /** F8: consultas `consultarFactura` deste documento (`agt_document_check`), em qualquer ordem. */
   checks?: { createdAt: Date; decision: string; validationStatus: string | null }[];
+  /** QR da AGT do documento, já em imagem, para o papel do navegador (o mesmo do PDF arquivado). */
+  qr?: AgtPaperQr | null;
   submissions: {
     createdAt: Date;
     status: string;
@@ -48,6 +50,7 @@ export type FiscalInfoRows = {
 };
 
 export type AgtOfficialError = { code: string; description: string };
+export type AgtPaperQr = { dataUrl: string; logoDataUrl: string | null };
 
 export type FiscalInfoView = {
   state: AgtIssuedState;
@@ -78,6 +81,8 @@ export type FiscalInfoView = {
   needsReview: boolean;
   /** F8: mostra o botão «Consultar na AGT». */
   canConsult: boolean;
+  /** QR da AGT para o papel do navegador (decisão de 14/12/2026: desde a emissão). */
+  qr: AgtPaperQr | null;
 };
 
 /** Quantas trocas com a AGT o histórico mostra (as consultas de estado podem ser dezenas). */
@@ -190,5 +195,6 @@ export function buildFiscalInfo(rows: FiscalInfoRows): FiscalInfoView | null {
     penalty,
     needsReview,
     canConsult: rows.mayConsult === true,
+    qr: rows.qr ?? null,
   };
 }

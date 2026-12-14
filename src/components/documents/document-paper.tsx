@@ -12,7 +12,7 @@ import { PAYMENT_METHODS, formatDateIso, formatDateTimeLuanda } from "@/modules/
 import { findExemptionReason } from "@/modules/fiscal-engine/catalog/agt-exemption-reasons";
 import { BANK_ACCOUNT_KINDS } from "@/modules/company/types";
 import type { CompanySnapshot } from "@/modules/documents/stored";
-import { ClosingNotes, DRAFT_MARK, LABEL, MetaTable, NotesPanel, PANEL, PaperHeader, PaperTitle, TABLE_HEAD_ROW, TABLE_ROW, TotalBox, Watermark } from "./paper-parts";
+import { ClosingNotes, DRAFT_MARK, LABEL, MetaTable, NotesPanel, PANEL, PaperHeader, PaperTitle, TABLE_HEAD_ROW, TABLE_ROW, TotalBox, Watermark, type PaperAgtQr } from "./paper-parts";
 
 /** Tudo o que o papel precisa, venha do editor (rascunho) ou de um documento guardado. */
 export type DocumentPaperData = {
@@ -29,7 +29,7 @@ export type DocumentPaperData = {
 
 /** Documento A4 desenhado a partir dos dados reais, igual ao PDF (desenho «Eco-Suave Corporativa»). */
 /** `copyLabel`: a via impressa (Original, Duplicado, Triplicado); sem ela, o papel não leva marca de via. */
-export function DocumentPaper({ data, compact, copyLabel }: { data: DocumentPaperData; compact?: boolean; copyLabel?: string }) {
+export function DocumentPaper({ data, compact, copyLabel, agtQr }: { data: DocumentPaperData; compact?: boolean; copyLabel?: string; agtQr?: PaperAgtQr | null }) {
   const { draft, totals, company } = data;
   const type = getDocumentType(data.type);
   const method = PAYMENT_METHODS.find((m) => m.id === draft.paymentMethodId)?.label;
@@ -67,6 +67,7 @@ export function DocumentPaper({ data, compact, copyLabel }: { data: DocumentPape
         customerName={customer?.name || "Cliente por escolher"}
         customerAddress={customer?.address ? [customer.address, customer.municipality, customer.province, customer.country].filter(Boolean).join(", ") : undefined}
         compact={compact}
+        agtQr={agtQr}
       />
 
       <PaperTitle title={type.label} number={data.number} cancelled={data.state === "cancelled"} cancelledLabel="Anulada" compact={compact} copyLabel={compact ? undefined : copyLabel} />

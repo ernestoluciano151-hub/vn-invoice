@@ -9,6 +9,7 @@ Executar: `node --test "tests/agt/*.test.ts"` (Node ≥ 23.6; sem dependências)
 |---|---|
 | `tests/agt/jws.test.ts` | Base64URL; estrutura JWS; `typ`; verificação; rejeição (chave errada, payload alterado, `alg: none`, formato); RSA < 2048 e não-RSA rejeitadas; chave privada nunca exposta; payloads oficiais. |
 | `tests/agt/canonical-json.test.ts` | Serialização compacta, ordem, números, UTF-8, rejeição de valores não serializáveis, determinismo. |
+| `tests/agt/qr-code.test.ts` | QR dos documentos impressos: endereço do quiosque com %20, PNG 350×350, correcção M, um segmento Byte em UTF-8, versão mínima (a 4 documentada não leva o endereço, I-32), o mesmo QR para o mesmo documento, recusa sem NIF ou número, logótipo abaixo de 20% e presente no repositório. |
 | `tests/agt/workflow.test.ts` | Configuração (disabled por omissão, produção bloqueada, homologação ≠ produção, redacção de segredos); Basic Auth (exemplo oficial); estados e E46; `resultCode`; backoff; séries (janela, intervalo, titularidade); erros (dois formatos); mapeamento (tipos, `documentNo`, QR, números exactos, 999999999, validações); pedidos assinados verificáveis; limite de 30; isolamento de chaves entre empresas. |
 
 Fixtures: chaves RSA geradas no momento do teste; NIF `000000000/000000001`; séries `TESTE…`; taxa fictícia de 10% identificada como tal.
@@ -31,7 +32,7 @@ Desde 07/12/2026 (D-41, `plano-homologacao.md` passos 1 e 2):
 | `tests/integration/agt-correction.int.ts` | Base de testes com séries de teste: percurso até à correcção numerada e convertida com C; o `document_guard` recusa corrigir um documento não rejeitado, de outro tipo ou de outra empresa, uma segunda correcção (também em simultâneo), uma série de produção e mudar a ligação depois de numerada; D1 e D3 no servidor. Nenhum pedido sai para a rede. |
 
 ## Por implementar
-QR e menções da AGT no PDF, chaves de teste carregadas no cofre (F6, o cofre e a ligação da tarefa ao arranque estão feitos), reconciliação contra a AGT verdadeira (F8: a consulta com `consultarFactura` e a lista com `listarFacturas` estão feitas e testadas com uma AGT falsa em `tests/agt/consult.test.ts`, `tests/agt/document-list.test.ts` e `tests/integration/agt-submissions.int.ts`), SAF-T.
+menções da AGT no PDF (o QR está feito e testado; falta lê-lo no ensaio), chaves de teste carregadas no cofre (F6, o cofre e a ligação da tarefa ao arranque estão feitos), reconciliação contra a AGT verdadeira (F8: a consulta com `consultarFactura` e a lista com `listarFacturas` estão feitas e testadas com uma AGT falsa em `tests/agt/consult.test.ts`, `tests/agt/document-list.test.ts` e `tests/integration/agt-submissions.int.ts`), SAF-T.
 
 ## Plano de homologação
 1. Pedir credenciais Basic Auth (email oficial) — **responsável do projecto**.

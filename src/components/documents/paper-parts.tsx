@@ -38,8 +38,25 @@ export function Watermark({ text, cancelled, compact }: { text: string | null; c
   );
 }
 
-/** Emitente à esquerda; destinatário à direita. O QR da AGT só existirá com documentos validados (não há). */
-export function PaperHeader({ company, customerLabel, customerName, customerAddress, compact }: { company: CompanySnapshot; customerLabel: string; customerName: string; customerAddress?: string; compact?: boolean }) {
+/** QR da AGT de um documento com número da AGT, com o logótipo da AGT por cima do centro (o mesmo do PDF). */
+export type PaperAgtQr = { dataUrl: string; logoDataUrl: string | null };
+
+/** Emitente à esquerda; QR da AGT (documentos com número da AGT) e destinatário à direita. */
+export function PaperHeader({
+  company,
+  customerLabel,
+  customerName,
+  customerAddress,
+  compact,
+  agtQr,
+}: {
+  company: CompanySnapshot;
+  customerLabel: string;
+  customerName: string;
+  customerAddress?: string;
+  compact?: boolean;
+  agtQr?: PaperAgtQr | null;
+}) {
   return (
     <header className={cn("relative grid gap-4", compact ? "grid-cols-1" : "grid-cols-12")}>
       <div className={cn("min-w-0", !compact && "col-span-7")}>
@@ -52,6 +69,18 @@ export function PaperHeader({ company, customerLabel, customerName, customerAddr
         <p className="tabular mt-0.5 text-[10.5px] font-semibold text-(--doc-ink)">{company.taxId ? `Contribuinte: ${company.taxId}` : "Contribuinte por preencher"}</p>
       </div>
       <div className={cn("min-w-0", !compact && "col-span-5")}>
+        {!compact && agtQr && (
+          <div className={cn(PANEL, "mb-2 ml-auto w-fit p-1.5")}>
+            <div className="relative size-[104px]">
+              {/* eslint-disable-next-line @next/next/no-img-element -- imagem gerada no servidor (data URL) */}
+              <img src={agtQr.dataUrl} alt="Código QR de consulta do documento na AGT" className="size-full" />
+              {agtQr.logoDataUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- logótipo da AGT (data URL)
+                <img src={agtQr.logoDataUrl} alt="" className="absolute left-1/2 top-1/2 size-[18%] -translate-x-1/2 -translate-y-1/2 object-contain" />
+              )}
+            </div>
+          </div>
+        )}
         <div className={cn(PANEL, "px-3 py-2.5")}>
           <p className={LABEL}>{customerLabel}</p>
           <p className="font-display font-semibold leading-snug text-(--doc-ink)">{customerName}</p>

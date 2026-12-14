@@ -35,6 +35,7 @@ import { createStoredDocumentSource } from "../../src/modules/agt/submission/sto
 import { createAgtWorkerFromEnv } from "../../src/modules/agt/submission/worker-startup.ts";
 import { todayInLuanda } from "../../src/modules/invoicing/config/commercial-terms.ts";
 import { addDays } from "../../src/modules/agt/submission/document-list.ts";
+import { agtReviewView } from "../../src/modules/platform-admin/agt-review-store.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -999,6 +1000,68 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
       const later = await w.reconcileLists();
       assert.ok(later.complete >= 1);
       assert.ok((await listChecks(a)).some((r) => r.outcome === "complete" && r.documentDate.toISOString().slice(0, 10) === day));
+    });
+
+    test("revisão AGT no backoffice: abandonado, E93, número só na AGT e dia por completar; sai quando se resolve", async () => {
+      clock = new Date(Date.now() + 3 * 86_400_000);
+      const a = await newCompany();
+      const quiet = await newCompany();
+      const [id] = await issue(a, 1, onDay);
+      await issue(quiet, 1, onDay);
+      const number = await docNo(a, id);
+      const phantom = `FT FANTASMA${a.seriesCode}/1`;
+      let throttle = true;
+      const empty = { status: 200, body: { documentListResult: { documentResultCount: 0, documentResultList: [] } } };
+      const { w } = worker([a, quiet], (call) => {
+        if (call.service === "registarFactura") return { status: 503, body: null };
+        if (call.service === "consultarFactura") return { status: 400, body: { errorList: [{ idError: "E93", descriptionError: `Documento desconhecido (${number})` }] } };
+        if (call.body.taxRegistrationNumber !== a.nif) return empty;
+        if (call.body.queryStartDate === nextDay && throttle) return { status: 429, body: { errorEntry: { errorCode: "E98", errorDescription: "demasiadas solicitações" } } };
+        if (call.body.queryStartDate !== day) return empty;
+        return { status: 200, body: { documentListResult: { documentResultCount: 1, documentResultList: [listEntry(phantom)] } } };
+      }, { sendPolicy: tinyPolicy });
+      await w.prepare();
+      await w.processDue();
+      advance(2_000);
+      assert.equal((await w.processDue()).gaveUp, 2);
+      assert.equal((await w.reconcile()).review, 2);
+      // O 429 do segundo dia de «a» pára a volta; se «quiet» vier depois, fica para a volta seguinte.
+      await w.reconcileLists();
+
+      const mine = (view: Awaited<ReturnType<typeof agtReviewView>>, c: Company) => ({
+        abandoned: view.abandoned.filter((x) => x.tenantId === c.tenantId),
+        unconfirmed: view.unconfirmed.filter((x) => x.tenantId === c.tenantId),
+        differences: view.differences.filter((x) => x.tenantId === c.tenantId),
+        pendingDays: view.pendingDays.filter((x) => x.tenantId === c.tenantId),
+      });
+      const review = mine(await agtReviewView(base), a);
+      assert.equal(review.abandoned.length, 1);
+      assert.deepEqual(review.abandoned[0].waiting, [{ documentNo: number, stateLabel: "A aguardar submissão" }]);
+      assert.equal(review.abandoned[0].requestId, null);
+      assert.equal(review.unconfirmed.length, 1);
+      assert.equal(review.unconfirmed[0].documentNo, number);
+      assert.equal(review.unconfirmed[0].label, "A AGT não conhece o documento");
+      assert.deepEqual(review.unconfirmed[0].errors, [{ code: "E93", description: `Documento desconhecido (${number})` }]);
+      assert.deepEqual(review.differences.map((d) => [d.documentNo, d.label, d.documentDate]), [[phantom, "Número só na AGT", day]]);
+      assert.deepEqual(review.pendingDays.map((p) => [p.documentDate, p.attempts]), [[nextDay, 1]]);
+      assert.match(review.pendingDays[0].lastReason, /abrandar/);
+      assert.equal(review.unconfirmed[0].companyName, review.abandoned[0].companyName);
+
+      // A outra empresa só tem o abandonado e o E93 dela, nunca os casos de «a».
+      const other = mine(await agtReviewView(base), quiet);
+      assert.ok(other.differences.every((d) => d.documentNo !== phantom));
+      assert.equal(other.pendingDays.length, 0);
+
+      // Validado numa consulta posterior, o documento sai do abandonado e das consultas; o dia completo sai dos pendentes.
+      await moveTo(a, id, ["submitted", "validated"]);
+      throttle = false;
+      advance(25 * 3_600_000);
+      await w.reconcileLists();
+      const after = mine(await agtReviewView(base), a);
+      assert.equal(after.abandoned.length, 0);
+      assert.equal(after.unconfirmed.length, 0);
+      assert.equal(after.pendingDays.length, 0, "o segundo dia ficou completo");
+      assert.equal(after.differences.length, 1, "a diferença fica guardada");
     });
 
     test("NIF diferente (E94) é configuração: pára esta empresa e segue para a próxima; sem chave nada sai", async () => {

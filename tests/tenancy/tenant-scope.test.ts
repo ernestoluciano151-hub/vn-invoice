@@ -58,6 +58,7 @@ test("as séries, os pedidos de série e as submissões da AGT são tabelas de e
   assert.equal(isTenantScopedModel("AgtSubmissionDocument"), true);
   assert.equal(isTenantScopedModel("AgtSubmissionEvent"), true);
   assert.equal(isTenantScopedModel("AgtDocumentCheck"), true);
+  assert.equal(isTenantScopedModel("AgtDocumentListCheck"), true);
   assert.equal(isTenantScopedModel("AgtTaxpayerCredential"), true);
   assert.equal(isTenantScopedModel("FiscalRuleVersion"), false);
 });

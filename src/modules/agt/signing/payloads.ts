@@ -63,7 +63,8 @@ export const REQUEST_SIGNATURE_SPECS: Record<AgtService, RequestSignatureSpec> =
   obterEstado: { fields: ["taxRegistrationNumber", "requestID"], confirmed: true },
   consultarFactura: { fields: ["taxRegistrationNumber", "documentNo"], confirmed: true },
   listarFacturas: {
-    fields: ["taxRegistrationNumber", "queryStartDate", "queryEndDate"],
+    // O campo da página vem da configuração (`listSignaturePageField`, por omissão requestedPage): ver request-builder.
+    fields: ["taxRegistrationNumber", "queryStartDate", "queryEndDate", "requestedPage", "page"],
     confirmed: false,
     note: "I-28: a v2 acrescenta requestedPage aos campos assinados, mas o parâmetro de entrada chama-se page.",
   },

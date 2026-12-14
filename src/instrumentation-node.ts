@@ -133,7 +133,11 @@ async function startAgtWorker() {
   console.error(`[agt] tarefa de submissão em homologação para ${started.tenantIds.length} empresa(s) do ensaio`);
   const failed = (what: string) => (error: unknown) => log(`${what} falhou: ${error instanceof Error ? error.name : "erro desconhecido"}`);
   const tick = oneAtATime(() => worker.tick());
-  const reconcile = oneAtATime(() => worker.reconcile());
+  // Consulta dos documentos por resolver e, depois, a lista dos dias já assentes (F8); cada uma no máximo 1 vez por dia.
+  const reconcile = oneAtATime(async () => {
+    await worker.reconcile();
+    await worker.reconcileLists();
+  });
   const tickTimer = setInterval(() => void tick().catch(failed("volta da tarefa")), 60_000);
   const reconcileTimer = setInterval(() => void reconcile().catch(failed("reconciliação")), 60 * 60_000);
   tickTimer.unref();

@@ -43,7 +43,7 @@ Descarregaram-se as 28 páginas a 05/11/2026. Extraiu-se o texto de cada uma e c
 ### Listar Facturas (`listarFacturas`)
 
 - **Resposta muito mais rica:** cada `documentResultList` (no máximo 10 por página) passa a ter `documentInfo` (o documento completo, com emissor, tipo, estado, recibo, totais, retenções), `referenceList` (notas de crédito e débito que o corrigem), `paymentList` (recibos que o incluem) e `customerAcceptance` (V confirmada, N por confirmar, R rejeitada).
-- **I-28 (nova):** os campos assinados passam a «taxRegistrationNumber; queryStartDate; queryEndDate. requestedPage.», mas o parâmetro de entrada chama-se `page`. Aplicado: a assinatura deste serviço passa a **por confirmar** e fica bloqueada em produção.
+- **I-28 (nova):** os campos assinados passam a «taxRegistrationNumber; queryStartDate; queryEndDate. requestedPage.», mas o parâmetro de entrada chama-se `page`. Aplicado: a assinatura deste serviço passa a **por confirmar** e fica bloqueada em produção. **14/12/2026:** assina-se `requestedPage` com o número da página por omissão, e `AGT_LIST_SIGNATURE_PAGE_FIELD` troca por `page` ou por nenhum (`plano-homologacao.md`, F8 parte 2).
 
 ### Consultar Factura (`consultarFactura`)
 

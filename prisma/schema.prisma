@@ -138,6 +138,7 @@ model Organization {
   agtSeriesRequests      AgtSeriesRequest[]
   agtSubmissions         AgtSubmission[]
   agtDocumentChecks      AgtDocumentCheck[]
+  agtDocumentListChecks  AgtDocumentListCheck[]
   agtTaxpayerCredentials AgtTaxpayerCredential[]
 
   @@unique([slug])
@@ -1234,6 +1235,33 @@ model AgtDocumentCheck {
   @@id([tenantId, id])
   @@index([tenantId, documentId, createdAt])
   @@map("agt_document_check")
+}
+
+/// Reconciliação diária com `listarFacturas` (F8 parte 2): um dia de uma empresa, com as páginas tal como foram e
+/// vieram (pedido, resposta, decisão) e as diferenças para rever. Só de acrescentar (gatilho na base); nunca muda o
+/// estado de um documento (decisão do responsável, 14/12/2026). Migração 20261214100000_agt_document_list_check.
+model AgtDocumentListCheck {
+  tenantId              String       @map("tenant_id")
+  id                    String       @default(uuid()) @db.Uuid
+  environment           String
+  taxRegistrationNumber String       @map("tax_registration_number")
+  /// Dia das facturas pedidas (`queryStartDate` = `queryEndDate`), em hora de Luanda.
+  documentDate          DateTime     @map("document_date") @db.Date
+  /// complete (todas as páginas lidas e comparadas) · incomplete (parou: `stopReason`).
+  outcome               String
+  stopReason            String?      @map("stop_reason")
+  /// Cada página: { page, requestBody, outcome, httpStatus, responseBody, decision } (sem credenciais).
+  pages                 Json
+  /// `documentResultCount` da AGT; só num dia completo.
+  agtCount              Int?         @map("agt_count")
+  /// Diferenças para rever (src/modules/agt/submission/document-list.ts, ListDifference); vazio se incompleto.
+  differences           Json
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant                Organization @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, environment, documentDate])
+  @@map("agt_document_list_check")
 }
 
 /// Cofre das chaves privadas dos contribuintes (F6, docs/agt/authentication.md §3). Cada chave vai cifrada em envelope

@@ -13,6 +13,9 @@
  * 4. `reconcile` (F8) consulta com `consultarFactura`, no máximo uma vez por dia cada um, os documentos que ficaram
  *    sem resultado: os de pedidos abandonados e os que o resultado final deixou por resolver (E09 ou fora da lista).
  *    Cada consulta fica em `agt_document_check`; só a validação (V ou P) muda o estado (`document-check.ts`).
+ * 5. `reconcileLists` (F8 parte 2) pede uma vez por dia a lista dos documentos emitidos de cada dia já assente
+ *    (`listarFacturas`) e compara-a com os nossos (`document-list-check.ts`). Cada dia fica em
+ *    `agt_document_list_check`; as diferenças vão a revisão e nenhum estado muda.
  *
  * Cada troca com a AGT fica em `agt_submission_event` (só de acrescentar). Cada linha é reservada por uma volta
  * (`claimed_until`); se o processo cair a meio, outra volta retoma-a quando a reserva acaba.
@@ -28,6 +31,9 @@ import { AgtConfigError, assertServiceAllowed, type AgtConfig } from "../config/
 import { AgtHttpClient, type AgtHttpResult, type FetchLike } from "../http/client.ts";
 import type { SoftwareKeyProvider, TaxpayerKeyProvider } from "../keys/key-provider.ts";
 import { MAX_DOCUMENTS_PER_REQUEST, type IssuedDocumentForAgt } from "../mapping/register-invoice.ts";
+import { todayInLuanda } from "../../invoicing/config/commercial-terms.ts";
+import { daysToList, LIST_RETRY_INTERVAL_MS } from "./document-list.ts";
+import { listDayAtAgt } from "./document-list-check.ts";
 import { DEFAULT_POLLING_POLICY, type PollingPolicy } from "../polling/backoff.ts";
 import { AgtConversionError } from "./stored-document-source.ts";
 import { AUTOMATIC_CHECK_INTERVAL_MS } from "./consult.ts";
@@ -87,6 +93,7 @@ type Claimed = {
 
 export type PrepareSummary = { submissions: number; documents: number; skipped: number };
 export type ReconcileSummary = { checked: number; validated: number; review: number; retry: number; skipped: number };
+export type ListReconcileSummary = { days: number; complete: number; incomplete: number; differences: number; skipped: number };
 export type ProcessSummary = {
   accepted: number;
   refused: number;
@@ -450,10 +457,67 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
     return summary;
   }
 
+  /**
+   * Empresas e NIF com séries deste ambiente, com o dia (Luanda) da primeira série: antes dela não há nada nosso a
+   * comparar.
+   */
+  async function listTargets(): Promise<{ tenant_id: string; tax_registration_number: string; first_day: string }[]> {
+    return db.$queryRaw<{ tenant_id: string; tax_registration_number: string; first_day: string }[]>`
+      select tenant_id, tax_registration_number,
+        to_char(min(created_at) at time zone 'Africa/Luanda', 'YYYY-MM-DD') as first_day
+      from agt_series
+      where environment = ${environment}
+        and (${onlyTenants}::text[] is null or tenant_id = any(${onlyTenants}::text[]))
+      group by tenant_id, tax_registration_number
+      order by tenant_id, tax_registration_number`;
+  }
+
+  async function reconcileLists(): Promise<ListReconcileSummary> {
+    const summary: ListReconcileSummary = { days: 0, complete: 0, incomplete: 0, differences: 0, skipped: 0 };
+    const checkDeps = { config, softwareKeys: deps.softwareKeys, taxpayerKeys: deps.taxpayerKeys, fetch: deps.fetch, now, log };
+    const today = todayInLuanda(now());
+    const since = new Date(now().getTime() - LIST_RETRY_INTERVAL_MS);
+    for (const target of await listTargets()) {
+      const tenantDb = scopedToTenant(db, target.tenant_id);
+      const previous = await tenantDb.agtDocumentListCheck.findMany({
+        where: { environment, taxRegistrationNumber: target.tax_registration_number },
+        select: { documentDate: true, outcome: true, createdAt: true },
+      });
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      const done = new Set(previous.filter((p) => p.outcome === "complete").map((p) => day(p.documentDate)));
+      const tried = new Set(previous.filter((p) => p.createdAt > since).map((p) => day(p.documentDate)));
+      for (const listDay of daysToList(today, target.first_day, done, tried)) {
+        summary.days += 1;
+        try {
+          const result = await listDayAtAgt(tenantDb, target.tenant_id, target.tax_registration_number, listDay, checkDeps);
+          if (result.kind === "no_key") {
+            summary.skipped += 1;
+            break;
+          }
+          if (result.kind === "complete") {
+            summary.complete += 1;
+            summary.differences += result.differences.length;
+            continue;
+          }
+          summary.incomplete += 1;
+          // A AGT pediu para abrandar (ou não responde): o resto fica para amanhã.
+          if (result.stop === "all") return summary;
+          if (result.stop === "tenant") break;
+        } catch (error) {
+          summary.skipped += 1;
+          log(`lista de ${listDay} falhou (${short(error)})`);
+          break;
+        }
+      }
+    }
+    return summary;
+  }
+
   return {
     prepare,
     processDue,
     reconcile,
+    reconcileLists,
     /** Uma volta: prepara os pedidos novos e trata dos que estão prontos. */
     async tick() {
       const prepared = await prepare();

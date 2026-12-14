@@ -88,6 +88,10 @@ export function buildConsultDocumentRequest(documentNo: string, ctx: SigningCont
   return { ...base, jwsSignature: signRequest("consultarFactura", base, ctx) };
 }
 
+/**
+ * `listarFacturas` das facturas EMITIDAS. A página entra na assinatura com o nome configurado (I-28): por omissão
+ * `requestedPage`, com o número da página; `page` assina o campo tal como vai no pedido; `none` não a assina.
+ */
 export function buildListDocumentsRequest(
   q: { queryStartDate: string; queryEndDate: string; page?: number; size?: number },
   ctx: SigningContext,
@@ -101,7 +105,10 @@ export function buildListDocumentsRequest(
     ...(q.page !== undefined ? { page: q.page } : {}),
     ...(q.size !== undefined ? { size: q.size } : {}),
   };
-  return { ...base, jwsSignature: signRequest("listarFacturas", base, ctx) };
+  const field = ctx.config.listSignaturePageField;
+  const signed: Record<string, unknown> = { taxRegistrationNumber: base.taxRegistrationNumber, queryStartDate: base.queryStartDate, queryEndDate: base.queryEndDate };
+  if (field !== "none" && q.page !== undefined) signed[field] = q.page;
+  return { ...base, jwsSignature: signRequest("listarFacturas", signed, ctx) };
 }
 
 export function buildRequestSeriesRequest(

@@ -41,12 +41,26 @@ export const SIGNATURE_PAYLOAD_UNCONFIRMED: ReadonlySet<AgtService> = new Set(
 
 export type JwsTyp = "JWT" | "JOSE";
 
+/**
+ * Campo da página na `jwsSignature` do `listarFacturas` (I-28, por confirmar com a AGT): a tabela da v2 manda assinar
+ * «requestedPage», mas o campo do pedido chama-se `page`. Por omissão `requestedPage` (decisão do responsável,
+ * 14/12/2026); `none` assina só o NIF e as datas, como a v1.
+ */
+export type ListSignaturePageField = "requestedPage" | "page" | "none";
+const LIST_SIGNATURE_PAGE_FIELDS: readonly ListSignaturePageField[] = ["requestedPage", "page", "none"];
+
+/** [DOC] I-02: em homologação, só o `listarFacturas` tem `/ws/` no caminho («…/sigt/fe/ws/v1/listarFacturas»). */
+export const HOMOLOGATION_PATHS: Partial<Record<AgtService, string>> = {
+  listarFacturas: "/sigt/fe/ws/v1/listarFacturas",
+};
+
 export type AgtConfig = {
   environment: AgtEnvironment;
   baseUrl: string | null;
   paths: Record<AgtService, string>;
   schemaVersion: string;
   jwsTyp: JwsTyp;
+  listSignaturePageField: ListSignaturePageField;
   timeoutMs: number;
   software: {
     productId: string;
@@ -92,7 +106,7 @@ export function loadAgtConfig(env: Env): AgtConfig {
     }
   }
 
-  const paths = { ...SERVICE_PATHS };
+  const paths = { ...SERVICE_PATHS, ...(environment === "homologation" ? HOMOLOGATION_PATHS : {}) };
   for (const service of Object.keys(paths) as AgtService[]) {
     const override = env[`AGT_PATH_${service.toUpperCase()}`];
     if (override) {
@@ -103,6 +117,11 @@ export function loadAgtConfig(env: Env): AgtConfig {
 
   const jwsTyp = (env.AGT_JWS_TYP || "JWT") as JwsTyp;
   if (jwsTyp !== "JWT" && jwsTyp !== "JOSE") throw new AgtConfigError("AGT_JWS_TYP tem de ser JWT ou JOSE.");
+
+  const listSignaturePageField = (env.AGT_LIST_SIGNATURE_PAGE_FIELD || "requestedPage") as ListSignaturePageField;
+  if (!LIST_SIGNATURE_PAGE_FIELDS.includes(listSignaturePageField)) {
+    throw new AgtConfigError("AGT_LIST_SIGNATURE_PAGE_FIELD tem de ser requestedPage, page ou none.");
+  }
 
   const needsRemote = environment === "homologation" || environment === "production";
   const credentials =
@@ -135,6 +154,7 @@ export function loadAgtConfig(env: Env): AgtConfig {
     paths,
     schemaVersion: env.AGT_SCHEMA_VERSION || "2.0",
     jwsTyp,
+    listSignaturePageField,
     timeoutMs: Number(env.AGT_TIMEOUT_MS || 30000),
     software,
     credentials,

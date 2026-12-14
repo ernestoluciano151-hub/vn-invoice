@@ -33,6 +33,8 @@ import { DbTaxpayerKeyProvider, storeCredential, type CredentialDb } from "../..
 import { readTaxpayerKeyFile } from "../../src/modules/agt/keys/taxpayer-key-file.ts";
 import { createStoredDocumentSource } from "../../src/modules/agt/submission/stored-document-source.ts";
 import { createAgtWorkerFromEnv } from "../../src/modules/agt/submission/worker-startup.ts";
+import { todayInLuanda } from "../../src/modules/invoicing/config/commercial-terms.ts";
+import { addDays } from "../../src/modules/agt/submission/document-list.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -886,5 +888,140 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("F8 parte 2: reconciliação com listarFacturas", () => {
+    // A primeira série nasce hoje (relógio real da base); o relógio da tarefa vai 3 dias à frente, por isso os dias
+    // assentes a pedir são hoje e amanhã.
+    const day = todayInLuanda(new Date());
+    const nextDay = addDays(day, 1);
+    const onDay = (seriesCode: string, n: number): StoredDocument => {
+      const doc = issuedDoc(seriesCode, n);
+      return { ...doc, draft: { ...doc.draft, issueDate: day } };
+    };
+    const listEntry = (documentNo: string, documentDate = day) => ({
+      documentInfo: { supplierTaxRegistrationNumber: "5000000000", documentNo, documentStatus: "N", documentDate, documentType: "FT" },
+      customerAcceptance: "N",
+    });
+    async function moveTo(c: Company, id: string, steps: string[]) {
+      const db = scopedToTenant(base, c.tenantId);
+      for (const next of steps) {
+        const now = (await db.document.findFirst({ where: { id }, select: { agtState: true } }))!.agtState!;
+        assert.equal((await db.document.updateMany({ where: { id, agtState: now }, data: { agtState: next } })).count, 1);
+      }
+    }
+    const docNo = async (c: Company, id: string) => (await scopedToTenant(base, c.tenantId).document.findFirst({ where: { id }, select: { agtDocumentNo: true } }))!.agtDocumentNo!;
+    const listChecks = (c: Company) => scopedToTenant(base, c.tenantId).agtDocumentListCheck.findMany({ orderBy: [{ documentDate: "asc" }, { createdAt: "asc" }] });
+
+    test("dia completo em duas páginas, assinado com requestedPage; as diferenças vão a revisão e nenhum estado muda", async () => {
+      clock = new Date(Date.now() + 3 * 86_400_000);
+      const a = await newCompany();
+      const other = await newCompany();
+      const [listed, missing, rejected, pending] = await issue(a, 4, onDay);
+      await moveTo(a, listed, ["submitted", "validated"]);
+      await moveTo(a, missing, ["submitted", "validated"]);
+      await moveTo(a, rejected, ["submitted", "rejected"]);
+      const [otherDoc] = await issue(other, 1, onDay);
+      const nos = { listed: await docNo(a, listed), missing: await docNo(a, missing), rejected: await docNo(a, rejected), pending: await docNo(a, pending) };
+      // Um número de outra empresa na lista desta é «só na AGT»: a comparação nunca vê documentos de outra empresa.
+      const foreign = await docNo(other, otherDoc);
+      const phantoms = Array.from({ length: 8 }, (_, i) => `FT FANTASMA${a.seriesCode}/${i + 1}`);
+      const firstPage = [nos.listed, nos.rejected, nos.pending, foreign, ...phantoms.slice(0, 6)].map((n) => listEntry(n));
+      const secondPage = phantoms.slice(6).map((n) => listEntry(n));
+      const { w, calls } = worker([a], (call) => {
+        assert.equal(call.service, "listarFacturas");
+        if (call.body.queryStartDate === nextDay) return { status: 200, body: { documentListResult: { documentResultCount: 0, documentResultList: [] } } };
+        const page = call.body.page === 0 ? firstPage : secondPage;
+        return { status: 200, body: { documentListResult: { documentResultCount: 12, documentResultList: page } } };
+      });
+      const before = await states(a, [listed, missing, rejected, pending]);
+
+      const summary = await w.reconcileLists();
+      // 9 só na AGT (8 fantasmas e o da outra empresa), o rejeitado listado e o validado que falta.
+      assert.deepEqual(summary, { days: 2, complete: 2, incomplete: 0, differences: 11, skipped: 0 });
+      assert.deepEqual(calls.map((c) => [c.body.queryStartDate, c.body.page]), [[day, 0], [day, 1], [nextDay, 0]]);
+      for (const call of calls) {
+        assert.equal(call.body.tipoListagem, "EMITIDAS");
+        assert.equal(call.body.size, 10);
+        const signed = verifyJws(call.body.jwsSignature as string, a.taxPublic);
+        assert.ok(signed.valid);
+        assert.deepEqual(signed.valid && signed.payload, { taxRegistrationNumber: a.nif, queryStartDate: call.body.queryStartDate, queryEndDate: call.body.queryEndDate, requestedPage: call.body.page });
+      }
+      assert.deepEqual(await states(a, [listed, missing, rejected, pending]), before, "a lista nunca muda o estado");
+
+      const rows = await listChecks(a);
+      assert.equal(rows.length, 2);
+      assert.equal(rows[0].outcome, "complete");
+      assert.equal(rows[0].agtCount, 12);
+      assert.equal((rows[0].pages as unknown[]).length, 2);
+      const differences = rows[0].differences as { kind: string; documentNo: string }[];
+      assert.deepEqual(differences.filter((d) => d.kind !== "only_at_agt"), [
+        { kind: "listed_not_registered", documentNo: nos.rejected, agtState: "rejected" },
+        { kind: "validated_missing", documentNo: nos.missing },
+      ]);
+      assert.deepEqual(differences.filter((d) => d.kind === "only_at_agt").map((d) => d.documentNo).sort(), [foreign, ...phantoms].sort());
+      assert.deepEqual(rows[1].differences, []);
+      assert.equal((await listChecks(other)).length, 0, "a outra empresa não está no ensaio");
+      assert.ok(logs.some((m) => m.includes(`lista de ${day}: 11 diferença(s)`)), logs.join("\n"));
+
+      // Dias completos não se repetem.
+      const again = await w.reconcileLists();
+      assert.equal(again.days, 0);
+      assert.equal(calls.length, 3);
+
+      // Só de acrescentar.
+      const db = scopedToTenant(base, a.tenantId);
+      await rejectsWith(db.agtDocumentListCheck.updateMany({ where: { id: rows[0].id }, data: { differences: [] } }), "42501");
+      await rejectsWith(db.agtDocumentListCheck.deleteMany({ where: { id: rows[0].id } }), "42501");
+      await rejectsWith(base.$executeRawUnsafe(`truncate "agt_document_list_check"`), "42501");
+    });
+
+    test("a AGT pede para abrandar: o dia fica incompleto, a volta pára e só se tenta de novo no dia seguinte", async () => {
+      clock = new Date(Date.now() + 3 * 86_400_000);
+      const a = await newCompany();
+      let throttle = true;
+      const { w, calls } = worker([a], () =>
+        throttle
+          ? { status: 429, body: { errorEntry: { errorCode: "E98", errorDescription: "demasiadas solicitações" } } }
+          : { status: 200, body: { documentListResult: { documentResultCount: 0, documentResultList: [] } } },
+      );
+      assert.deepEqual(await w.reconcileLists(), { days: 1, complete: 0, incomplete: 1, differences: 0, skipped: 0 });
+      assert.equal(calls.length, 1, "pára logo no primeiro dia");
+      const [row] = await listChecks(a);
+      assert.equal(row.outcome, "incomplete");
+      assert.match(row.stopReason ?? "", /abrandar/);
+      assert.equal(row.agtCount, null);
+
+      // Na mesma hora, o dia já tentado não se repete; o seguinte sim.
+      throttle = false;
+      assert.deepEqual(await w.reconcileLists(), { days: 1, complete: 1, incomplete: 0, differences: 0, skipped: 0 });
+      advance(25 * 3_600_000);
+      const later = await w.reconcileLists();
+      assert.ok(later.complete >= 1);
+      assert.ok((await listChecks(a)).some((r) => r.outcome === "complete" && r.documentDate.toISOString().slice(0, 10) === day));
+    });
+
+    test("NIF diferente (E94) é configuração: pára esta empresa e segue para a próxima; sem chave nada sai", async () => {
+      clock = new Date(Date.now() + 3 * 86_400_000);
+      const wrong = await newCompany();
+      const right = await newCompany();
+      const noKey = await newCompany();
+      const { w, calls } = worker([wrong, right], (call) =>
+        call.body.taxRegistrationNumber === wrong.nif
+          ? { status: 422, body: { errorEntry: { errorCode: "E94", errorDescription: "NIF diferente" } } }
+          : { status: 200, body: { documentListResult: { documentResultCount: 0, documentResultList: [] } } },
+      );
+      const summary = await w.reconcileLists();
+      assert.equal(summary.incomplete, 1);
+      assert.equal(summary.complete, 2);
+      assert.equal(calls.filter((c) => c.body.taxRegistrationNumber === wrong.nif).length, 1, "um só pedido para a empresa com o NIF errado");
+      assert.match((await listChecks(wrong))[0].stopReason ?? "", /E94/);
+
+      const blocked = worker([noKey], () => ({ status: 200, body: {} }), { taxpayerKeys: new UnavailableTaxpayerKeyProvider() });
+      // Sem chave, a empresa pára logo no primeiro dia, sem pedido nem linha gravada.
+      assert.deepEqual(await blocked.w.reconcileLists(), { days: 1, complete: 0, incomplete: 0, differences: 0, skipped: 1 });
+      assert.equal(blocked.calls.length, 0);
+      assert.equal((await listChecks(noKey)).length, 0);
+    });
   });
 });

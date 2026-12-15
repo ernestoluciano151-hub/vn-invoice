@@ -57,6 +57,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "agt.taxpayer_key_stored": "Chave AGT guardada",
   "agt.taxpayer_key_replaced": "Chave AGT substituída",
   "agt.taxpayer_key_revoked": "Chave AGT retirada",
+  "agt.submission_released": "Pedido AGT enviado outra vez",
 };
 
 export const auditActionLabel = (action: string): string | null => AUDIT_ACTION_LABELS[action] ?? null;

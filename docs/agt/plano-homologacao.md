@@ -111,7 +111,20 @@ O clique no botão só se exercita nos testes de domínio e de integração: o s
 | Interface | `fiscal-info.ts`, `fiscal-info-repository.ts`, `fiscal-info-card.tsx`, `agt-actions.ts` (`consultAtAgt`) | Botão «Consultar na AGT» só para o proprietário e o administrador e só com a emissão da AGT aberta para a empresa, no máximo uma consulta manual por minuto; selo «Válido com penalização» com o motivo oficial; selo «Em revisão» quando a última consulta não confirmou um documento à espera; consultas no histórico; duas perguntas novas no «?» |
 | Testes | `tests/agt/consult.test.ts` (7), `tests/agt/fiscal-info.test.ts` (+3), `tests/integration/agt-submissions.int.ts` (+4), `e2e/fiscal-info.spec.ts` (+1 passo, 1 alterado) | Decisões, passos, P à vista, E93 em revisão e nova consulta só no dia seguinte, abrandar, isolamento entre empresas, sem chave nada sai, tabela só de acrescentar e guardas da base |
 
-Fica por fazer no F8: o que fazer a um pedido abandonado antes de chegar à AGT, que hoje só a revisão resolve.
+**Pedidos abandonados antes de chegar à AGT e envios parados por configuração (15/12/2026):** análise apresentada e decisões do responsável no mesmo dia: «opção 1» (botão na revisão, com uma pessoa a decidir) e «tratar os erros de configuração».
+- **«Voltar a enviar».** Na Revisão AGT, só o administrador (`agt.submission.release`) e com motivo pode libertar os documentos de um pedido abandonado sem requestID.
+  - Só os documentos ainda à espera. Cada um precisa de uma consulta posterior ao abandono, das últimas 24 horas, com E93 (a AGT não o conhece).
+  - Saem num pedido novo, com outro submissionUUID. O pedido abandonado fica como estava.
+  - Se a AGT afinal tiver algum, responde E09 e a reconciliação confirma-o. Um pedido que chegou à AGT (com requestID) nunca se liberta: a consulta diária resolve-o.
+  - Tabela só de acrescentar `agt_submission_release`, com a mesma regra repetida na base.
+  - Auditoria da plataforma (com o motivo) e da empresa (sem ele): `agt.submission_released`.
+  - Código: `agt/submission/release.ts`, `platform-admin/agt-release-store.ts`.
+- **Erros de configuração no envio.** 401, 403, 404, E08, E39, E40 e E94 deixam de ser falhas passageiras (que abandonavam o pedido ao fim de cerca de 10 horas) e deixam de ser recusas (que mandavam os documentos para correcção).
+  - O pedido fica por enviar e tenta de 30 em 30 minutos, sem contar para o limite de tentativas.
+  - Aparece na revisão como «Envios parados por configuração», com o motivo. Sai sozinho quando a configuração é corrigida.
+  - Colunas `config_pauses` e `paused_reason` em `agt_submission`.
+- **Base de dados.** Migração `20261215100000_agt_submission_release_and_pause`, só aditiva; aplicada nas bases locais. Em produção só com autorização.
+- **Perguntas à AGT** em P-AGT-21 (ponto 10 do rascunho do email).
 
 **F8 parte 2, reconciliação com `listarFacturas` (feita a 14/12/2026):** aprovada pelo responsável com três decisões: as diferenças só vão a revisão (nenhum estado muda pela lista, que não traz o V/P), tabela nova só de acrescentar e a página assinada como `requestedPage` por omissão (I-28, configurável em `AGT_LIST_SIGNATURE_PAGE_FIELD`). Lida a página v2 «Listar Facturas Electrónicas» a 14/12/2026: até 10 documentos por página, cada um em `documentInfo` com a aceitação do adquirente; erros E94, E96, E98 e assinatura do software (E08, E31, E39); em homologação o caminho tem `/ws/` (I-02), agora por omissão.
 

@@ -36,6 +36,8 @@ import { createAgtWorkerFromEnv } from "../../src/modules/agt/submission/worker-
 import { todayInLuanda } from "../../src/modules/invoicing/config/commercial-terms.ts";
 import { addDays } from "../../src/modules/agt/submission/document-list.ts";
 import { agtReviewView } from "../../src/modules/platform-admin/agt-review-store.ts";
+import { AGT_RELEASE_MESSAGES, releaseAbandonedSubmission } from "../../src/modules/platform-admin/agt-release-store.ts";
+import { RELEASE_MESSAGES } from "../../src/modules/agt/submission/release.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -390,7 +392,7 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
       body: {
         errorList: [
           { idError: "E12", descriptionError: "lineNumber", documentNo: firstNo },
-          { idError: "E40", descriptionError: "assinatura do pedido" },
+          { idError: "E04", descriptionError: "numberOfEntries errado" },
         ],
       },
     }));
@@ -401,8 +403,8 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     assert.equal(s.status, "refused");
     const first = s.documents.find((d) => d.documentId === ids[0])!;
     const second = s.documents.find((d) => d.documentId === ids[1])!;
-    assert.deepEqual((first.errors as { code: string }[]).map((e) => e.code), ["E12", "E40"]);
-    assert.deepEqual((second.errors as { code: string }[]).map((e) => e.code), ["E40"]);
+    assert.deepEqual((first.errors as { code: string }[]).map((e) => e.code), ["E12", "E04"]);
+    assert.deepEqual((second.errors as { code: string }[]).map((e) => e.code), ["E04"]);
     assert.equal(first.documentStatus, null, "a recusa na recepção não é um resultado V/I");
     assert.deepEqual(await w.prepare(), { submissions: 0, documents: 0, skipped: 0 });
   });
@@ -741,6 +743,175 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     assert.equal(consults, 2);
   });
 
+  test("envio parado por configuração: 401 e E08 não abandonam nem mandam para correcção; corrigido, sai (15/12/2026)", async () => {
+    const a = await newCompany();
+    const ids = await issue(a, 2);
+    let mode: "401" | "E08" | "503" | "ok" = "401";
+    const { w, calls } = worker([a], () => {
+      if (mode === "401") return { status: 401, body: null };
+      if (mode === "E08") return { status: 400, body: { errorList: [{ idError: "E08", descriptionError: "jwsSoftwareSignature" }] } };
+      if (mode === "503") return { status: 503, body: null };
+      return { status: 200, body: { requestID: "202600000000909" } };
+    }, { sendPolicy: tinyPolicy });
+    await w.prepare();
+    // Mais voltas paradas do que o limite de tentativas (2): nenhuma conta.
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal((await w.processDue()).paused, 1);
+      advance(2_000);
+    }
+    mode = "E08";
+    assert.equal((await w.processDue()).paused, 1);
+    let [sub] = await submissions(a);
+    assert.equal(sub.status, "to_send");
+    assert.equal(sub.configPauses, 4);
+    assert.equal(sub.pausedReason, "HTTP 400 (E08): configuração");
+    assert.deepEqual(await states(a, ids), ["issued_pending_submission", "issued_pending_submission"], "nada vai para correcção");
+    assert.ok(logs.some((m) => m.includes(sub.submissionUuid) && m.includes("parado por configuração")));
+
+    const review = await agtReviewView(base, clock);
+    const paused = review.paused.find((p) => p.submissionUuid === sub.submissionUuid)!;
+    assert.equal(paused.reason, "HTTP 400 (E08): configuração");
+    assert.equal(paused.documents, 2);
+    assert.equal(review.abandoned.some((x) => x.submissionUuid === sub.submissionUuid), false);
+
+    // Uma falha passageira depois das pausas ainda tem as suas tentativas todas.
+    advance(2_000);
+    mode = "503";
+    assert.equal((await w.processDue()).retried, 1);
+    [sub] = await submissions(a);
+    assert.equal(sub.pausedReason, null, "deixa de estar parado por configuração");
+    advance(2_000);
+    mode = "ok";
+    assert.equal((await w.processDue()).accepted, 1);
+    [sub] = await submissions(a);
+    assert.equal(sub.status, "to_poll");
+    assert.equal(new Set(calls.map((c) => JSON.stringify(c.body))).size, 1, "sempre o mesmo pedido");
+
+    // A base não deixa baixar as pausas nem pôr um motivo num pedido que já saiu.
+    const db = scopedToTenant(base, a.tenantId);
+    const key = { tenantId_id: { tenantId: a.tenantId, id: sub.id } };
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { configPauses: 1 } }), "42501");
+    await rejectsWith(db.agtSubmission.update({ where: key, data: { pausedReason: "x" } }), "23514");
+  });
+
+  test("«Voltar a enviar»: abandonado no envio, E93 depois do abandono, libertado com motivo e enviado num pedido novo", async () => {
+    const saved = clock;
+    clock = new Date(Date.now() + 60_000);
+    try {
+      const a = await newCompany();
+      const [id] = await issue(a, 1);
+      const docNo = await docNoOf(a, id);
+      let agtUp = false;
+      const { w, calls } = worker([a], (call) => {
+        if (call.service === "registarFactura") return agtUp ? { status: 200, body: { requestID: "202600000000910" } } : { status: 503, body: null };
+        return { status: 400, body: { errorList: [{ idError: "E93", descriptionError: `Documento desconhecido (${docNo})` }] } };
+      }, { sendPolicy: tinyPolicy });
+      const actorId = `equipa-${randomUUID()}`;
+      const audit = (entry: { action: string; reason: string; metadata: Record<string, unknown> }) => ({
+        action: entry.action,
+        actorId,
+        actorRole: "PLATFORM_ADMIN",
+        targetType: "agt_submission",
+        tenantId: a.tenantId,
+        reason: entry.reason,
+        metadata: entry.metadata as never,
+      });
+      const release = (submissionUuid: string, reason = "A AGT esteve em baixo; voltou e não tem o documento") =>
+        releaseAbandonedSubmission(base, { tenantId: a.tenantId, submissionUuid, reason, actorId, now: clock }, audit);
+
+      await w.prepare();
+      await w.processDue();
+      advance(2_000);
+      assert.equal((await w.processDue()).gaveUp, 1);
+      const [abandoned] = await submissions(a);
+
+      // Sem consulta depois do abandono, nada feito.
+      assert.deepEqual(await release(abandoned.submissionUuid), { ok: false, error: RELEASE_MESSAGES.needsCheck });
+      assert.equal((await agtReviewView(base, clock)).abandoned.find((x) => x.submissionUuid === abandoned.submissionUuid)!.release.allowed, false);
+
+      advance(60_000);
+      assert.equal((await w.reconcile()).review, 1);
+      assert.equal((await agtReviewView(base, clock)).abandoned.find((x) => x.submissionUuid === abandoned.submissionUuid)!.release.allowed, true);
+      assert.deepEqual(await w.prepare(), { submissions: 0, documents: 0, skipped: 0 }, "antes de libertar, o documento continua preso");
+
+      assert.equal((await release(abandoned.submissionUuid, "x")).ok, false, "motivo curto demais");
+      assert.deepEqual(await release(randomUUID()), { ok: false, error: AGT_RELEASE_MESSAGES.notFound });
+      assert.deepEqual(await release(abandoned.submissionUuid), { ok: true, documents: 1 });
+      assert.deepEqual(await release(abandoned.submissionUuid), { ok: false, error: RELEASE_MESSAGES.nothingWaiting }, "uma vez só");
+      assert.equal((await agtReviewView(base, clock)).abandoned.some((x) => x.submissionUuid === abandoned.submissionUuid), false, "sai da revisão");
+
+      const platform = await base.platformAuditLog.findFirst({ where: { action: "agt.submission_released", tenantId: a.tenantId } });
+      assert.equal(platform?.reason, "A AGT esteve em baixo; voltou e não tem o documento");
+      const tenantAudit = await base.auditLog.findFirst({ where: { action: "agt.submission_released", tenantId: a.tenantId } });
+      assert.ok(tenantAudit, "a empresa também fica com o registo");
+      assert.equal(JSON.stringify(tenantAudit!.metadata).includes("baixo"), false, "sem o motivo interno");
+
+      agtUp = true;
+      assert.deepEqual(await w.prepare(), { submissions: 1, documents: 1, skipped: 0 });
+      assert.equal((await w.processDue()).accepted, 1);
+      const all = await submissions(a);
+      assert.equal(all.length, 2);
+      assert.equal(all[0].status, "gave_up", "o pedido antigo fica como estava");
+      assert.notEqual(all[1].submissionUuid, all[0].submissionUuid);
+      assert.equal(all[1].status, "to_poll");
+      assert.deepEqual(await states(a, [id]), ["submitted"]);
+      assert.equal(calls.filter((c) => c.service === "registarFactura").length, 3);
+
+      // A base: só de acrescentar e só com prova.
+      const db = scopedToTenant(base, a.tenantId);
+      const [row] = await db.agtSubmissionRelease.findMany({ where: { submissionId: abandoned.id } });
+      assert.equal(row.releasedBy, actorId);
+      const key = { tenantId_id: { tenantId: a.tenantId, id: row.id } };
+      await rejectsWith(db.agtSubmissionRelease.update({ where: key, data: { reason: "outro motivo qualquer" } }), "42501");
+      await rejectsWith(db.agtSubmissionRelease.delete({ where: key }), "42501");
+      await rejectsWith(
+        db.agtSubmissionRelease.create({ data: { tenantId: a.tenantId, submissionId: all[1].id, documentId: id, documentNo: docNo, checkId: row.checkId, releasedBy: actorId, reason: "pedido que chegou à AGT" } }),
+        "23514",
+      );
+    } finally {
+      clock = saved;
+    }
+  });
+
+  test("«Voltar a enviar»: um pedido que chegou à AGT não se liberta, nem com E93", async () => {
+    const saved = clock;
+    clock = new Date(Date.now() + 60_000);
+    try {
+      const a = await newCompany();
+      const [id] = await issue(a, 1);
+      const docNo = await docNoOf(a, id);
+      const { w } = worker([a], (call) => {
+        if (call.service === "registarFactura") return { status: 200, body: { requestID: "202600000000911" } };
+        if (call.service === "obterEstado") return { status: 503, body: null };
+        return { status: 400, body: { errorList: [{ idError: "E93", descriptionError: `Documento desconhecido (${docNo})` }] } };
+      }, { pollPolicy: tinyPolicy });
+      await w.prepare();
+      await w.processDue();
+      advance(61_000);
+      await w.processDue();
+      advance(2_000);
+      assert.equal((await w.processDue()).gaveUp, 1);
+      advance(60_000);
+      assert.equal((await w.reconcile()).review, 1);
+      const [sub] = await submissions(a);
+      const result = await releaseAbandonedSubmission(
+        base,
+        { tenantId: a.tenantId, submissionUuid: sub.submissionUuid, reason: "tentar outra vez o envio", actorId: "equipa-x", now: clock },
+        (entry) => ({ action: entry.action, reason: entry.reason }),
+      );
+      assert.deepEqual(result, { ok: false, error: RELEASE_MESSAGES.reachedAgt });
+      const [check] = await checksOf(a, id);
+      await rejectsWith(
+        scopedToTenant(base, a.tenantId).agtSubmissionRelease.create({
+          data: { tenantId: a.tenantId, submissionId: sub.id, documentId: id, documentNo: docNo, checkId: check.id, releasedBy: "equipa-x", reason: "contornar a regra" },
+        }),
+        "23514",
+      );
+    } finally {
+      clock = saved;
+    }
+  });
+
   test("F8: a AGT pede para abrandar: grava, pára a volta e não muda nada", async () => {
     const a = await newCompany();
     const ids = await issue(a, 2);
@@ -780,7 +951,10 @@ describe("submissões à AGT na base de dados", { skip: !url && "sem TEST_DATABA
     const seenByB = scopedToTenant(base, b.tenantId);
     assert.equal(await seenByB.agtDocumentCheck.count({ where: { documentId: idA } }), 0, "outra empresa não vê as consultas");
     await assert.rejects(seenByB.agtDocumentCheck.findMany({ where: { tenantId: a.tenantId } }), /tenantId diferente/);
-    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_document_check"`), "42501");
+    // Desde 15/12/2026 a libertação aponta para a consulta: sem cascade recusa a chave estrangeira, com cascade o gatilho.
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_document_check"`), "0A000");
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_document_check" cascade`), "42501");
+    await rejectsWith(base.$executeRawUnsafe(`truncate "agt_submission_release"`), "42501");
 
     const deps = { config, softwareKeys, taxpayerKeys, fetch: fakeAgt(() => ({ status: 200, body: { validationStatus: "V" } })).fetchImpl, now: () => clock, log: (m: string) => logs.push(m) };
     assert.deepEqual(await checkDocumentAtAgt(scopedToTenant(base, b.tenantId), b.tenantId, idA, deps, { origin: "automatic" }), { kind: "not_applicable" });

@@ -14,6 +14,7 @@ export const TENANT_SCOPED_MODELS = [
   "AgtSubmission",
   "AgtSubmissionDocument",
   "AgtSubmissionEvent",
+  "AgtSubmissionRelease",
   "AccountDeletionRequest",
   "CompanyFiscalChange",
   "CompanyProfile",

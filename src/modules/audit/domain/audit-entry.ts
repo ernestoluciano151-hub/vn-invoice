@@ -53,6 +53,10 @@ export const AUDIT_ACTIONS = [
   "subscription.activated",
   "support.access_granted",
   "support.access_revoked",
+  /** A equipa da plataforma guardou, substituiu ou retirou a chave AGT de testes da empresa (F6). Sem o motivo interno. */
+  "agt.taxpayer_key_stored",
+  "agt.taxpayer_key_replaced",
+  "agt.taxpayer_key_revoked",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

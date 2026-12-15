@@ -9,7 +9,7 @@ import { requirePlatformPermission } from "@/modules/platform-admin/guards";
 export const metadata: Metadata = { title: "Auditoria" };
 
 const DATE_TIME = new Intl.DateTimeFormat("pt-AO", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Luanda" });
-const GROUP_LABELS: Record<string, string> = { all: "Tudo", platform: "Entradas", team: "Equipa", company: "Empresas", payment: "Pagamentos", promo: "Códigos", note: "Notas" };
+const GROUP_LABELS: Record<string, string> = { all: "Tudo", platform: "Entradas", team: "Equipa", company: "Empresas", payment: "Pagamentos", promo: "Códigos", note: "Notas", agt: "AGT" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ grupo?: string; antes?: string }> }) {
   await requirePlatformPermission("audit.read");
@@ -50,7 +50,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ g
                   {r.actor}
                   {r.actorRole && <p className="text-ink-subtle">{isPlatformRole(r.actorRole) ? PLATFORM_ROLE_LABELS[r.actorRole] : r.actorRole}</p>}
                 </td>
-                <td className="px-4 py-3 font-mono text-[11px] text-ink">{r.action}</td>
+                <td className="px-4 py-3 text-ink">
+                  {r.actionLabel && <p className="font-semibold">{r.actionLabel}</p>}
+                  <p className={r.actionLabel ? "font-mono text-[11px] text-ink-subtle" : "font-mono text-[11px]"}>{r.action}</p>
+                </td>
                 <td className="px-4 py-3 text-ink-muted">
                   {r.tenantId ? (
                     <Link href={`/backoffice/empresas/${r.tenantId}`} className="font-semibold text-primary hover:underline">

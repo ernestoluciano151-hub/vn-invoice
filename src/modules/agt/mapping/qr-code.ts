@@ -27,8 +27,10 @@ export const AGT_QR_SPEC = {
 } as const;
 
 /**
- * Logótipo da AGT da página do QR Code da documentação v2, descarregado pelo responsável a 14/12/2026 (PNG 568×448,
- * fundo branco opaco; SHA-256 c0f335de…0d31). Com ele por cima, o QR continua a ler-se a 350, 150 e 104 px.
+ * Logótipo da AGT tal como a documentação v2 o publica (`/doc-agt/doc-agt/2/_attachments/logo.png`), copiado a
+ * 15/12/2026 do separador do Chrome do responsável, onde a verificação contra robôs já tinha sido feita (PNG 300×300,
+ * RGB com fundo branco, 10 730 bytes; SHA-256 cd025c57…ec8e). Com ele por cima, o QR continua a ler-se a 350, 150
+ * e 104 px.
  */
 export const AGT_QR_LOGO_PATH = ["public", "agt", "agt-logo.png"] as const;
 

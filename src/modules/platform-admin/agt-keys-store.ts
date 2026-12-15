@@ -67,7 +67,7 @@ export async function uploadAgtKey(
       await storeCredential(tx as unknown as CredentialDb, { tenantId: input.tenantId, taxRegistrationNumber: nif, environment: "homologation", material, uploadedBy: input.actorId, masterKey: master, now });
       const metadata = { environment: "homologation", nif, fingerprint: material.fingerprint, bits: material.modulusBits, master: masterKeyId(master), replaced: replaced > 0 };
       await tx.platformAuditLog.create({ data: audit({ action: replaced ? "agt.taxpayer_key_replaced" : "agt.taxpayer_key_stored", reason, metadata }) });
-      // A empresa vê na sua auditoria que a equipa mudou a chave, sem o motivo interno.
+      // Fica também na auditoria da empresa que a equipa mudou a chave, sem o motivo interno.
       await tx.auditLog.create({
         data: { action: replaced ? "agt.taxpayer_key_replaced" : "agt.taxpayer_key_stored", tenantId: input.tenantId, targetType: "agt_taxpayer_credential", metadata: { environment: "homologation", fingerprint: shortFingerprint(material.fingerprint), by: "platform" } },
       });

@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/server/prisma";
+import { auditActionLabel } from "./domain/labels";
 
 /**
  * Auditoria do backoffice (doc. 03 §3.5): só leitura e só o PLATFORM_ADMIN (audit.read). O IP está guardado
  * como hash e não aparece; os metadados já foram limpos na escrita.
  */
-export const AUDIT_GROUPS = ["all", "platform", "team", "company", "payment", "promo", "note"] as const;
+export const AUDIT_GROUPS = ["all", "platform", "team", "company", "payment", "promo", "note", "agt"] as const;
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 export const isAuditGroup = (value: unknown): value is AuditGroup => typeof value === "string" && (AUDIT_GROUPS as readonly string[]).includes(value);
 
@@ -36,6 +37,7 @@ export async function listPlatformAudit(group: AuditGroup, before?: string) {
       actor: r.actorId ? actorName.get(r.actorId) ?? "Conta da equipa" : "Sistema",
       actorRole: r.actorRole,
       action: r.action,
+      actionLabel: auditActionLabel(r.action),
       target: r.targetType ? `${r.targetType}${r.targetId ? ` ${r.targetId.slice(0, 8)}` : ""}` : null,
       tenantId: r.tenantId,
       tenantName: r.tenantId ? tenantName.get(r.tenantId) ?? null : null,

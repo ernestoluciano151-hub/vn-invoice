@@ -57,20 +57,38 @@ test("envio: 400 ou 422 sem requestID é recusa na recepção, com os erros ofic
   assert.equal(decideAfterSend(http(422, { errorList: [{ idError: "E95", descriptionError: "NIF emissor diferente" }] }), 1).kind, "refused");
 });
 
-test("envio: rede, tempo esgotado, 5xx, credenciais e caminho errados repetem o MESMO pedido mais tarde", () => {
+test("envio: rede, tempo esgotado e 5xx repetem o MESMO pedido mais tarde", () => {
   for (const r of [
     { kind: "network_error", message: "ECONNRESET" },
     { kind: "timeout" },
     http(503, null),
-    http(401, null),
-    http(403, null),
-    http(404, null),
     http(200, { semRequestId: true }),
   ] as AgtHttpResult[]) {
     const d = decideAfterSend(r, 1, undefined, noJitter);
     assert.equal(d.kind, "retry", JSON.stringify(r));
     assert.equal(d.kind === "retry" && d.delayMs, 120_000);
   }
+});
+
+test("envio: credenciais, caminho, assinatura e NIF errados param o pedido sem o abandonar nem recusar (15/12/2026)", () => {
+  for (const r of [
+    http(401, null),
+    http(403, null),
+    http(404, null),
+    http(400, { errorList: [{ idError: "E08", descriptionError: "jwsSoftwareSignature" }] }),
+    http(400, { errorList: [{ idError: "E39", descriptionError: "certificação" }] }),
+    http(400, { errorList: [{ idError: "E40", descriptionError: "jwsSignature" }] }),
+    http(422, { errorList: [{ idError: "E94", descriptionError: "NIF diferente" }] }),
+  ]) {
+    const d = decideAfterSend(r, 1, undefined, noJitter);
+    assert.equal(d.kind, "paused", JSON.stringify(r));
+    assert.equal(d.kind === "paused" && d.delayMs, 30 * 60_000, "de 30 em 30 minutos");
+    // Nem com as tentativas esgotadas: a configuração corrige-se e o pedido sai.
+    assert.equal(decideAfterSend(r, 99, undefined, noJitter).kind, "paused");
+  }
+  const d = decideAfterSend(http(400, { errorList: [{ idError: "E08", descriptionError: "x" }, { idError: "E04", descriptionError: "y" }] }), 1, undefined, noJitter);
+  assert.equal(d.kind === "paused" && d.reason, "HTTP 400 (E08): configuração");
+  assert.equal(decideAfterSend(http(429, { errorList: [{ idError: "E08", descriptionError: "x" }] }), 1, undefined, noJitter).kind, "retry", "abrandar vem primeiro");
 });
 
 test("envio: 429, E97 e E98 abrandam (o dobro do intervalo)", () => {
@@ -165,15 +183,15 @@ test("recusa: cada documento leva os seus erros e os gerais; guarda-se código, 
     http(400, {
       errorList: [
         { idError: "E12", descriptionError: "linha", documentNo: "FT TEST/1" },
-        { idError: "E40", descriptionError: "assinatura do pedido" },
+        { idError: "E04", descriptionError: "numberOfEntries errado" },
       ],
     }),
     1,
   );
   assert.equal(d.kind, "refused");
   if (d.kind !== "refused") return;
-  assert.deepEqual(refusalErrorsFor("FT TEST/1", d.errors).map((e) => e.code), ["E12", "E40"]);
-  assert.deepEqual(refusalErrorsFor("FT TEST/2", d.errors).map((e) => e.code), ["E40"]);
+  assert.deepEqual(refusalErrorsFor("FT TEST/1", d.errors).map((e) => e.code), ["E12", "E04"]);
+  assert.deepEqual(refusalErrorsFor("FT TEST/2", d.errors).map((e) => e.code), ["E04"]);
   const [stored] = storedErrors(refusalErrorsFor("FT TEST/1", d.errors));
   assert.deepEqual(stored, {
     code: "E12",

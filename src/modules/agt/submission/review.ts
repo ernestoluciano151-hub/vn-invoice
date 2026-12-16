@@ -2,19 +2,22 @@
  * Revisão AGT no backoffice (F8, plano-homologacao.md). Puro, sem base nem rede.
  *
  * Junta o que a tarefa deixou «para revisão» e que até aqui só ficava na base e no registo do servidor:
- * - pedidos sem resultado (`gave_up`) com documentos ainda à espera;
+ * - pedidos sem resultado (`gave_up`) com documentos ainda à espera; os que nunca chegaram à AGT podem voltar a ser
+ *   enviados quando há prova de que a AGT não tem os documentos (`release.ts`, 15/12/2026);
+ * - envios parados por um erro de configuração (401, 403, 404, assinatura ou NIF), que não são abandonados;
  * - documentos à espera cuja consulta mais recente (`consultarFactura`) não os confirmou (E93, resposta por rever
  *   ou consulta recusada), com os erros oficiais tal como vieram;
  * - diferenças da lista diária (`listarFacturas`);
  * - dias da lista que ainda não ficaram completos.
  *
- * Só leitura: nada aqui muda o estado de um documento nem apaga registos. Um caso sai da revisão quando o próprio
+ * Só leitura: nada aqui muda o estado de um documento nem apaga registos (a libertação é uma acção à parte). Um caso sai da revisão quando o próprio
  * registo o resolve (o documento deixa de estar à espera, o dia fica completo). As diferenças da lista ficam,
  * porque a tabela é só de acrescentar; a página mostra as mais recentes.
  */
 import { extractErrors } from "../errors/agt-errors.ts";
 import { LIST_DIFFERENCE_KINDS, type ListDifference } from "./document-list.ts";
 import { AGT_STATE_LABELS, type AgtDocumentState } from "./state-machine.ts";
+import { releaseEligibility } from "./release.ts";
 
 export type AgtEnvironmentName = "homologation" | "production";
 
@@ -28,7 +31,24 @@ export type AgtReviewRows = {
     sendAttempts: number;
     pollAttempts: number;
     createdAt: Date;
-    documents: { documentNo: string; agtState: string | null }[];
+    /** Hora do abandono (última actualização do pedido). */
+    abandonedAt: Date;
+    documents: {
+      documentId: string;
+      documentNo: string;
+      agtState: string | null;
+      released: boolean;
+      latestCheck: { id: string; decision: string; createdAt: Date } | null;
+    }[];
+  })[];
+  /** Envios por enviar parados por um erro de configuração. */
+  paused: (Company & {
+    submissionUuid: string;
+    taxRegistrationNumber: string;
+    pausedReason: string;
+    configPauses: number;
+    documents: number;
+    lastAttemptAt: Date;
   })[];
   /** A consulta mais recente de cada documento, com o estado actual do documento. */
   latestChecks: (Company & {
@@ -58,6 +78,17 @@ export type AgtReviewView = {
     attempts: string;
     createdAt: Date;
     waiting: { documentNo: string; stateLabel: string }[];
+    /** Se a equipa pode voltar a enviar os documentos e, se não, porquê. */
+    release: { allowed: boolean; note: string };
+  })[];
+  paused: (Company & {
+    environmentLabel: string;
+    submissionUuid: string;
+    taxRegistrationNumber: string;
+    reason: string;
+    attempts: string;
+    documents: number;
+    lastAttemptAt: Date;
   })[];
   unconfirmed: (Company & {
     environmentLabel: string;
@@ -163,9 +194,11 @@ function describeDifference(d: ListDifference): { label: string; detail: string;
   }
 }
 
-export function buildAgtReview(rows: AgtReviewRows): AgtReviewView {
+export function buildAgtReview(rows: AgtReviewRows, now: Date = new Date()): AgtReviewView {
   const abandoned = rows.abandoned
-    .map((s) => ({
+    .map((s) => {
+      const release = releaseEligibility({ status: "gave_up", requestId: s.requestId, abandonedAt: s.abandonedAt, documents: s.documents }, now);
+      return {
       tenantId: s.tenantId,
       companyName: s.companyName,
       environment: s.environment,
@@ -175,9 +208,28 @@ export function buildAgtReview(rows: AgtReviewRows): AgtReviewView {
       requestId: s.requestId,
       attempts: `${s.sendAttempts} envio(s), ${s.pollAttempts} consulta(s) de estado`,
       createdAt: s.createdAt,
-      waiting: s.documents.filter((d) => isWaiting(d.agtState)).map((d) => ({ documentNo: d.documentNo, stateLabel: stateLabel(d.agtState) })),
-    }))
+      waiting: s.documents
+        .filter((d) => !d.released && isWaiting(d.agtState))
+        .map((d) => ({ documentNo: d.documentNo, stateLabel: stateLabel(d.agtState) })),
+      release: release.ok
+        ? { allowed: true, note: `A AGT disse não conhecer ${release.documents.length === 1 ? "o documento" : `os ${release.documents.length} documentos`}. Podem sair num pedido novo.` }
+        : { allowed: false, note: release.reason },
+      };
+    })
     .filter((s) => s.waiting.length > 0);
+
+  const paused = rows.paused.map((p) => ({
+    tenantId: p.tenantId,
+    companyName: p.companyName,
+    environment: p.environment,
+    environmentLabel: environmentLabel(p.environment),
+    submissionUuid: p.submissionUuid,
+    taxRegistrationNumber: p.taxRegistrationNumber,
+    reason: p.pausedReason,
+    attempts: `${p.configPauses} tentativa(s) parada(s) por configuração`,
+    documents: p.documents,
+    lastAttemptAt: p.lastAttemptAt,
+  }));
 
   const unconfirmed = rows.latestChecks.flatMap((c) => {
     const text = (CHECK_TEXT as Record<string, (typeof CHECK_TEXT)[keyof typeof CHECK_TEXT]>)[c.decision];
@@ -226,5 +278,12 @@ export function buildAgtReview(rows: AgtReviewRows): AgtReviewView {
     lastAt: p.lastAt,
   }));
 
-  return { abandoned, unconfirmed, differences, pendingDays, total: abandoned.length + unconfirmed.length + differences.length + pendingDays.length };
+  return {
+    abandoned,
+    paused,
+    unconfirmed,
+    differences,
+    pendingDays,
+    total: abandoned.length + paused.length + unconfirmed.length + differences.length + pendingDays.length,
+  };
 }

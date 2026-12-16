@@ -32,6 +32,8 @@ export const PLATFORM_PERMISSIONS = [
   "agt.keys.manage",
   /** Revisão AGT (F8): o que a tarefa deixou por resolver, com números de documentos e erros oficiais. Só o administrador. */
   "agt.review.read",
+  /** «Voltar a enviar» um pedido abandonado antes de chegar à AGT (15/12/2026), com motivo. Só o administrador. */
+  "agt.submission.release",
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 

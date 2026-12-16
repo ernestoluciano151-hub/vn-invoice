@@ -7,7 +7,8 @@
  *    ficam bloqueados (`FOR UPDATE SKIP LOCKED`) e a base recusa um documento que já está noutro pedido por acabar.
  * 2. `processDue` envia os pedidos por enviar: o mesmo submissionUUID e o mesmo corpo em cada tentativa, porque a
  *    AGT devolve o requestID original de um pedido repetido [DOC]. Recebido o requestID, os documentos passam a
- *    «submitted». Recusado na recepção, passam a «correction_required».
+ *    «submitted». Recusado na recepção, passam a «correction_required». Um erro de configuração (401, 403, 404,
+ *    assinatura ou NIF) deixa o pedido parado por enviar, de 30 em 30 minutos, sem contar para o limite.
  * 3. `processDue` consulta o estado com `obterEstado` (docs/agt/status-polling.md) até ao resultado final.
  *
  * 4. `reconcile` (F8) consulta com `consultarFactura`, no máximo uma vez por dia cada um, os documentos que ficaram
@@ -89,6 +90,7 @@ type Claimed = {
   request_id: string | null;
   send_attempts: number;
   poll_attempts: number;
+  config_pauses: number;
 };
 
 export type PrepareSummary = { submissions: number; documents: number; skipped: number };
@@ -100,6 +102,8 @@ export type ProcessSummary = {
   finished: number;
   cancelled: number;
   retried: number;
+  /** Envios parados por um erro de configuração (ficam por enviar, sem contar para o limite). */
+  paused: number;
   gaveUp: number;
 };
 
@@ -141,7 +145,10 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
     };
   }
 
-  /** Documentos à espera de um pedido: «issued_pending_submission», da série deste ambiente, sem pedido por acabar. */
+  /**
+   * Documentos à espera de um pedido: «issued_pending_submission», da série deste ambiente, sem pedido por acabar.
+   * Um pedido abandonado deixa de prender um documento quando a equipa o liberta (`agt_submission_release`).
+   */
   async function candidates(limit: number): Promise<Candidate[]> {
     return db.$queryRaw<Candidate[]>`
       select d.tenant_id, s.tax_registration_number, d.id
@@ -154,7 +161,10 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
           select 1 from agt_submission_document sd
           join agt_submission sub on sub.tenant_id = sd.tenant_id and sub.id = sd.submission_id
           where sd.tenant_id = d.tenant_id and sd.document_id = d.id
-            and sub.status in ('to_send', 'to_poll', 'gave_up'))
+            and (sub.status in ('to_send', 'to_poll')
+                 or (sub.status = 'gave_up' and not exists (
+                   select 1 from agt_submission_release r
+                   where r.tenant_id = sd.tenant_id and r.submission_id = sd.submission_id and r.document_id = sd.document_id))))
       order by d.tenant_id, s.tax_registration_number, d.issued_at, d.agt_number
       limit ${limit}`;
   }
@@ -251,7 +261,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
         order by next_action_at
         limit ${limit}
         for update skip locked)
-      returning tenant_id, id, status, submission_uuid, tax_registration_number, request_body, request_id, send_attempts, poll_attempts`;
+      returning tenant_id, id, status, submission_uuid, tax_registration_number, request_body, request_id, send_attempts, poll_attempts, config_pauses`;
   }
 
   async function recordExchange(tx: TenantTx, row: Claimed, service: "registarFactura" | "obterEstado", requestBody: unknown, result: AgtHttpResult) {
@@ -278,7 +288,8 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
 
   async function send(row: Claimed, summary: ProcessSummary) {
     const result = await client.post("registarFactura", row.request_body);
-    const decision = decideAfterSend(result, row.send_attempts, sendPolicy, random);
+    // Os envios parados por configuração não contam para o limite de tentativas.
+    const decision = decideAfterSend(result, row.send_attempts - row.config_pauses, sendPolicy, random);
     const key = { tenantId_id: { tenantId: row.tenant_id, id: row.id } };
     await scopedToTenant(db, row.tenant_id).$transaction(async (tx) => {
       await recordExchange(tx, row, "registarFactura", row.request_body, result);
@@ -286,7 +297,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
         case "accepted":
           await tx.agtSubmission.update({
             where: key,
-            data: { status: "to_poll", requestId: decision.requestId, nextActionAt: new Date(now().getTime() + decision.firstPollInMs), claimedUntil: null },
+            data: { status: "to_poll", requestId: decision.requestId, nextActionAt: new Date(now().getTime() + decision.firstPollInMs), claimedUntil: null, pausedReason: null },
           });
           await moveDocuments(tx, row.id, ["issued_pending_submission"], "submitted");
           summary.accepted += 1;
@@ -294,7 +305,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
         case "refused": {
           await tx.agtSubmission.update({
             where: key,
-            data: { status: "refused", claimedUntil: null },
+            data: { status: "refused", claimedUntil: null, pausedReason: null },
           });
           const links = await tx.agtSubmissionDocument.findMany({ where: { submissionId: row.id } });
           for (const link of links) {
@@ -311,14 +322,22 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
         case "retry":
           await tx.agtSubmission.update({
             where: key,
-            data: { nextActionAt: new Date(now().getTime() + decision.delayMs), claimedUntil: null },
+            data: { nextActionAt: new Date(now().getTime() + decision.delayMs), claimedUntil: null, pausedReason: null },
           });
           summary.retried += 1;
+          return;
+        case "paused":
+          await tx.agtSubmission.update({
+            where: key,
+            data: { nextActionAt: new Date(now().getTime() + decision.delayMs), claimedUntil: null, configPauses: { increment: 1 }, pausedReason: decision.reason },
+          });
+          summary.paused += 1;
+          log(`pedido ${row.submission_uuid} parado por configuração (${decision.reason}); tenta outra vez dentro de 30 minutos`);
           return;
         case "give_up":
           await tx.agtSubmission.update({
             where: key,
-            data: { status: "gave_up", claimedUntil: null },
+            data: { status: "gave_up", claimedUntil: null, pausedReason: null, updatedAt: now() },
           });
           summary.gaveUp += 1;
           log(`pedido ${row.submission_uuid} abandonado no envio (${decision.reason}); falta a reconciliação`);
@@ -336,7 +355,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
       const decision = decideAfterPoll({ kind: "network_error", message: "sem chave" }, row.poll_attempts, pollPolicy, random);
       await scopedToTenant(db, row.tenant_id).agtSubmission.update({
         where: key,
-        data: decision.kind === "retry" ? { nextActionAt: new Date(now().getTime() + decision.delayMs), claimedUntil: null } : { status: "gave_up", claimedUntil: null },
+        data: decision.kind === "retry" ? { nextActionAt: new Date(now().getTime() + decision.delayMs), claimedUntil: null } : { status: "gave_up", claimedUntil: null, updatedAt: now() },
       });
       log(`pedido ${row.submission_uuid}: não foi possível assinar a consulta de estado (${short(error)})`);
       if (decision.kind === "retry") summary.retried += 1;
@@ -382,7 +401,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
           summary.retried += 1;
           return;
         case "give_up":
-          await tx.agtSubmission.update({ where: key, data: { status: "gave_up", claimedUntil: null } });
+          await tx.agtSubmission.update({ where: key, data: { status: "gave_up", claimedUntil: null, updatedAt: now() } });
           summary.gaveUp += 1;
           log(`pedido ${row.submission_uuid} abandonado na consulta de estado (${decision.reason}); falta a reconciliação`);
       }
@@ -390,7 +409,7 @@ export function createAgtSubmissionWorker(db: PrismaClient, deps: AgtSubmissionW
   }
 
   async function processDue(limit = 20): Promise<ProcessSummary> {
-    const summary: ProcessSummary = { accepted: 0, refused: 0, finished: 0, cancelled: 0, retried: 0, gaveUp: 0 };
+    const summary: ProcessSummary = { accepted: 0, refused: 0, finished: 0, cancelled: 0, retried: 0, paused: 0, gaveUp: 0 };
     for (const row of await claim(limit)) {
       try {
         if (row.status === "to_send") await send(row, summary);

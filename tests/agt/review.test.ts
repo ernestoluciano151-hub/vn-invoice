@@ -7,25 +7,62 @@ import { buildAgtReview, environmentLabel, REVIEW_CHECK_DECISIONS, type AgtRevie
 
 const company = { tenantId: "t1", companyName: "Empresa Teste", environment: "homologation" };
 const at = new Date("2026-12-14T10:00:00.000Z");
-const empty: AgtReviewRows = { abandoned: [], latestChecks: [], listDifferences: [], pendingDays: [] };
+const empty: AgtReviewRows = { abandoned: [], paused: [], latestChecks: [], listDifferences: [], pendingDays: [] };
 
 test("sem casos, nada por rever", () => {
-  assert.deepEqual(buildAgtReview(empty), { abandoned: [], unconfirmed: [], differences: [], pendingDays: [], total: 0 });
+  assert.deepEqual(buildAgtReview(empty), { abandoned: [], paused: [], unconfirmed: [], differences: [], pendingDays: [], total: 0 });
 });
 
-test("pedido abandonado: só os documentos ainda à espera; sem nenhum, sai da revisão", () => {
-  const base = { ...company, submissionUuid: "u1", taxRegistrationNumber: "5000000000", requestId: null, sendAttempts: 3, pollAttempts: 0, createdAt: at };
+const doc = (documentNo: string, agtState: string, extra: { released?: boolean; latestCheck?: { id: string; decision: string; createdAt: Date } | null } = {}) => ({
+  documentId: `id-${documentNo}`,
+  documentNo,
+  agtState,
+  released: extra.released ?? false,
+  latestCheck: extra.latestCheck ?? null,
+});
+
+test("pedido abandonado: só os documentos ainda à espera e não libertados; sem nenhum, sai da revisão", () => {
+  const base = { ...company, submissionUuid: "u1", taxRegistrationNumber: "5000000000", requestId: null, sendAttempts: 3, pollAttempts: 0, createdAt: at, abandonedAt: at };
   const view = buildAgtReview({
     ...empty,
     abandoned: [
-      { ...base, documents: [{ documentNo: "FT A/1", agtState: "issued_pending_submission" }, { documentNo: "FT A/2", agtState: "validated" }] },
-      { ...base, submissionUuid: "u2", documents: [{ documentNo: "FT A/3", agtState: "rejected" }] },
+      { ...base, documents: [doc("FT A/1", "issued_pending_submission"), doc("FT A/2", "validated")] },
+      { ...base, submissionUuid: "u2", documents: [doc("FT A/3", "rejected")] },
+      { ...base, submissionUuid: "u3", documents: [doc("FT A/4", "issued_pending_submission", { released: true })] },
     ],
-  });
+  }, at);
   assert.equal(view.abandoned.length, 1);
   assert.deepEqual(view.abandoned[0].waiting, [{ documentNo: "FT A/1", stateLabel: "A aguardar submissão" }]);
   assert.equal(view.abandoned[0].attempts, "3 envio(s), 0 consulta(s) de estado");
   assert.equal(view.abandoned[0].environmentLabel, "Homologação (testes)");
+  assert.equal(view.abandoned[0].release.allowed, false, "sem consulta, não se volta a enviar");
+});
+
+test("pedido abandonado: «Voltar a enviar» só com E93 depois do abandono e sem requestID", () => {
+  const later = new Date(at.getTime() + 3_600_000);
+  const now = new Date(at.getTime() + 7_200_000);
+  const base = { ...company, taxRegistrationNumber: "5000000000", sendAttempts: 24, pollAttempts: 0, createdAt: at, abandonedAt: at };
+  const unknown = { id: "c1", decision: "unknown", createdAt: later };
+  const view = buildAgtReview({
+    ...empty,
+    abandoned: [
+      { ...base, submissionUuid: "u1", requestId: null, documents: [doc("FT A/1", "issued_pending_submission", { latestCheck: unknown })] },
+      { ...base, submissionUuid: "u2", requestId: "202600000000001", documents: [doc("FT A/2", "submitted", { latestCheck: unknown })] },
+    ],
+  }, now);
+  assert.deepEqual(view.abandoned.map((a) => a.release.allowed), [true, false]);
+  assert.match(view.abandoned[0].release.note, /não conhecer o documento/);
+  assert.match(view.abandoned[1].release.note, /chegou à AGT/);
+});
+
+test("envio parado por configuração: aparece com o motivo e conta no total", () => {
+  const view = buildAgtReview({
+    ...empty,
+    paused: [{ ...company, submissionUuid: "u9", taxRegistrationNumber: "5000000000", pausedReason: "HTTP 401: configuração", configPauses: 3, documents: 2, lastAttemptAt: at }],
+  });
+  assert.equal(view.total, 1);
+  assert.equal(view.paused[0].reason, "HTTP 401: configuração");
+  assert.equal(view.paused[0].attempts, "3 tentativa(s) parada(s) por configuração");
 });
 
 test("consulta: E93, resposta por rever e recusa vão a revisão com os erros oficiais; validado, retry ou documento resolvido não", () => {

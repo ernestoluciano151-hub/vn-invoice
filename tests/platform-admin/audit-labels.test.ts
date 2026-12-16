@@ -18,12 +18,12 @@ describe("nomes das acções na auditoria do backoffice", () => {
 
   test("as acções AGT que a empresa também regista estão na lista oficial e têm nome", () => {
     const agt = AUDIT_ACTIONS.filter((a) => a.startsWith("agt."));
-    assert.deepEqual([...agt].sort(), ["agt.taxpayer_key_replaced", "agt.taxpayer_key_revoked", "agt.taxpayer_key_stored"]);
+    assert.deepEqual([...agt].sort(), ["agt.submission_released", "agt.taxpayer_key_replaced", "agt.taxpayer_key_revoked", "agt.taxpayer_key_stored"]);
     for (const action of agt) assert.ok(AUDIT_ACTION_LABELS[action], action);
   });
 
-  test("todas as acções escritas pela chave AGT estão na lista oficial", () => {
-    const source = readFileSync("src/modules/platform-admin/agt-keys-store.ts", "utf8");
+  test("todas as acções AGT escritas no backoffice estão na lista oficial", () => {
+    const source = ["agt-keys-store.ts", "agt-release-store.ts"].map((f) => readFileSync(`src/modules/platform-admin/${f}`, "utf8")).join("\n");
     const written = new Set(source.match(/"agt\.[a-z_]+"/g)?.map((s) => s.slice(1, -1)) ?? []);
     assert.ok(written.size > 0);
     for (const action of written) assert.ok((AUDIT_ACTIONS as readonly string[]).includes(action), action);

@@ -1,6 +1,7 @@
 /**
  * Revisão AGT no backoffice (F8): lê, de todas as empresas, o que a tarefa deixou para revisão. Só o
- * PLATFORM_ADMIN (`agt.review.read`), como a chave AGT. Só leitura: nada aqui muda estados nem apaga registos.
+ * PLATFORM_ADMIN (`agt.review.read`), como a chave AGT. Só leitura: nada aqui muda estados nem apaga registos (o
+ * «Voltar a enviar» está em `agt-release-store.ts`).
  *
  * Não lê corpos assinados, chaves nem credenciais: só o número do documento, o estado, a decisão e os erros
  * oficiais da resposta (`agt/submission/review.ts`). Os casos são poucos (só as empresas do ensaio); cada lista
@@ -15,11 +16,11 @@ type Db = Pick<PrismaClient, "$queryRaw" | "agtSubmission">;
 
 export const AGT_REVIEW_LIMIT = 100;
 
-export async function agtReviewView(db: Db): Promise<AgtReviewView> {
+export async function agtReviewView(db: Db, now: Date = new Date()): Promise<AgtReviewView> {
   const waiting = [...REVIEW_WAITING_STATES];
   const decisions = [...REVIEW_CHECK_DECISIONS];
 
-  const [abandoned, latestChecks, listDifferences, pendingDays] = await Promise.all([
+  const [abandoned, paused, latestChecks, listDifferences, pendingDays] = await Promise.all([
     db.agtSubmission.findMany({
       where: { status: "gave_up", documents: { some: { document: { agtState: { in: waiting } } } } },
       orderBy: { createdAt: "desc" },
@@ -33,8 +34,39 @@ export async function agtReviewView(db: Db): Promise<AgtReviewView> {
         sendAttempts: true,
         pollAttempts: true,
         createdAt: true,
+        updatedAt: true,
         tenant: { select: { name: true } },
-        documents: { orderBy: { documentNo: "asc" }, select: { documentNo: true, document: { select: { agtState: true } } } },
+        releases: { select: { documentId: true } },
+        documents: {
+          orderBy: { documentNo: "asc" },
+          select: {
+            documentId: true,
+            documentNo: true,
+            document: {
+              select: {
+                agtState: true,
+                // Só a consulta mais recente conta para o «Voltar a enviar».
+                agtChecks: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, decision: true, createdAt: true } },
+              },
+            },
+          },
+        },
+      },
+    }),
+    db.agtSubmission.findMany({
+      where: { status: "to_send", pausedReason: { not: null } },
+      orderBy: { updatedAt: "desc" },
+      take: AGT_REVIEW_LIMIT,
+      select: {
+        tenantId: true,
+        environment: true,
+        submissionUuid: true,
+        taxRegistrationNumber: true,
+        pausedReason: true,
+        configPauses: true,
+        updatedAt: true,
+        tenant: { select: { name: true } },
+        _count: { select: { documents: true } },
       },
     }),
     // A consulta mais recente de cada documento; só interessam as que não o confirmaram e com ele ainda à espera.
@@ -90,10 +122,28 @@ export async function agtReviewView(db: Db): Promise<AgtReviewView> {
       sendAttempts: s.sendAttempts,
       pollAttempts: s.pollAttempts,
       createdAt: s.createdAt,
-      documents: s.documents.map((d) => ({ documentNo: d.documentNo, agtState: d.document.agtState })),
+      abandonedAt: s.updatedAt,
+      documents: s.documents.map((d) => ({
+        documentId: d.documentId,
+        documentNo: d.documentNo,
+        agtState: d.document.agtState,
+        released: s.releases.some((r) => r.documentId === d.documentId),
+        latestCheck: d.document.agtChecks[0] ?? null,
+      })),
+    })),
+    paused: paused.map((p) => ({
+      tenantId: p.tenantId,
+      companyName: p.tenant.name,
+      environment: p.environment,
+      submissionUuid: p.submissionUuid,
+      taxRegistrationNumber: p.taxRegistrationNumber,
+      pausedReason: p.pausedReason ?? "",
+      configPauses: p.configPauses,
+      documents: p._count.documents,
+      lastAttemptAt: p.updatedAt,
     })),
     latestChecks,
     listDifferences,
     pendingDays,
-  });
+  }, now);
 }

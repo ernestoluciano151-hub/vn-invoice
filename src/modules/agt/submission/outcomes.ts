@@ -63,16 +63,33 @@ export type SendDecision =
   | { kind: "accepted"; requestId: string; firstPollInMs: number }
   | { kind: "refused"; errors: AgtErrorItem[] }
   | { kind: "retry"; delayMs: number; signal: PollSignal; reason: string }
+  /** Erro de configuração: o pedido fica por enviar, sem contar para o limite, até a configuração ser corrigida. */
+  | { kind: "paused"; delayMs: number; reason: string }
   | { kind: "give_up"; reason: string };
 
 /**
- * Depois de um envio. `attempts` conta os envios já feitos, incluindo este.
+ * Erros de configuração no envio (decisão do responsável, 15/12/2026): caminho ou credenciais (401, 403, 404) e
+ * assinatura do software ou do pedido e NIF (E08, E39, E40, E94, os mesmos que a consulta trata como configuração).
+ * Não são culpa dos documentos, por isso não os abandonam nem os mandam para correcção.
+ */
+export const SEND_CONFIG_STATUSES: readonly number[] = [401, 403, 404];
+export const SEND_CONFIG_CODES: readonly string[] = ["E08", "E39", "E40", "E94"];
+
+/** Intervalo entre tentativas de um envio parado por configuração: o máximo da política (30 minutos), com ±20%. */
+function pauseDelay(policy: PollingPolicy, random: () => number): number {
+  return Math.round(policy.maxDelayMs * (1 + (random() * 0.4 - 0.2)));
+}
+
+/**
+ * Depois de um envio. `attempts` conta os envios já feitos, incluindo este, sem os parados por configuração.
  *
  * - 200 com requestID: recebido (só recepção; ainda não é validação).
  * - Erro com requestID: pedido repetido; a AGT devolve o requestID original [DOC]. Conta como recebido.
  * - 400 ou 422 sem requestID: recusado na recepção (estrutura, assinatura, NIF). Os documentos precisam de revisão.
- * - 429, E97 ou E98: abrandar. 5xx, 401, 403, 404, rede e tempo esgotado: o problema não é do documento
- *   (servidor, credenciais ou caminho), por isso tenta outra vez com o MESMO pedido até esgotar [ARQ].
+ * - 429, E97 ou E98: abrandar. 5xx, rede e tempo esgotado: o problema não é do documento (servidor), por isso
+ *   tenta outra vez com o MESMO pedido até esgotar [ARQ].
+ * - 401, 403, 404, E08, E39, E40 ou E94: configuração. Fica parado e tenta de 30 em 30 minutos, sem limite, até a
+ *   configuração ser corrigida; nunca é abandonado nem recusado por isto.
  * - 200 sem requestID: resposta inesperada; tenta outra vez com o mesmo pedido [HIP].
  */
 export function decideAfterSend(
@@ -98,6 +115,10 @@ export function decideAfterSend(
     case "agt_error": {
       if (result.status === 429 || hasCode(result.errors, "E97", "E98")) {
         return schedule(attempts, "throttled", `HTTP ${result.status}, a AGT pede para abrandar`, policy, random);
+      }
+      if (SEND_CONFIG_STATUSES.includes(result.status) || hasCode(result.errors, ...SEND_CONFIG_CODES)) {
+        const codes = result.errors.map((e) => e.code).filter((c) => SEND_CONFIG_CODES.includes(c));
+        return { kind: "paused", delayMs: pauseDelay(policy, random), reason: `HTTP ${result.status}${codes.length ? ` (${codes.join(", ")})` : ""}: configuração` };
       }
       if (result.status === 400 || result.status === 422) return { kind: "refused", errors: result.errors };
       return schedule(attempts, "transient_failure", `HTTP ${result.status}`, policy, random);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { AgtReleaseButton } from "@/components/backoffice/agt-release-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { FaqButton, type FaqItem } from "@/components/ui/faq-button";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -26,7 +27,17 @@ const FAQ: readonly FaqItem[] = [
   {
     question: "Posso resolver daqui?",
     answer:
-      "Não. A página só mostra. Um documento sai da lista quando a AGT o confirma numa consulta, e um dia sai quando a lista desse dia fica completa. Nada aqui muda o estado de um documento nem apaga registos.",
+      "Só um caso: um envio que nunca chegou à AGT pode voltar a ser enviado, com o botão «Voltar a enviar». O resto resolve-se sozinho: um documento sai da lista quando a AGT o confirma numa consulta, e um dia sai quando a lista desse dia fica completa. Nada aqui apaga registos.",
+  },
+  {
+    question: "Quando posso voltar a enviar?",
+    answer:
+      "Quando o envio ficou sem resultado sem nunca chegar à AGT e, depois disso, uma consulta das últimas 24 horas mostrou que a AGT não conhece os documentos. A consulta diária faz essa verificação. Corrija primeiro o que falhou: se a AGT estava em baixo, espere que volte. O motivo fica na auditoria.",
+  },
+  {
+    question: "O que é um envio parado por configuração?",
+    answer:
+      "A AGT recusou o pedido por um motivo que não é dos documentos: caminho ou credenciais errados, assinatura do software ou NIF. O pedido não é abandonado nem mandado para correcção: fica à espera e tenta de 30 em 30 minutos. Corrija a configuração do servidor e ele sai sozinho.",
   },
   {
     question: "Porque é que as diferenças da lista não desaparecem?",
@@ -48,7 +59,8 @@ function agtEnvironment(): string {
 }
 
 export default async function Page() {
-  await requirePlatformPermission("agt.review.read");
+  const actor = await requirePlatformPermission("agt.review.read");
+  const canRelease = actor.can("agt.submission.release");
   const view = await agtReviewView(prisma);
   const environment = agtEnvironment();
   const off = environment === "disabled";
@@ -61,14 +73,14 @@ export default async function Page() {
         description={
           off
             ? "A AGT está desligada neste servidor. A página mostra o que ficou guardado de antes, se houver."
-            : `O que a tarefa da AGT deixou por resolver. Ambiente deste servidor: ${environmentLabel(environment)}. Só leitura.`
+            : `O que a tarefa da AGT deixou por resolver. Ambiente deste servidor: ${environmentLabel(environment)}.`
         }
       />
 
       {view.total === 0 ? (
         <GlassCard>
           <p className="text-sm text-ink">Nada por rever.</p>
-          <p className="mt-1 text-xs text-ink-muted">Sem envios sem resultado, consultas por confirmar, diferenças na lista nem dias por completar.</p>
+          <p className="mt-1 text-xs text-ink-muted">Sem envios parados ou sem resultado, consultas por confirmar, diferenças na lista nem dias por completar.</p>
         </GlassCard>
       ) : (
         <div className="grid gap-4">
@@ -124,8 +136,28 @@ export default async function Page() {
             </Table>
           </Section>
 
+          <Section title="Envios parados por configuração" count={view.paused.length} empty="Nenhum envio está parado por um erro de configuração.">
+            <Table head={["Empresa", "Pedido", "Motivo", "Documentos", "Última tentativa"]}>
+              {view.paused.map((p) => (
+                <tr key={p.submissionUuid} className="border-b border-white/60 align-top last:border-0">
+                  <CompanyCell tenantId={p.tenantId} name={p.companyName} sub={`NIF ${p.taxRegistrationNumber} · ${p.environmentLabel}`} />
+                  <td className="px-3 py-2">
+                    <span className="font-mono">{p.submissionUuid.slice(0, 8)}</span>
+                    <span className="block text-ink-muted">{p.attempts}</span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge tone="danger">{p.reason}</StatusBadge>
+                    <span className="mt-1 block text-ink-muted">Corrija a configuração do servidor; o pedido sai sozinho na tentativa seguinte.</span>
+                  </td>
+                  <td className="px-3 py-2">{p.documents}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-ink-muted">{DATE_TIME.format(p.lastAttemptAt)}</td>
+                </tr>
+              ))}
+            </Table>
+          </Section>
+
           <Section title="Envios sem resultado" count={view.abandoned.length} empty="Todos os envios tiveram resultado ou já foram resolvidos pela consulta.">
-            <Table head={["Empresa", "Pedido", "Documentos à espera", "Tentativas", "Criado em"]}>
+            <Table head={["Empresa", "Pedido", "Documentos à espera", "Tentativas", "O que fazer"]}>
               {view.abandoned.map((s) => (
                 <tr key={s.submissionUuid} className="border-b border-white/60 align-top last:border-0">
                   <CompanyCell tenantId={s.tenantId} name={s.companyName} sub={`NIF ${s.taxRegistrationNumber} · ${s.environmentLabel}`} />
@@ -142,8 +174,18 @@ export default async function Page() {
                       ))}
                     </ul>
                   </td>
-                  <td className="px-3 py-2 text-ink-muted">{s.attempts}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-ink-muted">{DATE_TIME.format(s.createdAt)}</td>
+                  <td className="px-3 py-2 text-ink-muted">
+                    {s.attempts}
+                    <span className="block">Criado em {DATE_TIME.format(s.createdAt)}</span>
+                  </td>
+                  <td className="max-w-[18rem] px-3 py-2">
+                    <span className="block text-ink-muted">{s.release.note}</span>
+                    {s.release.allowed && canRelease && (
+                      <span className="mt-2 block">
+                        <AgtReleaseButton tenantId={s.tenantId} submissionUuid={s.submissionUuid} documents={s.waiting.length} />
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </Table>

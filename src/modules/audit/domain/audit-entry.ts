@@ -57,6 +57,8 @@ export const AUDIT_ACTIONS = [
   "agt.taxpayer_key_stored",
   "agt.taxpayer_key_replaced",
   "agt.taxpayer_key_revoked",
+  /** A equipa da plataforma mandou outra vez os documentos de um pedido abandonado antes de chegar à AGT. */
+  "agt.submission_released",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

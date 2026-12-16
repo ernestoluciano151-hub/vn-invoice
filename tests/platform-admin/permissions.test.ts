@@ -46,6 +46,7 @@ describe("matriz de permissões da equipa", () => {
       assert.equal(platformCan(role, "plan.publish"), admin);
       assert.equal(platformCan(role, "agt.keys.manage"), admin);
       assert.equal(platformCan(role, "agt.review.read"), admin);
+      assert.equal(platformCan(role, "agt.submission.release"), admin);
     }
   });
 

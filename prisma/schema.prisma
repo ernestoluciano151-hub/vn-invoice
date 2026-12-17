@@ -36,25 +36,26 @@ model AuditLog {
 }
 
 model User {
-  id                      String                   @id
+  id                      String                    @id
   name                    String
   email                   String
-  emailVerified           Boolean                  @default(false)
+  emailVerified           Boolean                   @default(false)
   image                   String?
-  createdAt               DateTime                 @default(now())
-  updatedAt               DateTime                 @updatedAt
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
   sessions                Session[]
   accounts                Account[]
   members                 Member[]
   invitations             Invitation[]
-  twoFactorEnabled        Boolean?                 @default(false)
+  twoFactorEnabled        Boolean?                  @default(false)
   /// NIF da empresa indicado no registo (D-26); a empresa nasce com ele. Nulo para quem entra por convite.
-  signupTaxId             String?                  @map("signup_tax_id")
+  signupTaxId             String?                   @map("signup_tax_id")
   twofactors              TwoFactor[]
   communicationPreference CommunicationPreference?
   pushSubscriptions       PushSubscription[]
   pushPreference          PushPreference?
   pushDeliveries          PushDelivery[]
+  pushRemovals            PushSubscriptionRemoval[]
 
   @@unique([email])
   @@map("user")
@@ -470,6 +471,25 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// Porque é que um dispositivo deixou de receber (D-19, revisão de 16/12/2026). Só o resumo SHA-256 do
+/// endereço, nunca o endereço nem as chaves. Motivos: "expired" (404/410), "failures" (falhas seguidas),
+/// "user" (a pessoa desligou), "limit" (mais dispositivos do que o máximo), "replaced" (o browser renovou a
+/// subscrição), "moved" (o mesmo browser passou para outra conta).
+model PushSubscriptionRemoval {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id")
+  endpointHash String   @map("endpoint_hash")
+  deviceLabel  String   @map("device_label")
+  reason       String
+  statusCode   Int?     @map("status_code")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([endpointHash])
+  @@map("push_subscription_removals")
 }
 
 /// O que a pessoa quer receber por push. A prova de cada escolha fica em consent_events (push_*).

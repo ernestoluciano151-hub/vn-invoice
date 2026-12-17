@@ -12,9 +12,12 @@ export class PushSendError extends Error {
   override name = "PushSendError";
   /** A subscrição já não existe (404/410): apaga-se e não se tenta mais. */
   readonly gone: boolean;
-  constructor(message: string, gone: boolean) {
+  /** Código HTTP do serviço de push; sem resposta, fica vazio. */
+  readonly status: number | null;
+  constructor(message: string, gone: boolean, status: number | null = null) {
     super(message);
     this.gone = gone;
+    this.status = status;
   }
 }
 
@@ -33,7 +36,9 @@ export function createWebPushSender(vapid: Vapid, fetchImpl: typeof fetch = fetc
         vapidDetails: vapid,
         TTL: PUSH_TTL_SECONDS[group],
         contentEncoding: "aes128gcm",
-        urgency: group === "reminders" ? "normal" : "low",
+        // «normal» em todos (revisão de 16/12/2026): pela RFC 8030 §5.3, «low» só chega com o dispositivo na
+        // corrente ou em Wi-Fi, e num telemóvel com dados móveis e bateria o marketing expirava sem chegar.
+        urgency: "normal",
         // Uma nova do mesmo grupo substitui a que ainda não chegou ao dispositivo.
         topic: group,
       });
@@ -49,8 +54,8 @@ export function createWebPushSender(vapid: Vapid, fetchImpl: typeof fetch = fetc
       } catch (error) {
         throw new PushSendError(`sem resposta do serviço de push (${error instanceof Error ? error.name : "erro"})`, false);
       }
-      if (response.status === 404 || response.status === 410) throw new PushSendError(`subscrição expirada (${response.status})`, true);
-      if (!response.ok) throw new PushSendError(`serviço de push respondeu ${response.status}`, false);
+      if (response.status === 404 || response.status === 410) throw new PushSendError(`subscrição expirada (${response.status})`, true, response.status);
+      if (!response.ok) throw new PushSendError(`serviço de push respondeu ${response.status}`, false, response.status);
     },
   };
 }

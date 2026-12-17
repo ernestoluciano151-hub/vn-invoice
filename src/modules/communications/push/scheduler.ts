@@ -21,7 +21,9 @@ import {
   withinSendWindow,
   type PushGroup,
 } from "./domain/policy.ts";
+import { REMOVAL_RETENTION_MS } from "./domain/removal.ts";
 import { PushSendError, type PushSender } from "./sender.ts";
+import { recordRemoval } from "./store.ts";
 
 /** Depois de tantas falhas seguidas (sem ser 404/410), o dispositivo deixa de receber. */
 export const MAX_DEVICE_FAILURES = 10;
@@ -43,7 +45,7 @@ export function createPushScheduler(db: PrismaClient, sender: PushSender, option
   /** Ocupa a vaga e envia para todos os dispositivos da pessoa. Sem nenhuma entrega, a vaga fica livre. */
   async function deliver(userId: string, slot: string, category: PushCategory | "test", messageKey: string, group: PushGroup, message: PushPayload): Promise<DeliveryOutcome> {
     const payload = buildPayload(message);
-    const devices = await db.pushSubscription.findMany({ where: { userId }, select: { id: true, endpoint: true, p256dh: true, auth: true, failures: true } });
+    const devices = await db.pushSubscription.findMany({ where: { userId }, select: { id: true, endpoint: true, p256dh: true, auth: true, failures: true, deviceLabel: true } });
     if (devices.length === 0) return "no_device";
     let delivery: { id: string };
     try {
@@ -61,9 +63,17 @@ export function createPushScheduler(db: PrismaClient, sender: PushSender, option
         await db.pushSubscription.update({ where: { id: device.id }, data: { lastSuccessAt: now(), failures: 0 } });
       } catch (error) {
         const gone = error instanceof PushSendError && error.gone;
-        if (gone || device.failures + 1 >= MAX_DEVICE_FAILURES) await db.pushSubscription.deleteMany({ where: { id: device.id } });
-        else await db.pushSubscription.update({ where: { id: device.id }, data: { failures: { increment: 1 } } });
-        console.error(`[push] envio falhou: ${error instanceof Error ? error.message : "erro desconhecido"}`);
+        const status = error instanceof PushSendError ? error.status : null;
+        if (gone || device.failures + 1 >= MAX_DEVICE_FAILURES) {
+          // O motivo fica guardado (só o resumo do endereço): a página da conta explica e o browser pode renovar.
+          await db.$transaction(async (tx) => {
+            const { count } = await tx.pushSubscription.deleteMany({ where: { id: device.id } });
+            if (count > 0) await recordRemoval(tx, { userId, endpoint: device.endpoint, deviceLabel: device.deviceLabel }, gone ? "expired" : "failures", status, now());
+          });
+        } else {
+          await db.pushSubscription.update({ where: { id: device.id }, data: { failures: { increment: 1 } } });
+        }
+        console.error(`[push] envio falhou: ${error instanceof Error ? error.message : "erro desconhecido"}${gone ? " (dispositivo retirado: expirado)" : device.failures + 1 >= MAX_DEVICE_FAILURES ? " (dispositivo retirado: falhas seguidas)" : ""}`);
       }
     }
     if (delivered === 0) {
@@ -116,6 +126,8 @@ export function createPushScheduler(db: PrismaClient, sender: PushSender, option
     async tick(): Promise<Record<DeliveryOutcome, number>> {
       const at = now();
       const totals: Record<DeliveryOutcome, number> = { sent: 0, no_device: 0, already_sent: 0, failed: 0 };
+      // Minimização: os motivos de saída só servem uns tempos.
+      await db.pushSubscriptionRemoval.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - REMOVAL_RETENTION_MS) } } });
       const reminders = withinSendWindow("reminders", at);
       const marketing = withinSendWindow("marketing", at);
       if (!reminders && !marketing) return totals;

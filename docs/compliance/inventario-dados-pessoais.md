@@ -17,6 +17,7 @@
 | Pessoas das equipas | Aceitação dos termos (versão, data, IP em hash) | Prova da aceitação (D-23) | `TermsAcceptance` |
 | Pessoas das equipas | Escolhas de comunicação e prova de cada consentimento (finalidade, sim ou não, versão do texto, data, IP em hash) | Consentimentos (J-06) | `CommunicationPreference`, `ConsentEvent` |
 | Pessoas das equipas | Subscrições de notificações push (endereço do serviço de push do browser e chaves públicas) e preferências | Notificações (D-19) | `PushSubscription`, `PushPreference` |
+| Pessoas das equipas | Motivo da saída de um dispositivo das notificações push: resumo SHA-256 do endereço (nunca o endereço), nome curto do dispositivo, motivo, código HTTP e data; apagado ao fim de 90 dias e com a conta (desde 16/12/2026) | Notificações (D-19): explicar à pessoa porque deixou de receber e deixar o browser renovar a subscrição | `PushSubscriptionRemoval` |
 | Empresas subscritoras | Nome, NIF, morada e dados de contacto da empresa, logótipo | Perfil e documentos | `CompanyProfile` |
 | Clientes finais | Nome, NIF, morada, contactos | Facturar | `Customer` |
 | Clientes finais e empresas | Documentos emitidos e os seus PDF (imutáveis) | Facturação | `Document`, `DocumentPdf` |

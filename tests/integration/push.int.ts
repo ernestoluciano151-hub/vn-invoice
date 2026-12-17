@@ -15,7 +15,8 @@ import type { PushSubscriptionInput } from "../../src/modules/communications/pus
 import { DAY_MS, type PushGroup } from "../../src/modules/communications/push/domain/policy.ts";
 import { createPushScheduler, MAX_DEVICE_FAILURES } from "../../src/modules/communications/push/scheduler.ts";
 import { PushSendError, type PushSender } from "../../src/modules/communications/push/sender.ts";
-import { createPushStore, MAX_DEVICES_PER_USER } from "../../src/modules/communications/push/store.ts";
+import { REMOVAL_NOTICE_MS, REMOVAL_RETENTION_MS } from "../../src/modules/communications/push/domain/removal.ts";
+import { createPushStore, endpointHash, MAX_DEVICES_PER_USER } from "../../src/modules/communications/push/store.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const canRemind = (role: string) => isTenantRole(role) && can(role, "invoice", "create");
@@ -26,7 +27,7 @@ class FakeSender implements PushSender {
   behaviour = new Map<string, "gone" | "fail">();
   async send(subscription: PushSubscriptionInput, payload: string, group: PushGroup) {
     const b = this.behaviour.get(subscription.endpoint);
-    if (b) throw new PushSendError(b, b === "gone");
+    if (b) throw new PushSendError(b, b === "gone", b === "gone" ? 410 : 503);
     this.sent.push({ endpoint: subscription.endpoint, payload: JSON.parse(payload), group });
   }
 }
@@ -192,6 +193,12 @@ describe("notificações push", { skip: !url && "sem TEST_DATABASE_URL" }, () =>
     await scheduler().tick();
     assert.equal(to(u.id).length, 1, "chegou ao outro dispositivo");
     assert.equal(await db.pushSubscription.count({ where: { endpoint: u.device.endpoint } }), 0, "o expirado saiu");
+    const expired = await db.pushSubscriptionRemoval.findMany({ where: { userId: u.id } });
+    assert.deepEqual(
+      expired.map((r) => [r.reason, r.statusCode, r.endpointHash, r.deviceLabel, r.createdAt.getTime()]),
+      [["expired", 410, endpointHash(u.device.endpoint), "Chrome no Android", DAY1.getTime()]],
+      "fica o motivo, só com o resumo do endereço",
+    );
 
     // Agora o que resta falha sempre: sem entrega, a vaga do dia volta a ficar livre e tenta-se de novo.
     sender.behaviour.set(second.endpoint, "fail");
@@ -201,6 +208,74 @@ describe("notificações push", { skip: !url && "sem TEST_DATABASE_URL" }, () =>
     await db.pushSubscription.update({ where: { endpoint: second.endpoint }, data: { failures: MAX_DEVICE_FAILURES - 1 } });
     await scheduler().tick();
     assert.equal(await db.pushSubscription.count({ where: { userId: u.id } }), 0, "ao fim de tantas falhas seguidas, sai");
+    const failed = await db.pushSubscriptionRemoval.findFirstOrThrow({ where: { userId: u.id, reason: "failures" } });
+    assert.equal(failed.statusCode, 503);
+    assert.equal(failed.endpointHash, endpointHash(second.endpoint));
+  });
+
+  test("renovação pelo browser (pushsubscriptionchange): troca só o que é da pessoa; desligado pela pessoa não volta", async () => {
+    const store = createPushStore(db, now);
+    const [a, b] = [await user("renova-a"), await user("renova-b")];
+    const first = subscription();
+    await store.subscribe(a, first, null);
+
+    // Registado em nome dela: o endereço novo fica no lugar do antigo, e o antigo sai como «replaced».
+    const second = subscription();
+    assert.equal(await store.replace(a, first.endpoint, second, null), true);
+    assert.deepEqual((await store.devices(a)).map((d) => d.endpoint), [second.endpoint]);
+    assert.equal((await db.pushSubscriptionRemoval.findFirstOrThrow({ where: { userId: a } })).reason, "replaced");
+
+    // Outra pessoa não troca o dispositivo de a.
+    assert.equal(await store.replace(b, second.endpoint, subscription(), null), false);
+    assert.equal(await db.pushSubscription.count({ where: { userId: a } }), 1);
+
+    // Expirado (410) há pouco: o browser pode renovar. Passados 30 dias, já não.
+    sender.behaviour.set(second.endpoint, "gone");
+    await createPushScheduler(db, sender, { now, canRemind }).sendTest(a);
+    assert.equal(await db.pushSubscription.count({ where: { userId: a } }), 0);
+    assert.deepEqual((await store.recentRemovals(a)).map((r) => [r.endpointHash, r.reason]), [[endpointHash(second.endpoint), "expired"]]);
+    const third = subscription();
+    assert.equal(await store.replace(b, second.endpoint, third, null), false, "nem depois de expirar, outra pessoa");
+    assert.equal(await store.replace(a, second.endpoint, third, null), true);
+    assert.deepEqual((await store.devices(a)).map((d) => d.endpoint), [third.endpoint]);
+
+    // A pessoa desligou o dispositivo: não volta sozinho.
+    await store.unsubscribe(a, third.endpoint);
+    assert.equal(await store.replace(a, third.endpoint, subscription(), null), false);
+    assert.equal(await db.pushSubscription.count({ where: { userId: a } }), 0);
+    assert.deepEqual(await store.recentRemovals(a).then((r) => r.map((x) => x.reason)), ["expired"], "o desligado pela pessoa não aparece como aviso");
+
+    // Expirado há mais de 30 dias: já não se troca e o aviso desaparece.
+    const later = new Date(clock.getTime() + REMOVAL_NOTICE_MS + 1);
+    const lateStore = createPushStore(db, () => later);
+    assert.equal(await lateStore.replace(a, second.endpoint, subscription(), null), false);
+    assert.deepEqual(await lateStore.recentRemovals(a), []);
+  });
+
+  test("motivos de saída: desligado pela pessoa, acima do máximo, outra conta; e apagam-se ao fim de 90 dias", async () => {
+    const store = createPushStore(db, now);
+    const [a, b] = [await user("motivos-a"), await user("motivos-b")];
+    const shared = subscription();
+    await store.subscribe(a, shared, null);
+    await store.subscribe(b, shared, null);
+    const reasons = async (id: string) => (await db.pushSubscriptionRemoval.findMany({ where: { userId: id }, orderBy: { createdAt: "asc" } })).map((r) => r.reason);
+    assert.deepEqual(await reasons(a), ["moved"]);
+    await store.unsubscribe(b, shared.endpoint);
+    assert.deepEqual(await reasons(b), ["user"]);
+    for (let i = 0; i < MAX_DEVICES_PER_USER + 2; i++) await store.subscribe(a, subscription(), null);
+    assert.deepEqual((await reasons(a)).filter((r) => r === "limit").length, 2);
+
+    // Nenhum registo guarda o endereço.
+    const rows = await db.pushSubscriptionRemoval.findMany({ where: { userId: { in: [a, b] } } });
+    assert.ok(rows.every((r) => /^[0-9a-f]{64}$/.test(r.endpointHash)));
+    await assert.rejects(db.pushSubscriptionRemoval.create({ data: { userId: a, endpointHash: shared.endpoint, deviceLabel: "x", reason: "user" } }), "a base recusa um endereço em claro");
+    await assert.rejects(db.pushSubscriptionRemoval.create({ data: { userId: a, endpointHash: "a".repeat(64), deviceLabel: "x", reason: "outro" } }), "e motivos fora da lista");
+
+    // Uma volta da tarefa apaga os motivos com mais de 90 dias.
+    await db.pushSubscriptionRemoval.updateMany({ where: { userId: b }, data: { createdAt: new Date(DAY1.getTime() - REMOVAL_RETENTION_MS - 1) } });
+    await scheduler().tick();
+    assert.deepEqual(await reasons(b), []);
+    assert.ok((await reasons(a)).length > 0, "os recentes ficam");
   });
 
   test("dois processos ao mesmo tempo não enviam a dobrar", async () => {

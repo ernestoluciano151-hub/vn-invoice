@@ -33,6 +33,43 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** Chave pública VAPID (base64url) em bytes, para voltar a subscrever quando o browser não a devolve. */
+function keyBytes(base64url) {
+  const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(base64url.length / 4) * 4, "=");
+  const raw = atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+// O browser renovou (ou perdeu) a subscrição: sem isto, o servidor continuava a enviar para o endereço antigo,
+// recebia 404/410 e a pessoa deixava de receber sem saber (revisão de 16/12/2026; W3C Push API,
+// «pushsubscriptionchange»). O servidor só aceita a troca se o endereço antigo for da pessoa da sessão.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const old = event.oldSubscription || null;
+      if (!old) return; // Sem o endereço antigo, não há como provar que o dispositivo era desta pessoa.
+      let fresh = event.newSubscription || (await self.registration.pushManager.getSubscription());
+      if (!fresh) {
+        let key = old.options && old.options.applicationServerKey;
+        if (!key) {
+          const response = await fetch("/api/push/subscription", { credentials: "same-origin" });
+          if (!response.ok) return;
+          key = keyBytes((await response.json()).publicKey);
+        }
+        fresh = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      }
+      await fetch("/api/push/subscription", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ oldEndpoint: old.endpoint, subscription: fresh.toJSON() }),
+      });
+    })().catch(() => undefined),
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;

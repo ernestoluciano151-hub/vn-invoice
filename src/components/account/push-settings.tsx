@@ -8,8 +8,11 @@ import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { DEFAULT_PUSH_CHOICES, PUSH_CATEGORIES, PUSH_CATEGORY_TEXTS, PUSH_NOTICE, type PushChoices } from "@/modules/communications/push/domain/categories";
+import { removalNotice, type RemovalReason } from "@/modules/communications/push/domain/removal";
 
 export type PushDeviceView = { id: string; label: string; createdAt: string; endpointHash: string };
+/** Saídas recentes que a pessoa não pediu, só com o resumo do endereço. */
+export type PushRemovalView = { endpointHash: string; reason: RemovalReason; createdAt: string };
 
 type Support = "checking" | "unsupported" | "ios-install" | "denied" | "ready";
 
@@ -43,11 +46,13 @@ export function PushSettings({
   publicKey,
   savedChoices,
   devices: initialDevices,
+  removals = [],
 }: {
   /** Nula quando as notificações estão desligadas no servidor. */
   publicKey: string | null;
   savedChoices: PushChoices | null;
   devices: PushDeviceView[];
+  removals?: PushRemovalView[];
 }) {
   const toast = useToast();
   const [support, setSupport] = useState<Support>("checking");
@@ -58,6 +63,9 @@ export function PushSettings({
   const [busy, setBusy] = useState<null | "enable" | "save" | "test" | "remove">(null);
 
   const active = thisDevice !== null && devices.some((d) => d.endpointHash === thisDevice.hash);
+  // O browser ainda tem a subscrição, mas o servidor já não: deixou de receber sem a pessoa pedir.
+  const dropped = thisDevice !== null && !active;
+  const droppedRemoval = dropped ? removals.find((r) => r.endpointHash === thisDevice.hash) : undefined;
   const changed = !saved || PUSH_CATEGORIES.some((c) => choices[c] !== saved[c]);
 
   useEffect(() => {
@@ -67,6 +75,8 @@ export function PushSettings({
       const found = detectSupport();
       if (found === "ready" || found === "denied") {
         const registration = await navigator.serviceWorker.getRegistration("/");
+        // Vai buscar o service worker mais recente (o que trata a renovação da subscrição).
+        registration?.update().catch(() => undefined);
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription && !cancelled) setThisDevice({ endpoint: subscription.endpoint, hash: await sha256(subscription.endpoint) });
       }
@@ -88,9 +98,11 @@ export function PushSettings({
         return toast({ tone: "error", title: "Sem autorização do browser", description: "Para receber notificações, aceite o pedido do browser." });
       }
       await navigator.serviceWorker.ready;
-      const subscription =
-        (await registration.pushManager.getSubscription()) ??
-        (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) }));
+      // Uma subscrição que o servidor já não tem pode estar morta (expirada ou com outra chave): começa-se
+      // sempre com uma nova, que o serviço de push aceita de certeza.
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) await existing.unsubscribe().catch(() => undefined);
+      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) });
       const result = await enablePushOnDevice(subscription.toJSON(), choices);
       if (!result.ok) {
         await subscription.unsubscribe().catch(() => undefined);
@@ -167,6 +179,13 @@ export function PushSettings({
           </Notice>
         )}
         {publicKey && support === "unsupported" && <Notice>Este browser não recebe notificações. Experimente o Chrome, o Edge, o Firefox ou o Safari actualizados.</Notice>}
+        {publicKey && support === "ready" && dropped && (
+          <Notice>
+            {droppedRemoval
+              ? `Este dispositivo deixou de receber notificações a ${DATE.format(new Date(droppedRemoval.createdAt))}. ${removalNotice(droppedRemoval.reason)} Carregue em «Activar neste dispositivo» para voltar a receber.`
+              : "Este browser ainda tem as notificações ligadas, mas o VN INVOICE já não o tem na lista. Carregue em «Activar neste dispositivo» para voltar a receber."}
+          </Notice>
+        )}
         {publicKey && support === "denied" && !active && (
           <Notice>
             As notificações estão bloqueadas neste browser. Para as permitir, carregue no cadeado ao lado do endereço, mude Notificações para Permitir e recarregue a página.

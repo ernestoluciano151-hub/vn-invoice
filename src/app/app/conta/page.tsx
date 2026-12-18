@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { createHash } from "node:crypto";
+import { endpointHash } from "@/modules/communications/push/store";
 import { AccountDeletion, type AccountDeletionView } from "@/components/account/account-deletion";
 import { CommunicationSettings } from "@/components/account/communication-settings";
 import { PushSettings } from "@/components/account/push-settings";
@@ -44,6 +44,11 @@ const FAQ: FaqItem[] = [
       "Aparecem no dispositivo mesmo com a app fechada: lembretes de facturas por terminar, dicas e, se quiser, ofertas. Nunca de noite, e as dicas e ofertas no máximo uma por dia e três por semana. Activa-as em cada dispositivo e pode desligar qualquer um aqui.",
   },
   {
+    question: "Porque deixei de receber notificações?",
+    answer:
+      "Às vezes o browser renova a ligação ao serviço de notificações ou retira a autorização a sites pouco visitados. Quando isso acontece, mostramos aqui um aviso. Carregue em «Activar neste dispositivo» e volta a receber. Confirme também que o sistema do computador ou do telemóvel deixa o browser mostrar notificações.",
+  },
+  {
     question: "Porque não consigo activar as notificações no iPhone?",
     answer:
       "No iPhone e no iPad só funcionam com o VN INVOICE no ecrã principal (iOS 16.4 ou mais recente). No Safari, carregue em Partilhar, escolha «Adicionar ao ecrã principal» e abra a app a partir desse ícone.",
@@ -80,9 +85,10 @@ async function deletionView(session: CurrentSession): Promise<AccountDeletionVie
 export default async function Page() {
   const session = await requireSession();
   const enabled = Boolean((session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled);
-  const [pushChoices, pushDevices, deletion] = await Promise.all([
+  const [pushChoices, pushDevices, pushRemovals, deletion] = await Promise.all([
     pushStore.preferences(session.user.id),
     pushStore.devices(session.user.id),
+    pushStore.recentRemovals(session.user.id),
     deletionView(session),
   ]);
   return (
@@ -102,8 +108,9 @@ export default async function Page() {
             id: d.id,
             label: d.label,
             createdAt: d.createdAt.toISOString(),
-            endpointHash: createHash("sha256").update(d.endpoint).digest("hex"),
+            endpointHash: endpointHash(d.endpoint),
           }))}
+          removals={pushRemovals.map((r) => ({ endpointHash: r.endpointHash, reason: r.reason, createdAt: r.createdAt.toISOString() }))}
         />
         <CommunicationSettings {...await loadConsents(session.user.id)} />
         {deletion && <AccountDeletion view={deletion} />}

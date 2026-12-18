@@ -55,24 +55,25 @@ test("a mensagem chega cifrada, decifra-se só com as chaves do browser e leva a
   assert.throws(() => ece.decrypt(body, { version: "aes128gcm", privateKey: browser().ecdh, authSecret: subscription.keys.auth }));
 });
 
-test("marketing sai com prioridade baixa e prazo mais curto", async () => {
+test("marketing sai com urgência normal (como os lembretes) e prazo mais curto", async () => {
+  // «low» só chega com o dispositivo na corrente ou em Wi-Fi (RFC 8030 §5.3): revisão de 16/12/2026.
   const captured: Captured[] = [];
   await createWebPushSender(vapid, fakeFetch(201, captured)).send(browser().subscription, "{}", "marketing");
   const headers = captured[0].init.headers as Record<string, string>;
-  assert.equal(headers.Urgency, "low");
+  assert.equal(headers.Urgency, "normal");
   assert.equal(headers.TTL, String(6 * 60 * 60));
 });
 
 test("404 e 410 dizem que a subscrição expirou; o resto tenta-se de novo", async () => {
   const { subscription } = browser();
   for (const status of [404, 410]) {
-    await assert.rejects(createWebPushSender(vapid, fakeFetch(status)).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && e.gone);
+    await assert.rejects(createWebPushSender(vapid, fakeFetch(status)).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && e.gone && e.status === status);
   }
   for (const status of [400, 413, 429, 500, 503]) {
-    await assert.rejects(createWebPushSender(vapid, fakeFetch(status)).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && !e.gone);
+    await assert.rejects(createWebPushSender(vapid, fakeFetch(status)).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && !e.gone && e.status === status);
   }
   const offline = (async () => {
     throw new TypeError("fetch failed");
   }) as typeof fetch;
-  await assert.rejects(createWebPushSender(vapid, offline).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && !e.gone);
+  await assert.rejects(createWebPushSender(vapid, offline).send(subscription, "{}", "reminders"), (e: unknown) => e instanceof PushSendError && !e.gone && e.status === null);
 });

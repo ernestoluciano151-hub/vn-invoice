@@ -20,7 +20,7 @@ test.describe("notificações push", () => {
     await removeTestAccount(account.email);
   });
 
-  test("secção da conta, service worker sob a CSP e notificação mostrada só com caminhos da app", async ({ page, context, baseURL }) => {
+  test("secção da conta, service worker sob a CSP e notificação mostrada só com caminhos da app", async ({ page, context, baseURL, playwright }) => {
     await context.grantPermissions(["notifications"]);
     const violations: string[] = [];
     page.on("console", (m) => /Content Security Policy|Refused to/.test(m.text()) && violations.push(m.text()));
@@ -86,6 +86,28 @@ test.describe("notificações push", () => {
     await expect.poll(shown).toEqual([]);
     await deliver({ title: "Sem etiqueta", body: "Teste", url: "/app/invoices" });
     await expect.poll(alerts).toEqual([{ title: "Sem etiqueta", tag: "", renotify: false }]);
+
+    // A rota que o service worker chama quando o browser renova a subscrição (revisão de 16/12/2026): a chave
+    // pública sai a qualquer um; a troca só com a sessão, do próprio site, e nunca para um endereço alheio.
+    const routeCall = (body: object, contentType = "application/json") =>
+      page.evaluate(
+        async ({ body, contentType }) => {
+          const response = await fetch("/api/push/subscription", { method: "POST", headers: { "Content-Type": contentType }, body: JSON.stringify(body) });
+          return { status: response.status, body: await response.json() };
+        },
+        { body, contentType },
+      );
+    const keys = { p256dh: "B" + "A".repeat(86), auth: "A".repeat(22) };
+    const fresh = { endpoint: "https://fcm.googleapis.com/fcm/send/e2e-novo", keys };
+    expect(await routeCall({ oldEndpoint: "https://fcm.googleapis.com/fcm/send/e2e-desconhecido", subscription: fresh })).toEqual({ status: 403, body: { error: "not_yours" } });
+    expect(await routeCall({ oldEndpoint: "http://127.0.0.1/interno", subscription: fresh })).toEqual({ status: 400, body: { error: "invalid_subscription" } });
+    expect((await routeCall({}, "text/plain")).status).toBe(415);
+    const key = await page.evaluate(async () => (await fetch("/api/push/subscription")).json());
+    expect(key.publicKey).toMatch(/^[A-Za-z0-9_-]{87}$/);
+    const anonymous = await playwright.request.newContext({ baseURL });
+    const noSession = await anonymous.post("/api/push/subscription", { data: { oldEndpoint: fresh.endpoint, subscription: fresh } });
+    expect(noSession.status()).toBe(401);
+    await anonymous.dispose();
 
     expect(violations).toEqual([]);
   });

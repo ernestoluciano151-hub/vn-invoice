@@ -2,7 +2,7 @@
 
 > Criado a 05/11/2026 para o processo de certificação em curso. **Não é certificação nem homologação:** é a preparação dos formulários.
 >
-> **Pedido de registo enviado a 08/12/2026 no Portal do Parceiro de produção; estado «Pendente».** Ver §9.
+> **Pedido de registo enviado a 08/12/2026 no Portal do Parceiro de produção; indeferido. Novo pedido submetido a 29/12/2026; estado «Pendente».** Ver §9 e §10.
 >
 > **Fontes:**
 > - «Portal do Parceiro, Facturação Electrónica, Guia Rápido do Utilizador» (AGT, PDF de 13 páginas, sem versão nem data), entregue pelo responsável a 05/11/2026. Os campos abaixo foram lidos nas imagens dos ecrãs do guia.
@@ -213,11 +213,11 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 - [x] Declarações do Software e do Produtor preparadas sem modelo oficial, assinadas e carregadas a 08/12/2026 (§5). Se a AGT pedir o modelo dela, refazem-se.
 - [x] Email à AGT enviado (§6) a 05/11/2026.
 - [ ] Respostas da AGT arquivadas em `docs/compliance/esclarecimentos/` (a de 07/12/2026 já está; falta a do email de 05/11/2026).
-- [x] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026): na posse do responsável, informado a 07/12/2026. Fica com o responsável; confirmar que continua válida na data do pedido de certificação.
+- [x] Certidão de Conformidade Tributária válida da Versão de Negócios SU, LDA (requisito indicado pela AGT a 07/12/2026): na posse do responsável, informado a 07/12/2026. Fica com o responsável; confirmar que continua válida na data do pedido de certificação. **Certidão nova emitida a 26/12/2026, válida até 26/03/2027.**
 - [x] NIF 5002174308 reconhecido no Portal do Parceiro de produção: o formulário trouxe-o preenchido a 08/12/2026. Falta confirmar no de homologação.
 - [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
 - [ ] Registo no Portal do Parceiro de homologação. **A ordem inverteu-se:** o de produção foi feito primeiro, a 08/12/2026 (§9).
-- [ ] Pedido de produção deferido (estado «Pendente» a 08/12/2026).
+- [ ] Pedido de produção deferido (o de 08/12/2026 foi indeferido; o de 29/12/2026 está «Pendente», §10).
 
 ## 9. Pedido de registo no Portal do Parceiro de produção (08/12/2026)
 
@@ -245,3 +245,21 @@ Feito pelo responsável em `portaldoparceiro.minfin.gov.ao`, «Facturação Elec
 - Se o registo também tem de ser feito no portal de homologação, com a chave de testes, e em que ordem.
 - O código AGT de «Outros recibos» e de «Recibo em numerário (cash)» (AGT-DOC-05).
 
+## 10. Novo pedido de registo (submetido a 29/12/2026)
+
+O pedido do §9 foi **indeferido**. O motivo escrito no portal é uma obrigação declarativa em falta (o detalhe fica com o responsável), a mesma que a AGT indicou por email a 15/12/2026 (`docs/compliance/esclarecimentos/2026-12-15-agt-produtores.md`), e não o software. A certidão emitida a 26/12/2026 declara a empresa cumpridora. O portal não permite corrigir um pedido indeferido, só ver os detalhes, por isso fez-se um novo.
+
+Submetido a 29/12/2026, por ordem do responsável e com a sessão do responsável. A «Lista de software» mostra:
+
+| Nome do software | Data de registo | Estado |
+|---|---|---|
+| VN INVOICE | 29/12/2026 | Pendente |
+| VN INVOICE | 08/12/2026 | Indeferido |
+
+**O que foi enviado:** o mesmo do §9 (nome, versão `1.0`, chave pública de produção com a mesma impressão digital, os 12 tipos de documento e o perfil «Produtor»), com anexos novos.
+
+**Anexos (28/12/2026, fora do Git; assinados, carimbados e conferidos a 29/12/2026):**
+- **Declaração do Produtor:** cita a certidão e a sua validade. O formulário não tem campo para a certidão, por isso segue no mesmo PDF.
+- **Declaração do Software:** o cofre das chaves, `consultarFactura`, a reconciliação diária e o QR passam de «em conclusão» para «implementadas», com a ressalva de que falta o ensaio com os serviços da AGT.
+
+**Isto não é certificação e não desbloqueia a homologação.** A certificação faz-se no portal de homologação, onde a empresa continua a não aparecer. O pedido da representação em homologação e do acesso às APIs foi **enviado a 29/12/2026**, por ordem do responsável, em resposta ao email da AGT de 15/12/2026, com a certidão e as duas declarações em anexo. As perguntas técnicas do §6 (12/12/2026) não seguiram e continuam por enviar.

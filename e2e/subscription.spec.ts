@@ -171,6 +171,10 @@ test.describe("subscrição", () => {
       const csv = await page.request.get("/api/reports/documents?from=2026-01-01&to=2026-12-31");
       expect(new URL(csv.url()).pathname).toBe("/app/pausada");
       expect(csv.headers()["content-type"]).not.toContain("text/csv");
+      for (const path of [`/api/documents/${documentId}/json`, "/api/reports/documents?formato=json"]) {
+        const json = await page.request.get(path);
+        expect(new URL(json.url()).pathname).toBe("/app/pausada");
+      }
       const lookup = await page.request.post("/api/taxpayer-lookup", { data: { taxId: "!!" } });
       expect(lookup.status()).toBe(403);
       expect((await lookup.json()).reason).toBe(SUBSCRIPTION_EXPIRED);

@@ -11,6 +11,8 @@ import { billed, received } from "../../src/modules/documents/domain/insights.ts
 import { newDocument, seriesFor } from "../../src/modules/documents/domain/lifecycle.ts";
 import { newReceipt } from "../../src/modules/documents/domain/receipts.ts";
 import { documentRows, groupTotals, taxSummary } from "../../src/modules/documents/domain/reports.ts";
+import { buildDocumentsExport } from "../../src/modules/documents/domain/export-json.ts";
+import { loadDocumentExport, loadPeriodExport } from "../../src/modules/documents/export-data.ts";
 import { loadReportDocuments } from "../../src/modules/documents/report-data.ts";
 import { documentColumns } from "../../src/modules/documents/repository.ts";
 import type { StoredDocument } from "../../src/modules/documents/stored.ts";
@@ -114,5 +116,49 @@ describe("relatórios na base de dados", { skip: !url && "sem TEST_DATABASE_URL"
     const receipt = groupTotals(rows).find((g) => g.group === "receipt")!;
     assert.equal(new Money(receipt.total).plus(30000).toFixed(2), received(loaded, RANGE).toFixed(2));
     assert.equal(rows.filter((r) => r.cancelled).length, 1);
+  });
+
+  test("JSON do período: os mesmos documentos do CSV, só da empresa activa, com os totais gravados", async () => {
+    const a = scopedToTenant(base, A);
+    const loaded = await loadPeriodExport(a, RANGE);
+    assert.ok(loaded.ok);
+    const file = buildDocumentsExport(loaded.documents, { company: { name: "A", taxId: "" }, period: RANGE, exportedAt: NOW });
+    assert.deepEqual(file.documents.map((d) => d.number), documentRows(await loadReportDocuments(a), RANGE).map((r) => r.number));
+    assert.equal(file.documentCount, docsA.length);
+    for (const d of docsA.filter((x) => x.type !== "receipt")) {
+      assert.equal(file.documents.find((x) => x.number === d.number)?.totals?.total, d.totals!.total);
+    }
+    assert.ok(!JSON.stringify(file).includes("9999999"), "valor da outra empresa");
+  });
+
+  test("JSON do período: os limites das datas contam na base e o excesso recusa em vez de cortar", async () => {
+    const a = scopedToTenant(base, A);
+    const day = await loadPeriodExport(a, { from: "2026-10-05", to: "2026-10-06" });
+    assert.ok(day.ok);
+    assert.deepEqual(new Set(day.documents.map((d) => d.number)), new Set(["FT 2026/1", "PP 2026/1"]));
+    const none = await loadPeriodExport(a, { from: "2026-09-01", to: "2026-10-04" });
+    assert.ok(none.ok);
+    assert.equal(none.documents.length, 0);
+    assert.deepEqual(await loadPeriodExport(a, RANGE, docsA.length - 1), { ok: false, count: docsA.length });
+  });
+
+  test("JSON de um documento: o rascunho e o documento de outra empresa não existem", async () => {
+    const mine = docsA[0];
+    assert.equal((await loadDocumentExport(scopedToTenant(base, A), mine.id))?.number, mine.number);
+    assert.equal(await loadDocumentExport(scopedToTenant(base, B), mine.id), null);
+    const draft = await scopedToTenant(base, A).document.findFirstOrThrow({ where: { status: "draft" } });
+    assert.equal(await loadDocumentExport(scopedToTenant(base, A), draft.id), null);
+  });
+
+  test("JSON do período: lê mais do que uma parte sem repetir nem saltar documentos", async () => {
+    const C = `relatorios-c-${randomUUID()}`;
+    await base.organization.create({ data: { id: C, name: C, slug: C, createdAt: new Date() } });
+    const many = Array.from({ length: 405 }, (_, i) => doc("proforma", "1000", "2026-10-05", i + 1));
+    const c = scopedToTenant(base, C);
+    await c.document.createMany({ data: many.map((d) => ({ tenantId: C, id: d.id, ...documentColumns(d) })) });
+    const loaded = await loadPeriodExport(c, RANGE);
+    assert.ok(loaded.ok);
+    assert.equal(loaded.documents.length, 405);
+    assert.equal(new Set(loaded.documents.map((d) => d.number)).size, 405);
   });
 });

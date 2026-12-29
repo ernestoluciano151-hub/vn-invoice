@@ -10,6 +10,7 @@ import {
   Check,
   Copy,
   Download,
+  FileJson,
   FileMinus2,
   FileOutput,
   FilePlus2,
@@ -307,6 +308,12 @@ export function DocumentDetail({ id, today }: { id: string; today: string }) {
               <Download aria-hidden className="size-4" />
               {isDraft ? "PDF do rascunho" : "PDF"}
             </a>
+            {!isDraft && (
+              <a href={`/api/documents/${doc.id}/json`} className={buttonClasses("glass", "md")} download>
+                <FileJson aria-hidden className="size-4" />
+                JSON
+              </a>
+            )}
             {doc.status === "issued" && (
               <GlassButton onClick={() => setDialog("send")}>
                 <Mail aria-hidden className="size-4" />

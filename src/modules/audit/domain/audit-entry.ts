@@ -31,6 +31,7 @@ export const AUDIT_ACTIONS = [
   "member.removed",
   "document.pdf_archived",
   "document.pdf_downloaded",
+  "document.json_downloaded",
   "document.pdf_integrity_failed",
   "document.emailed",
   "report.exported",

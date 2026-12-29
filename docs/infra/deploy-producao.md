@@ -10,6 +10,7 @@
 |---|---|
 | `https://vninvoice.co.ao` | Entrada, registo e área de cliente (`/app`) |
 | `https://admin.vninvoice.co.ao` | Backoffice da equipa (D-33). Registo DNS `admin` (A → 173.249.41.218) criado a 05/11/2026 |
+| `https://tickets.vninvoice.co.ao` | VN Tickets & Events, **outro produto** no mesmo servidor (`/srv/vn-tickets`). Aqui só existe o encaminhamento no `Caddyfile`, preparado a 29/12/2026 e **por aplicar** (§3.1). Registo DNS `tickets` por criar |
 | ~~`https://pagamentos-teste.vninvoice.co.ao`~~ | Saiu do `Caddyfile` a 24/11/2026 (o webhook da EasyPay é `https://vninvoice.co.ao/api/webhooks/easypay`); o registo DNS apaga-se na Cloudflare depois de o `Caddyfile` novo estar no servidor |
 
 - **Indexação só das páginas públicas (D-35, revisto a 05/11/2026).** O `robots.txt` abre entrar, registar, recuperar a senha e termos e proíbe o resto; as outras páginas levam `noindex, nofollow`; o backoffice leva sempre `X-Robots-Tag`. Nenhuma página afirma certificação ou homologação da AGT.
@@ -192,7 +193,7 @@ Espera-se por «certificate obtained successfully» para os nomes do Caddyfile e
 
 - Zona `vninvoice.co.ao` na conta Cloudflare do responsável, plano gratuito. Os registos foram copiados um a um da Interweb (importação de ficheiro de zona, sem proxy) e só depois se trocaram os nameservers na Interweb («Gestão de Nameservers»). Sem DNSSEC.
 - SSL/TLS «Full (strict)»: a Cloudflare liga à origem por HTTPS e exige o certificado válido do Caddy. TLS mínimo 1.2.
-- Proxy (nuvem laranja) só em `@`, `www` e `admin`. O `pagamentos-teste` estava em «DNS only» e sai (24/11/2026). Os registos do Resend nunca levam proxy.
+- Proxy (nuvem laranja) só em `@`, `www` e `admin`. O `tickets` (VN Tickets, §3.1) também o leva, quando for criado. O `pagamentos-teste` estava em «DNS only» e sai (24/11/2026). Os registos do Resend nunca levam proxy.
 - Desligados: «Email Address Obfuscation» (reescreve o HTML e choca com a CSP) e «Bot Preference Sync» (acrescenta ao `robots.txt` um bloco `User-agent: *` / `Allow: /` que anula o `Disallow: /` decidido a 05/11/2026). «Always Use HTTPS» fica desligado: o Caddy já redirecciona e a porta 80 tem de chegar ao Caddy para renovar os certificados.
 - O Caddy só aceita o IP do visitante (`CF-Connecting-IP`) quando a ligação vem dos endereços da Cloudflare (`trusted_proxies` no `Caddyfile`, lista de cloudflare.com/ips-v4 e ips-v6) e passa-o à aplicação em `X-Forwarded-For`, que o Better Auth usa nos limites de tentativas. Conferir:
 
@@ -350,6 +351,34 @@ No fim, `tools status` diz «Database schema is up to date!» e `https://vninvoi
 5. Voltar atrás sem migrações novas: repor o `APP_VERSION` anterior no `app.env` e `docker compose --env-file app.env up -d app` (a imagem antiga continua no servidor). Com migrações, nunca se desfazem: faz-se uma migração correctiva.
 
 O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), por isso a base, os certificados e as imagens são os mesmos qualquer que seja a pasta.
+
+### 3.1 Aplicar um `Caddyfile` novo
+
+Os passos acima trocam a aplicação e **não** o Caddy. O contentor tem o `Caddyfile` montado como ficheiro: quando a pasta do código é trocada, continua a ver o ficheiro antigo, e um `caddy reload` normal volta a ler esse. A 29/12/2026 confirmou-se, só a ler, que o Caddy no ar ainda corria a configuração anterior a 24/11/2026: com o `pagamentos-teste` e **sem o filtro do registo de erros**.
+
+Sempre que o `Caddyfile` mudar, no servidor, em `/srv/vn-invoice/code/deploy/production`. Validar o ficheiro novo (não toca no que está no ar):
+
+```bash
+docker run --rm -v "$PWD/Caddyfile":/etc/caddy/Caddyfile:ro caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+```
+
+Aplicar sem parar o Caddy, entregando o ficheiro pela entrada do comando:
+
+```bash
+docker exec -i vn-invoice-caddy-1 caddy reload --config - --adapter caddyfile < Caddyfile
+```
+
+Se a configuração for recusada, o Caddy mantém a que está no ar. Conferir o que ficou activo (só nomes, sem segredos):
+
+```bash
+curl -s http://127.0.0.1:2019/config/ | grep -oE '"host":\[[^]]*\]'
+```
+
+Voltar atrás: o mesmo comando com o `Caddyfile` anterior (`< /srv/vn-invoice/code.prev/deploy/production/Caddyfile`, ou uma cópia feita antes). Se o contentor ou o servidor reiniciarem, o Caddy lê o ficheiro que estiver nesta pasta.
+
+**O `tickets` (29/12/2026).** Primeiro cria-se na Cloudflare o registo `A` `tickets` → 173.249.41.218, com proxy, e só depois se aplica o `Caddyfile`, para o certificado sair à primeira. O mesmo `reload` activa também as alterações de 24/11/2026, se um reinício não o tiver feito antes.
+
+Ensaiado a 29/12/2026 num contentor isolado (`caddy:2.10-alpine`, certificados locais), a partir da configuração anterior a 24/11: o `reload` pela entrada trocou os sites, uma configuração inválida foi recusada sem mexer na activa, e os erros de `/recuperar/`, `/convite/` e da query saíram sem tokens nem cookies.
 
 **Versões postas no servidor** (a mais recente em cima):
 

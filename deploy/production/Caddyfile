@@ -18,6 +18,7 @@
 	# Registo geral (erros do reverse_proxy, certificados, arranque). Os erros de um pedido trazem o pedido
 	# inteiro, com cabeçalhos (cookies de sessão) e o caminho com tokens; por isso leva o mesmo filtro do registo
 	# de acessos em (common). Manter os dois filtros iguais. Ensaiado com o caddy:2.10-alpine a 24/11/2026.
+	# O `recuperar` é a rota do VN Tickets (fim deste ficheiro): os erros de todos os sites vêm para este registo.
 	log default {
 		output stdout
 		format filter {
@@ -26,7 +27,7 @@
 				request>headers delete
 				request>tls delete
 				resp_headers delete
-				request>uri regexp "(/(?:reset-password|verify-email|convite)/)[^/?]+|\?.*" "${1}[omitido]"
+				request>uri regexp "(/(?:reset-password|verify-email|convite|recuperar)/)[^/?]+|\?.*" "${1}[omitido]"
 			}
 		}
 	}
@@ -56,7 +57,7 @@
 				request>headers delete
 				request>tls delete
 				resp_headers delete
-				request>uri regexp "(/(?:reset-password|verify-email|convite)/)[^/?]+|\?.*" "${1}[omitido]"
+				request>uri regexp "(/(?:reset-password|verify-email|convite|recuperar)/)[^/?]+|\?.*" "${1}[omitido]"
 			}
 		}
 	}
@@ -89,3 +90,19 @@ admin.vninvoice.co.ao {
 
 # O site `pagamentos-teste` (webhook do ensaio por túnel SSH, D-32) saiu a 24/11/2026: a EasyPay usa
 # https://vninvoice.co.ao/api/webhooks/easypay. O registo DNS apaga-se na Cloudflare depois deste Caddyfile estar no servidor.
+
+# VN Tickets & Events: outro produto do responsável no mesmo servidor, com projecto, base e contentores próprios em
+# /srv/vn-tickets. O Caddy só encaminha para o Nginx dele (127.0.0.1:3180), que tem os limites de pedidos e o registo
+# de acessos, já sem tokens; por isso este bloco não importa o (common). HSTS, CSP e compressão também vêm de trás.
+# Com o VN Tickets parado, só este endereço responde 502. Endereço provisório, até haver domínio próprio.
+tickets.vninvoice.co.ao {
+	request_body {
+		max_size 2MB
+	}
+	header -Server
+	reverse_proxy 127.0.0.1:3180 {
+		header_up X-Forwarded-Proto https
+		# Só o IP real do visitante (nunca o que o browser escreva em X-Forwarded-For).
+		header_up X-Forwarded-For {client_ip}
+	}
+}

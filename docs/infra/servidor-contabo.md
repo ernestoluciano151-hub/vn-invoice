@@ -34,6 +34,21 @@
 
 **Atenção Docker + UFW:** portas publicadas por contentores (`ports:`) contornam o UFW. Regra para o `compose.production.yaml`: **só o proxy HTTPS publica portas (80/443)**; PostgreSQL e a aplicação ficam apenas na rede interna do Compose, sem `ports:`.
 
+## Outra aplicação no servidor: VN Tickets & Events (29/12/2026)
+
+Instalada com autorização do responsável, ainda **sem acesso público**. É um produto separado: repositório, base de dados, segredos e contentores próprios (projecto `vn-tickets` do Compose).
+
+| Item | Valor |
+|---|---|
+| Pasta | `/srv/vn-tickets` (deploy:deploy, 750) |
+| Portas | `3100` (app), `3180` (Nginx), `55432` (Postgres), `56379` (Redis), todas só em `127.0.0.1` |
+| Limites de memória | app 1,5 GB, worker 512 MB, Postgres 1 GB, Nginx 128 MB; o Redis não tem limite no contentor, só os 256 MB de dados |
+| Ligação ao VN INVOICE | Só o bloco `tickets.vninvoice.co.ao` no `Caddyfile` (`deploy-producao.md`, §3.1) |
+
+- **Swap:** 4 GB em `/swapfile`, permanente (`/etc/fstab`; a versão anterior ficou em `/etc/fstab.antes-swap-vn-tickets`). O servidor não tinha nenhuma.
+- **Impacto medido durante a instalação:** 486 pedidos à página inicial do VN INVOICE, nenhum falhado, o mais lento em 1,6 s; nunca menos de 8,5 GB de memória disponível.
+- **Reinício:** a 29/12/2026 havia um pendente por actualizações do sistema, e a Contabo avisou nesse dia que ia desligar e ligar o servidor a partir das 18h (actualização da plataforma dela). Conferido antes, só a ler: o Docker arranca com o sistema e todos os contentores das duas aplicações têm `restart: unless-stopped`.
+
 ## Página provisória (01/11/2026)
 
 - Código: `deploy/placeholder/` (compose, Caddyfile, `site/index.html`); no servidor em `/srv/vn-invoice/app/placeholder`. A aplicação de produção fica em `/srv/vn-invoice/code` (ver `deploy-producao.md`).

@@ -365,7 +365,7 @@ O projecto do compose chama-se sempre `vn-invoice` (`name:` no `compose.yaml`), 
 
 ## 4. Pendente nesta fase
 
-- ~~Backblaze e primeiro restauro real~~: feito a 04/12/2026 (§2). Repetir o teste de restauro todos os meses. Criar a conta do UptimeRobot (§5).
+- ~~Backblaze e primeiro restauro real~~: feito a 04/12/2026 (§2). Repetir o teste de restauro todos os meses. ~~Criar a conta do UptimeRobot (§5)~~: conta criada a 08/11/2026 e avisos por email a chegar ao responsável (visto a 29/12/2026 numa captura: ensaio de falha e reposição e um aviso de falha do monitor «aplicação e base», todos de 08/11/2026).
 - Termos e privacidade publicados (J-08, J-13): à espera do jurista; o inventário dos dados está em `docs/compliance/inventario-dados-pessoais.md`. A Cloudflare (proxy desde 07/11/2026) passa a ser subcontratante e entra no inventário e na política.
 - ~~Os avisos do `reverse_proxy` no registo do Caddy mostram o caminho completo~~: resolvido a 24/11/2026. Ensaiado com o `caddy:2.10-alpine`: o registo de erros (`http.log.error`) levava o pedido inteiro, com o token no caminho e todos os cabeçalhos (incluindo cookies). O `log default` das opções globais passou a ter o mesmo filtro do registo de acessos.
 - Confirmar perto de 05/01/2027 a primeira renovação dos certificados atrás da Cloudflare (passo 7b).

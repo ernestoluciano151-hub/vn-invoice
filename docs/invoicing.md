@@ -145,6 +145,15 @@ Criar, editar (rascunho), duplicar, emitir, consultar, pesquisar (número, clien
 - Rascunhos têm marca de água "RASCUNHO · SEM VALOR FISCAL".
 - Campos `hash` e `previous_hash` reservados em `documents` para encadeamento de integridade por série. **O algoritmo, o conteúdo a assinar e a apresentação no documento não são definidos aqui** — dependem dos requisitos oficiais aplicáveis, que serão implementados quando disponíveis. Até lá não se afirma conformidade.
 
+### Exportação em JSON (29/12/2026)
+
+- Um período, em Relatórios (`/api/reports/documents?de=…&ate=…&formato=json`, permissão `report:export`), ou um documento (`/api/documents/<id>/json`, permissão `invoice:download`). Sem `formato`, sai o CSV de sempre.
+- Formato interno `vn-invoice-documents`, versão 1.0, definido em `documents/domain/export-json.ts`. **Não é um formato oficial da AGT** nem substitui o SAF-T (AO).
+- Só emitidos e anulados, com os valores congelados na emissão. As pró-formas vão com `"fiscal": false`.
+- Não leva logótipo, contas bancárias, contactos do cliente, utilizadores, identificadores internos nem assinaturas da AGT.
+- Até 5 000 documentos por ficheiro; acima disso pede um período mais curto. Cada exportação fica na auditoria (`report.exported`, `document.json_downloaded`), sem o conteúdo.
+- Análise, medições e decisões: [`agt/plano-exportacao-json.md`](agt/plano-exportacao-json.md).
+
 ## 8. Recebimentos
 
 - Registo de recebimento: método, valor, data, referência, notas; pode liquidar vários documentos.

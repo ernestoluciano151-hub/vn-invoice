@@ -15,11 +15,14 @@ import { syncKeys } from "../../src/modules/communications/marketing/domain/sync
 import { createBrevoOptOut } from "../../src/modules/communications/marketing/opt-out.ts";
 import { createMarketingSync } from "../../src/modules/communications/marketing/sync-store.ts";
 import { handleBrevoWebhook } from "../../src/modules/communications/marketing/webhook-handler.ts";
+import { testTaxId } from "./test-tax-id.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const startedAt = new Date();
 const SECRET = "w".repeat(48);
 const TAX_ID = "5417000001";
+/** NIF das empresas criadas aqui: únicos na base de testes, que acumula, e nenhum pode sair para a Brevo. */
+const companyTaxIds: string[] = [];
 
 describe("Brevo: fila de sincronização e webhook", { skip: !url && "sem TEST_DATABASE_URL" }, () => {
   let db: PrismaClient;
@@ -34,7 +37,9 @@ describe("Brevo: fila de sincronização e webhook", { skip: !url && "sem TEST_D
     await db.user.create({ data: { id, name: "Ana Maria Teste", email, emailVerified: true, signupTaxId: TAX_ID } });
     await db.organization.create({ data: { id: tenantId, name: `Loja ${id.slice(0, 8)}`, slug: tenantId, createdAt: new Date() } });
     await db.member.create({ data: { id: randomUUID(), organizationId: tenantId, userId: id, role: "owner", createdAt: new Date() } });
-    await db.companyProfile.create({ data: { tenantId, name: "Loja", taxId: `${TAX_ID.slice(0, 6)}${Math.floor(Math.random() * 9000 + 1000)}`, data: {} as never } });
+    const companyTaxId = testTaxId();
+    companyTaxIds.push(companyTaxId);
+    await db.companyProfile.create({ data: { tenantId, name: "Loja", taxId: companyTaxId, data: {} as never } });
     await db.subscription.create({ data: { tenantId, status: "trialing", trialStartedAt: new Date(), trialEndsAt: new Date(Date.now() + 30 * 86_400_000) } });
     if (opts.consent !== undefined) await setConsent(id, opts.consent, opts.textVersion);
     return { id, tenantId, email };
@@ -230,6 +235,7 @@ describe("Brevo: fila de sincronização e webhook", { skip: !url && "sem TEST_D
     assert.deepEqual(JSON.parse(bodies[1]), { event_name: "trial_started", identifiers: { email_id: p.email } });
     const all = bodies.join("\n");
     assert.ok(!all.includes(TAX_ID.slice(0, 6)), "sem NIF");
+    assert.ok(companyTaxIds.length > 0 && companyTaxIds.every((n) => !all.includes(n)), "sem NIF da empresa");
     assert.ok(!/nif|tax|amount|valor|document|factura|invoice/i.test(all), all);
     assert.ok(!all.includes("Maria"), "só o primeiro nome");
   });

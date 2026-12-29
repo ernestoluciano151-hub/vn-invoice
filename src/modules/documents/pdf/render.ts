@@ -36,12 +36,16 @@ export function renderReceiptPdf(data: ReceiptPdfData): Promise<RenderedPdf> {
 }
 
 /** Nome do ficheiro a partir do tipo e do número, só com caracteres seguros. */
-export function pdfFileName(label: string, number: string | null): string {
+export function documentFileName(label: string, number: string | null, extension: "pdf" | "json"): string {
   const base = `${label} ${number ?? "rascunho"}`
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^A-Za-z0-9 _-]+/g, "-")
     .replace(/\s+/g, " ")
     .trim();
-  return `${base}.pdf`;
+  return `${base}.${extension}`;
+}
+
+export function pdfFileName(label: string, number: string | null): string {
+  return documentFileName(label, number, "pdf");
 }

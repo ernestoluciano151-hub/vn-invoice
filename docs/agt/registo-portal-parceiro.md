@@ -2,7 +2,7 @@
 
 > Criado a 05/11/2026 para o processo de certificação em curso. **Não é certificação nem homologação:** é a preparação dos formulários.
 >
-> **Pedido de registo enviado a 08/12/2026 no Portal do Parceiro de produção; indeferido. Novo pedido submetido a 29/12/2026; estado «Pendente».** Ver §9 e §10.
+> **Pedido de registo enviado a 08/12/2026 no Portal do Parceiro de produção; indeferido. Novo pedido submetido e deferido a 29/12/2026; a versão 1.0 está «Pendente», por certificar.** Ver §9 e §10.
 >
 > **Fontes:**
 > - «Portal do Parceiro, Facturação Electrónica, Guia Rápido do Utilizador» (AGT, PDF de 13 páginas, sem versão nem data), entregue pelo responsável a 05/11/2026. Os campos abaixo foram lidos nas imagens dos ecrãs do guia.
@@ -217,7 +217,7 @@ Para: `produtores.dfe.dcrr.agt@minfin.gov.ao`. A página «Autenticação» da d
 - [x] NIF 5002174308 reconhecido no Portal do Parceiro de produção: o formulário trouxe-o preenchido a 08/12/2026. Falta confirmar no de homologação.
 - [ ] Credenciais da API de homologação (`sifphml`) pedidas e recebidas (fora do email de 05/11/2026).
 - [ ] Registo no Portal do Parceiro de homologação. **A ordem inverteu-se:** o de produção foi feito primeiro, a 08/12/2026 (§9).
-- [ ] Pedido de produção deferido (o de 08/12/2026 foi indeferido; o de 29/12/2026 está «Pendente», §10).
+- [x] Pedido de produção deferido a 29/12/2026 (o de 08/12/2026 foi indeferido, §10). **É o registo do software, não a certificação.**
 
 ## 9. Pedido de registo no Portal do Parceiro de produção (08/12/2026)
 
@@ -245,7 +245,7 @@ Feito pelo responsável em `portaldoparceiro.minfin.gov.ao`, «Facturação Elec
 - Se o registo também tem de ser feito no portal de homologação, com a chave de testes, e em que ordem.
 - O código AGT de «Outros recibos» e de «Recibo em numerário (cash)» (AGT-DOC-05).
 
-## 10. Novo pedido de registo (submetido a 29/12/2026)
+## 10. Novo pedido de registo (submetido e deferido a 29/12/2026)
 
 O pedido do §9 foi **indeferido**. O motivo escrito no portal é uma obrigação declarativa em falta (o detalhe fica com o responsável), a mesma que a AGT indicou por email a 15/12/2026 (`docs/compliance/esclarecimentos/2026-12-15-agt-produtores.md`), e não o software. A certidão emitida a 26/12/2026 declara a empresa cumpridora. O portal não permite corrigir um pedido indeferido, só ver os detalhes, por isso fez-se um novo.
 
@@ -253,7 +253,7 @@ Submetido a 29/12/2026, por ordem do responsável e com a sessão do responsáve
 
 | Nome do software | Data de registo | Estado |
 |---|---|---|
-| VN INVOICE | 29/12/2026 | Pendente |
+| VN INVOICE | 29/12/2026 | **Deferido** (visto no portal a 29/12/2026) |
 | VN INVOICE | 08/12/2026 | Indeferido |
 
 **O que foi enviado:** o mesmo do §9 (nome, versão `1.0`, chave pública de produção com a mesma impressão digital, os 12 tipos de documento e o perfil «Produtor»), com anexos novos.
@@ -263,3 +263,38 @@ Submetido a 29/12/2026, por ordem do responsável e com a sessão do responsáve
 - **Declaração do Software:** o cofre das chaves, `consultarFactura`, a reconciliação diária e o QR passam de «em conclusão» para «implementadas», com a ressalva de que falta o ensaio com os serviços da AGT.
 
 **Isto não é certificação e não desbloqueia a homologação.** A certificação faz-se no portal de homologação, onde a empresa continua a não aparecer. O pedido da representação em homologação e do acesso às APIs foi **enviado a 29/12/2026**, por ordem do responsável, em resposta ao email da AGT de 15/12/2026, com a certidão e as duas declarações em anexo. As perguntas técnicas do §6 (12/12/2026) não seguiram e continuam por enviar.
+
+**Depois do deferimento (visto no portal a 29/12/2026, só em leitura):**
+- O detalhe do software mostra «Deferido» e a **versão 1.0 «Pendente»**. As acções da versão são «Ver mais detalhes», «Certificar versão» e «Editar versão».
+- **«Certificar versão» não foi aberto nem pedido.** A AGT escreveu a 08/12/2026 que a certificação se faz em homologação, depois de todos os cenários de teste. Não se pede a certificação em produção sem esses testes ou sem a AGT dizer que o caminho mudou.
+- O campo NIF do produtor aparece como «N/A» no detalhe, embora o pedido tenha sido feito com o NIF da empresa. Por perguntar à AGT se é só do ecrã.
+
+**Portal de homologação (visto a 29/12/2026, depois do deferimento em produção):**
+- A empresa **continua a não aparecer** na «Representação Legal», também na pesquisa pelo NIF. Não se usou «Conta Própria».
+- A documentação técnica v2 de homologação está acessível e as suas 15 páginas têm o mesmo texto que as públicas (comparadas por SHA-256 do texto). Não traz credenciais, chaves nem NIFs de teste: têm de vir da AGT.
+- A página «Autenticação & Autorização» manda pedir as credenciais por email, com o nome e o NIF da empresa.
+
+## 11. O que a certificação pede (Termos e Condições, lidos a 29/12/2026)
+
+Fonte: «Termos e Condições para Certificação de Software de Facturação Electrónica», que o portal de produção mostra em «Certificar versão» (capturas do responsável). Resumo; à data da leitura **não foram aceites** e nada foi pedido.
+
+- **O software tem de (art. 3.º):** emitir com assinatura digital, código de validação e número sequencial único; comunicar as facturas à AGT; integrar-se com a API; garantir integridade e rastreabilidade; permitir auditoria, exportação e consulta dos documentos em formato estruturado (JSON).
+- **O pedido leva (art. 4.º):** manual técnico e funcional; declaração de conformidade legal; **evidência de testes de integração com a API da AGT**; identificação do responsável técnico.
+- **Certificado (art. 4.º):** válido **um ano**, renovável com nova avaliação.
+- **Obrigações do titular (art. 5.º):** manter o software actualizado, dar suporte, comunicar à AGT as alterações estruturais ou funcionais relevantes e cooperar com auditorias.
+- **A AGT compromete-se (art. 6.º)** a disponibilizar a documentação da API e o ambiente de testes.
+- **Suspensão ou revogação (art. 7.º):** não conformidade, falhas graves de segurança ou recusa de auditoria, com notificação e prazo para corrigir.
+
+**Consequência:** sem o ensaio em homologação falta a evidência de testes, por isso o pedido de certificação espera por ele.
+
+**Responsável técnico (decisão do responsável, 29/12/2026):** é o próprio representante legal da empresa.
+
+**Segundo email à AGT (enviado a 29/12/2026, por ordem do responsável):** pede a representação da empresa em homologação; as credenciais das APIs, as chaves e os NIFs de teste; o acesso aos testes, com os art. 4.º e 6.º dos Termos, e os modelos do manual e da declaração, se existirem; e o esclarecimento do NIF «N/A» no portal. À espera de resposta.
+
+**Manual técnico e funcional (rascunho de 29/12/2026):** fora do Git, em `docs/compliance/declaracoes/`, porque identifica a empresa e o responsável técnico. Separa o que funciona, o que espera pela AGT e o que não existe. Falta a revisão do responsável e as capturas dos ecrãs. Não foi enviado.
+
+**Encontrado ao escrever o manual:**
+
+- **JSON (art. 3.º):** a exportação em JSON, de um período ou de um documento, foi aprovada e implementada em desenvolvimento a 29/12/2026, com formato interno; ainda não está em produção. Falta a AGT dizer se há um esquema oficial ([`plano-exportacao-json.md`](plano-exportacao-json.md)).
+- **Recibo:** está implementado, mas a emissão está bloqueada (`documents/domain/lifecycle.ts`, `issueBlockers`). O manual descreve o estado real.
+- **Declaração do software:** versão actualizada preparada a 29/12/2026, com o detalhe fora do Git. Por rever e assinar pelo responsável; não foi enviada.

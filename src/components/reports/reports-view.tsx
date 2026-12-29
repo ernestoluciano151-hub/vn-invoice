@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BarChart3, Download, FileText, Percent, Users, Wallet } from "lucide-react";
+import { BarChart3, Download, FileJson, FileText, Percent, Users, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { GlassCard, SectionHeader } from "@/components/ui/glass-card";
 import { buttonClasses } from "@/components/ui/button";
@@ -47,6 +47,11 @@ const REPORTS_FAQ: FaqItem[] = [
   {
     question: "E os documentos anulados?",
     answer: "Aparecem na lista, marcados como anulados, para ficar o registo. Não entram em nenhum total.",
+  },
+  {
+    question: "Qual é a diferença entre exportar em CSV e em JSON?",
+    answer:
+      "O CSV é uma lista para abrir no Excel, com uma linha por documento. O JSON traz cada documento completo, com o cliente, os artigos e os impostos, e serve para guardar ou para usar noutro programa. As pró-formas vão marcadas como documentos sem valor fiscal.",
   },
   {
     question: "Isto substitui o SAF-T ou a declaração de IVA?",
@@ -120,10 +125,16 @@ export function ReportsView({
         help={<FaqButton items={REPORTS_FAQ} />}
         actions={
           canExport && (
-            <a href={`/api/reports/documents?${rangeQuery(range)}`} className={buttonClasses("glass")} download>
-              <Download aria-hidden className="size-4" />
-              Exportar documentos (CSV)
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <a href={`/api/reports/documents?${rangeQuery(range)}`} className={buttonClasses("glass")} download>
+                <Download aria-hidden className="size-4" />
+                Exportar documentos (CSV)
+              </a>
+              <a href={`/api/reports/documents?${rangeQuery(range)}&formato=json`} className={buttonClasses("glass")} download>
+                <FileJson aria-hidden className="size-4" />
+                Exportar documentos (JSON)
+              </a>
+            </div>
           )
         }
       />

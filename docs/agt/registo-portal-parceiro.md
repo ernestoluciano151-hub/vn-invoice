@@ -295,6 +295,6 @@ Fonte: «Termos e Condições para Certificação de Software de Facturação El
 
 **Encontrado ao escrever o manual:**
 
-- **JSON (art. 3.º):** a exportação em JSON, de um período ou de um documento, foi aprovada e implementada em desenvolvimento a 29/12/2026, com formato interno; ainda não está em produção. Falta a AGT dizer se há um esquema oficial ([`plano-exportacao-json.md`](plano-exportacao-json.md)).
+- **JSON (art. 3.º):** a exportação em JSON, de um período ou de um documento, foi aprovada e implementada em desenvolvimento a 29/12/2026, com formato interno, e está em produção desde 30/12/2026 (`472ede6`). Falta a AGT dizer se há um esquema oficial ([`plano-exportacao-json.md`](plano-exportacao-json.md)).
 - **Recibo:** está implementado, mas a emissão está bloqueada (`documents/domain/lifecycle.ts`, `issueBlockers`). O manual descreve o estado real.
 - **Declaração do software:** versão actualizada preparada a 29/12/2026, com o detalhe fora do Git. Por rever e assinar pelo responsável; não foi enviada.

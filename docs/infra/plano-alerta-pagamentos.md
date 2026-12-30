@@ -1,6 +1,6 @@
 # Alerta de falha nos pagamentos: análise e plano
 
-> 30/12/2026 · **Aprovado pelo responsável a 30/12/2026** (AP-1 a AP-4) e implementado em desenvolvimento. **Ainda não está em produção.** Estado em §F.
+> 30/12/2026 · **Aprovado pelo responsável a 30/12/2026** (AP-1 a AP-4) e implementado. **Em produção desde 30/12/2026** (`472ede6`). Estado em §F.
 
 ## A. Análise
 
@@ -121,3 +121,5 @@ O nome do fornecedor aparece porque o email é só para a equipa. Aos clientes n
 **Testes:** `tests/payments/incident.test.ts`, `tests/integration/payment-incidents.int.ts` e `e2e/payment-incident.spec.ts`. Este corre à parte (`npm run test:e2e:payments-down`), com a EasyPay apontada a um endereço local onde ninguém responde. A EasyPay real não foi contactada.
 
 Ensaio à parte, a 30/12/2026: com o servidor a correr, uma avaria por avisar na base descartável e os intervalos encurtados, a vigia falhou o acesso ao endereço local e o email saiu pela fila para um endereço de teste.
+
+**Primeiro alerta em produção (30/12/2026):** a vigia falhou às 9h49 e às 9h59 de Luanda (consulta de cobranças, HTTP 401) e o email saiu às 9h59. A hora de início conta desde que a vigia existe: a conciliação diária já falhava desde 24/12/2026.

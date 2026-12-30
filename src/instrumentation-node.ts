@@ -5,7 +5,7 @@ import { loadMarketingConfig } from "./modules/communications/marketing/config";
 /**
  * Arranque no runtime Node: lê primeiro os segredos dados por `<NOME>_FILE` (Docker secrets) e depois
  * liga o processador da fila de emails, que repete os envios falhados (doc. 05 §1), e o das notificações
- * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos e a conciliação diária (doc. 05 §9)
+ * push (doc. 05 §11), a tarefa das subscrições (doc. 04 §5 e §6), a reconsulta dos pagamentos, a conciliação diária e a vigia da EasyPay (doc. 05 §9)
  * e, só com a Brevo ligada, a fila da Brevo (docs/brevo.md B1). Só com AGT_WORKER_ENABLED=true e em homologação, a tarefa de
  * submissão à AGT (docs/agt/plano-homologacao.md). Desligam-se com EMAIL_OUTBOX_WORKER=false (ex.: numa réplica extra ou nos e2e).
  */
@@ -20,6 +20,7 @@ export async function startNodeServer() {
   await startSubscriptionScheduler();
   await startPaymentReconsult();
   await startPaymentReconciliation();
+  await startPaymentAccessMonitor();
   if (marketing.enabled) await startMarketingSync();
   await startAgtWorker();
   const { emailOutbox } = await import("./lib/server/email-outbox");
@@ -87,6 +88,24 @@ async function startPaymentReconciliation() {
       console.error(`[pagamentos] conciliação falhou: ${paymentErrorSummary(error)}`);
     });
   const timer = setInterval(run, INTERVAL_MS);
+  timer.unref();
+}
+
+/**
+ * Vigia da EasyPay (docs/infra/plano-alerta-pagamentos.md): de 5 em 5 minutos vê se é hora de testar o acesso (de
+ * hora a hora, ou de 10 em 10 minutos depois de uma falha) e se falta avisar a equipa. Só consulta.
+ */
+async function startPaymentAccessMonitor() {
+  const { createPaymentAccessMonitor } = await import("./lib/server/payments");
+  const { paymentErrorSummary } = await import("./modules/payments/domain/error-summary");
+  const monitor = createPaymentAccessMonitor();
+  if (!monitor) return;
+  const INTERVAL_MS = 5 * 60_000;
+  const timer = setInterval(() => {
+    monitor.tick().catch((error: unknown) => {
+      console.error(`[pagamentos] vigia da EasyPay falhou: ${paymentErrorSummary(error)}`);
+    });
+  }, INTERVAL_MS);
   timer.unref();
 }
 

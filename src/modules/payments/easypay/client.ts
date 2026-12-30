@@ -34,7 +34,12 @@ export const DESCRIPTION_MAX = 50;
 export type EasyPayProvider = PaymentProvider & {
   /** Procura a cobrança pelo nosso identificador (para as que o widget criou e cujo webhook não chegou). */
   findChargeByMerchantTransactionId(merchantTransactionId: string): Promise<ProviderCharge | null>;
+  /** Teste de acesso, só de leitura: procura um identificador que nunca existe. Falha com `EasyPayApiError`. */
+  checkAccess(): Promise<void>;
 };
+
+/** 14 caracteres: os nossos identificadores têm sempre 15, por isso nunca coincide com uma cobrança. */
+export const ACCESS_CHECK_ID = "VNVERIFICACAO0";
 
 export function createEasyPayProvider(config: EasyPayConfig, deps: { fetch?: FetchLike; now?: () => number } = {}): EasyPayProvider {
   if (!isEasyPayApiReady(config)) throw new Error("EasyPay: a API não está configurada.");
@@ -91,7 +96,7 @@ export function createEasyPayProvider(config: EasyPayConfig, deps: { fetch?: Fet
     }
   }
 
-  return {
+  const provider: EasyPayProvider = {
     name: "easypay",
 
     async createReferenceCharge(input: CreateReferenceChargeInput): Promise<ProviderCharge> {
@@ -146,7 +151,12 @@ export function createEasyPayProvider(config: EasyPayConfig, deps: { fetch?: Fet
       const charges = list.map(toCharge).filter((c): c is ProviderCharge => c?.merchantTransactionId === merchantTransactionId);
       return charges.find((c) => c.state === "paid") ?? charges[0] ?? null;
     },
+
+    async checkAccess(): Promise<void> {
+      await provider.findChargeByMerchantTransactionId(ACCESS_CHECK_ID);
+    },
   };
+  return provider;
 }
 
 type CreateChargeResponse = {

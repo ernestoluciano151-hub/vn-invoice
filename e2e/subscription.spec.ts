@@ -108,7 +108,7 @@ test.describe("subscrição", () => {
       await expect(dialog.getByText(/A referência vale 24 horas/)).toBeVisible();
       // Com a EasyPay desligada, a referência não se gera e nenhum pedido fica guardado.
       await dialog.getByRole("button", { name: "Gerar referência" }).click();
-      await expect(page.getByText(PAYMENTS_UNAVAILABLE).first()).toBeVisible();
+      await expect(dialog.getByText(PAYMENTS_UNAVAILABLE)).toBeVisible();
       await dialog.getByRole("button", { name: "Voltar" }).click();
       await expect(page.getByRole("region", { name: "Pedido por pagar" })).toHaveCount(0);
 

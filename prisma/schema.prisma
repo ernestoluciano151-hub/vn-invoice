@@ -370,7 +370,7 @@ model ConsentEvent {
 /// se o Resend falhar. O assunto e o corpo (com o link) apagam-se quando o email sai ou deixa de valer.
 model EmailOutbox {
   id              String    @id @default(uuid()) @db.Uuid
-  /// "verification", "password_reset", "password_changed", "invitation", "document", "subscription" ou "security".
+  /// "verification", "password_reset", "password_changed", "invitation", "document", "subscription", "security" ou "operations".
   kind            String
   toAddress       String    @map("to_address")
   subject         String?
@@ -871,12 +871,34 @@ model PaymentReconciliationRun {
   checked     Int                         @default(0)
   differences Int                         @default(0)
   notChecked  Int                         @default(0) @map("not_checked")
-  /// Nome do erro que parou a volta, sem dados nem segredos.
+  /// Resumo do erro que parou a volta ou, numa volta concluída, da última cobrança sem resposta. Sem dados nem segredos.
   error       String?
   items       PaymentReconciliationItem[]
 
   @@index([day])
   @@map("payment_reconciliation_runs")
+}
+
+/// Avarias do fornecedor de pagamentos (docs/infra/plano-alerta-pagamentos.md). Uma aberta por fornecedor e tipo
+/// (índice parcial `payment_provider_incidents_open_key`, só em SQL). Sem chaves, clientes nem valores.
+model PaymentProviderIncident {
+  id            String    @id @default(uuid()) @db.Uuid
+  provider      String
+  /// "access" (a API não aceita ou não responde) ou "reference" (só falha criar a referência).
+  kind          String
+  /// Passo que falhou e código HTTP (nulo: sem resposta).
+  step          String?
+  statusCode    Int?      @map("status_code")
+  failures      Int       @default(1)
+  startedAt     DateTime  @map("started_at") @db.Timestamptz(3)
+  lastFailureAt DateTime  @map("last_failure_at") @db.Timestamptz(3)
+  lastAlertAt   DateTime? @map("last_alert_at") @db.Timestamptz(3)
+  closedAt      DateTime? @map("closed_at") @db.Timestamptz(3)
+  /// "probe" (o teste voltou a responder), "reference" (saiu uma referência) ou "quiet" (24 horas sem novas falhas).
+  closedBy      String?   @map("closed_by")
+
+  @@index([startedAt])
+  @@map("payment_provider_incidents")
 }
 
 /// Uma linha por cobrança comparada. Só de acrescentar (trigger).

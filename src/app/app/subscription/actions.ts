@@ -6,6 +6,7 @@
  * é sempre calculado no servidor; o cliente só diz o plano, a duração e, se tiver, o código promocional.
  */
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { failure, ok, tenantAction, type ActionResult } from "@/lib/server/tenant-action";
 import { recordAudit } from "@/modules/audit/recorder";
@@ -13,9 +14,10 @@ import type { OrderQuote, OrderStatus } from "@/modules/subscriptions/domain/ord
 import type { SubscriptionStatus } from "@/modules/subscriptions/domain/status";
 import { cancelOrder, ORDER_HAS_REFERENCE, orderStatus, placeOrder, quoteFor, type OrderInput } from "@/modules/subscriptions/orders-store";
 import { ensureSubscription } from "@/modules/subscriptions/store";
-import { paymentProvider } from "@/lib/server/payments";
+import { paymentProvider, reportReferenceOutcome } from "@/lib/server/payments";
 import { PAYMENTS_UNAVAILABLE } from "@/modules/payments/domain/messages";
 import { paymentErrorSummary } from "@/modules/payments/domain/error-summary";
+import { providerFailure } from "@/modules/payments/domain/incident";
 import { ensureReference, openAttempt, PAYMENT_MESSAGES, type AttemptView } from "@/modules/payments/store";
 
 export type OrderQuoteView = OrderQuote & { planName: string; status: SubscriptionStatus; periodEndsAt: string | null };
@@ -100,10 +102,14 @@ async function referenceFor(
     const attempt = await ensureReference(prisma, provider, { tenantId, attemptId: opened.attempt.id, description: "Subscricao VN INVOICE" });
     if (!attempt.reference) return { ok: false, error: PAYMENT_MESSAGES.referenceFailed };
     await recordAudit({ action: "payment.reference_created", tenantId, actorId: userId, targetType: "payment_attempt", targetId: attempt.id });
+    after(() => reportReferenceOutcome(null));
     return { ok: true, attempt };
   } catch (error) {
     console.error(`[pagamentos] referência falhou: ${paymentErrorSummary(error)}`);
-    return { ok: false, error: PAYMENT_MESSAGES.referenceFailed };
+    if (!providerFailure(error)) return { ok: false, error: PAYMENT_MESSAGES.referenceFailed };
+    // Falha da EasyPay: a equipa é avisada depois da resposta (docs/infra/plano-alerta-pagamentos.md).
+    after(() => reportReferenceOutcome(error));
+    return { ok: false, error: PAYMENT_MESSAGES.providerDown };
   }
 }
 

@@ -68,6 +68,7 @@ export async function reconciliationRun(id: string, now = new Date()) {
     checked: run.checked,
     differences: run.differences,
     notChecked: run.notChecked,
+    error: run.error,
     totalFees: fees._sum.feeAmount?.toFixed(2) ?? null,
     items: items.map((i) => ({
       id: i.id,

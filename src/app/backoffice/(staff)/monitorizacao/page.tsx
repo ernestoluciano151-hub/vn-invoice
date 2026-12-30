@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { currentPaymentIncident } from "@/lib/server/payments";
 import { PAYMENT_STATUS_LABELS, STATUS_LABELS } from "@/modules/platform-admin/domain/labels";
 import { requirePlatformPermission } from "@/modules/platform-admin/guards";
 import { monitoringView, servicesState, type ServiceState } from "@/modules/platform-admin/monitoring-store";
@@ -21,7 +22,7 @@ const EMAIL_LABELS: Record<string, string> = { pending: "Na fila", sending: "A e
 
 export default async function Page() {
   const context = await requirePlatformPermission("monitoring.read");
-  const services = servicesState();
+  const services = servicesState(process.env, await currentPaymentIncident());
   const brevo = services.find((s) => s.name === "Brevo (comercial)") ?? { state: "off" as const };
   const view = await monitoringView();
   const canSeePayments = context.can("payment.read");

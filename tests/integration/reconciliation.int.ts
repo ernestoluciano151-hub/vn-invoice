@@ -109,7 +109,7 @@ describe("conciliação diária", { skip: !url && "sem TEST_DATABASE_URL" }, () 
     assert.deepEqual(after, { status: "pending", closedAt: null }, "a conciliação não confirma pagamentos (D-06)");
 
     const runRow = await base.paymentReconciliationRun.findUniqueOrThrow({ where: { id: result.runId } });
-    assert.deepEqual([runRow.day, runRow.status], [luandaDay(now), "done"]);
+    assert.deepEqual([runRow.day, runRow.status, runRow.error], [luandaDay(now), "done", "Error"], "o resumo do erro fica na volta, sem a mensagem");
 
     assert.deepEqual(await runDailyReconciliation(base, provider, { now: () => new Date(now.getTime() + 3_600_000) }), { outcome: "skipped" }, "uma volta por dia");
     assert.deepEqual(await runDailyReconciliation(base, provider, { now: () => now, force: true }), { outcome: "skipped" }, "nem à força: o dia é único na base");

@@ -4,6 +4,8 @@ import { RecheckButton } from "@/components/backoffice/recheck-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { currentPaymentIncident } from "@/lib/server/payments";
+import { failureLabel, incidentSentence } from "@/modules/payments/domain/incident";
 import { formatMoney } from "@/modules/invoicing/domain/money";
 import { DURATION_LABELS, PAYMENT_STATUS_LABELS } from "@/modules/platform-admin/domain/labels";
 import { requirePlatformPermission } from "@/modules/platform-admin/guards";
@@ -19,6 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const { estado } = await searchParams;
   const filter = isPaymentFilter(estado) ? estado : "all";
   const rows = await listPayments(filter);
+  const incident = await currentPaymentIncident();
   const canRecheck = context.can("payment.recheck");
 
   return (
@@ -32,6 +35,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           </Link>
         }
       />
+      {incident && (
+        <p role="status" className="mb-4 rounded-control bg-amber-50/90 px-3 py-2 text-xs font-semibold text-warning-ink">
+          {incidentSentence(incident.kind, incident.failure, incident.startedAt)} Erro: {failureLabel(incident.failure)}.
+        </p>
+      )}
       <nav aria-label="Filtrar por estado" className="mb-4 flex flex-wrap gap-1.5">
         {PAYMENT_FILTERS.map((f) => (
           <Link

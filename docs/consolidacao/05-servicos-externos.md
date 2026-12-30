@@ -230,6 +230,8 @@ Testes: `tests/payments/easypay-client.test.ts` (9) e `tests/integration/payment
 
 **Conciliação diária (05/11/2026, desenvolvimento):** de hora a hora o servidor vê se a volta do dia já correu; a partir das 6h de Luanda compara cada cobrança dos últimos 30 dias com `GET /charges/{id}` e grava o resultado (`payment_reconciliation_runs` e `payment_reconciliation_items`, só de acrescentar). Não muda pagamentos nem activa planos: um pagamento que a EasyPay dá como pago e nós não continua a ser decidido pela reconsulta automática. Backoffice: `/backoffice/pagamentos/conciliacao`, com exportação CSV. Testes: `tests/payments/reconcile.test.ts` e `tests/integration/reconciliation.int.ts`. Limite: sem E-11, só as cobranças criadas pela app. Uma volta que falha não ocupa o dia: a hora seguinte tenta outra vez, até três falhas (índice único parcial, só para as voltas em curso ou concluídas).
 
+**Alerta de avaria (30/12/2026, desenvolvimento, por publicar):** de hora a hora o servidor faz uma consulta só de leitura à EasyPay. Duas falhas seguidas, ou um cliente que não consegue gerar a referência, enviam um email às contas activas do backoffice que podem ver pagamentos; repete um por dia e avisa quando volta. Nenhum pagamento muda. Análise, decisões e limites: [`../infra/plano-alerta-pagamentos.md`](../infra/plano-alerta-pagamentos.md).
+
 **Webhook público sem assinatura (E-01), protecção (05/11/2026):** o mesmo aviso (identificador, cobrança e estado) repetido em dez minutos não se guarda outra vez nem provoca outra consulta à API; avisos com identificadores que não são nossos ficam limitados a 200 por hora. A reconsulta agendada continua a decidir as tentativas.
 
 ### Regras do VN INVOICE

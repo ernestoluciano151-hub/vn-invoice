@@ -45,6 +45,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <StatusBadge tone="neutral">{run.checked} comparadas</StatusBadge>
         <StatusBadge tone={run.differences ? "warning" : "success"}>{run.differences} com diferenças</StatusBadge>
         {run.notChecked > 0 && <StatusBadge tone="warning">{run.notChecked} sem resposta</StatusBadge>}
+        {run.error && <StatusBadge tone="warning">{run.error}</StatusBadge>}
         {run.totalFees && <StatusBadge tone="neutral">comissões {formatMoney(run.totalFees)}</StatusBadge>}
       </div>
       <GlassCard className="overflow-x-auto p-0 sm:p-0">

@@ -98,7 +98,7 @@
 | Mensagens de email da empresa (Configurações › Email): um texto para facturas, notas e pró-formas e outro para recibos, até 1000 caracteres, já escrito na janela de envio e alterável em cada envio | ✅ Feito a 03/11/2026 e testado (unidade e e2e) |
 | Cópias de segurança e teste de recuperação (`npm run db:backup`, `npm run db:restore-check`): SHA-256 da cópia, contagens, cada PDF conferido, triggers presentes | ✅ Feito; cópia adulterada recusada. Cópias cifradas fora do servidor ficam para a Fase 8 |
 | PDF do recibo | ✅ Feito e testado: modelo próprio `a4-recibo-v1` com os totais congelados de cada documento pago, arquivado na emissão como os outros originais, descarga e envio por email |
-| Relatórios de gestão (resumo, documentos, IVA por taxa, clientes, em aberto) e exportação CSV auditada, só sobre os totais congelados | ✅ Feito e testado (unidade, integração e e2e). Exportação em JSON acrescentada a 29/12/2026, por publicar (`docs/agt/plano-exportacao-json.md`). O SAF-T (AO) continua à espera dos requisitos oficiais |
+| Relatórios de gestão (resumo, documentos, IVA por taxa, clientes, em aberto) e exportação CSV auditada, só sobre os totais congelados | ✅ Feito e testado (unidade, integração e e2e). Exportação em JSON acrescentada a 29/12/2026, em produção desde 30/12/2026 (`docs/agt/plano-exportacao-json.md`). O SAF-T (AO) continua à espera dos requisitos oficiais |
 
 ## Fase 4 · Planos, subscrições e quotas
 - Catálogo versionado (doc. 04 §8), contratos com retrato congelado, contador mensal e trial.

@@ -1,6 +1,6 @@
 # Exportação dos documentos em JSON: análise e plano
 
-> 29/12/2026 · **Aprovado pelo responsável a 29/12/2026**, com D1 (a), D2 «incluir» e D3 «sim» (secção E). **Implementado em desenvolvimento no mesmo dia, ainda sem publicação em produção** (secção F).
+> 29/12/2026 · **Aprovado pelo responsável a 29/12/2026**, com D1 (a), D2 «incluir» e D3 «sim» (secção E). **Implementado no mesmo dia e em produção desde 30/12/2026** (`472ede6`, secção F).
 > Origem: os Termos da certificação (art. 3.º) pedem «auditoria, exportação e consulta» dos documentos em formato estruturado (JSON). Ver `registo-portal-parceiro.md` §11.
 
 ## A. Análise

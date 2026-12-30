@@ -6,6 +6,7 @@ import {
   existingAccountAttemptEmail,
   invitationEmail,
   passwordChangedEmail,
+  platformAlertEmail,
   platformPasswordChangedEmail,
   platformPasswordLinkEmail,
   resetPasswordEmail,
@@ -27,6 +28,7 @@ const all = [
   { tag: "Subscrição", email: subscriptionNoticeEmail({ companyName: "Empresa", subject: "Aviso de {empresa}", paragraphs: ["O trial de {empresa} acaba amanhã."], url }) },
   { tag: "Backoffice", email: platformPasswordLinkEmail({ name: "Ana", url, firstTime: true }) },
   { tag: "Backoffice", email: platformPasswordChangedEmail({ name: "Ana" }) },
+  { tag: "Backoffice", email: platformAlertEmail({ subject: "Os pagamentos estão a falhar", paragraphs: ["Aviso."], url }) },
 ];
 
 test("todos os emails do sistema usam a moldura Eco-Suave, com a etiqueta do assunto", () => {

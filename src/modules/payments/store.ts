@@ -13,6 +13,7 @@ import { effectiveOrderStatus, type OrderStatus } from "../subscriptions/domain/
 import { activatePaidOrder } from "../subscriptions/activation.ts";
 import { SETTLEMENT_GRACE_MINUTES } from "../subscriptions/config/policy.ts";
 import { paymentErrorSummary } from "./domain/error-summary.ts";
+import { ProviderFailureError } from "./domain/incident.ts";
 import { newMerchantTransactionId } from "./domain/merchant-transaction-id.ts";
 import type { PaymentProvider, ProviderCharge } from "./domain/provider.ts";
 import { verifyProviderCharge, type DiscrepancyReason } from "./domain/verify-charge.ts";
@@ -52,6 +53,8 @@ export const PAYMENT_MESSAGES = {
   orderNotPending: "Este pedido já não está por pagar.",
   otherChannel: "Este pedido já tem uma referência de pagamento. Use essa referência.",
   referenceFailed: "Não foi possível gerar a referência agora. Tente daqui a pouco.",
+  /** Falha do fornecedor, já comunicada à equipa (aprovado pelo responsável a 30/12/2026). */
+  providerDown: "Os pagamentos estão com uma falha e já estamos a tratar dela. Não foi cobrado nada.",
 } as const;
 
 /** Tentativa por pagar, como a vê a página da subscrição. */
@@ -141,7 +144,7 @@ export async function ensureReference(
   const charge =
     (await provider.findChargeByMerchantTransactionId(row.merchantTransactionId)) ??
     (await provider.createReferenceCharge({ merchantTransactionId: row.merchantTransactionId, amount: row.amount.toFixed(2), description: input.description }));
-  if (charge.merchantTransactionId !== row.merchantTransactionId || !charge.reference) throw new Error(PAYMENT_MESSAGES.referenceFailed);
+  if (charge.merchantTransactionId !== row.merchantTransactionId || !charge.reference) throw new ProviderFailureError("reference_missing", 200, PAYMENT_MESSAGES.referenceFailed);
   // Condicional: duas gravações ao mesmo tempo deixam passar só a primeira (a base recusa mudar depois).
   await db.paymentAttempt.updateMany({
     where: { id: row.id, referenceNumber: null, providerChargeId: null },

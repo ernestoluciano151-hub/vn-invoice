@@ -105,6 +105,7 @@ export function OrderDialog({
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [placeError, setPlaceError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"quote" | "code" | "place" | null>("quote");
 
   useEffect(() => {
@@ -132,10 +133,12 @@ export function OrderDialog({
   async function place() {
     if (!quote) return;
     setBusy("place");
+    setPlaceError(null);
     const result = await placeSubscriptionOrder({ planCode: target.planCode, duration: target.duration, promoCode: quote.promo?.code });
     setBusy(null);
     if (!result.ok) {
-      toast({ tone: "error", title: "Não foi possível gerar a referência", description: result.error });
+      // Dentro da janela: uma notificação ficava desfocada por trás dela.
+      setPlaceError(result.error);
       return;
     }
     toast({ tone: "success", title: "Referência gerada", description: "Já pode pagar. Os dados estão no topo da página." });
@@ -203,6 +206,12 @@ export function OrderDialog({
             </Field>
           )}
           <p className="text-[11px] leading-relaxed text-ink-subtle">{PAYMENT_NEXT}</p>
+          {placeError && (
+            <div role="alert" className="rounded-control bg-red-50/85 px-3 py-2 text-xs text-danger-ink">
+              <p className="font-bold">Não foi possível gerar a referência</p>
+              <p className="mt-0.5">{placeError}</p>
+            </div>
+          )}
         </div>
       )}
     </GlassModal>

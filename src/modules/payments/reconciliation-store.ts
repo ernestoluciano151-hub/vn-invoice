@@ -54,6 +54,7 @@ export async function runDailyReconciliation(
     let checked = 0;
     let differences = 0;
     let notChecked = 0;
+    let lastError: string | null = null;
     for (const attempt of attempts) {
       const providerChargeId = attempt.providerChargeId as string;
       const base = {
@@ -68,9 +69,10 @@ export async function runDailyReconciliation(
       let charge;
       try {
         charge = await provider.getCharge(providerChargeId);
-      } catch {
-        // Falha de rede ou da API: fica «por verificar» e a volta continua.
+      } catch (error) {
+        // Falha de rede ou da API: fica «por verificar» e a volta continua. O resumo do erro fica na volta.
         notChecked += 1;
+        lastError = paymentErrorSummary(error);
         await db.paymentReconciliationItem.create({ data: { ...base, result: "not_checked" } });
         continue;
       }
@@ -88,7 +90,7 @@ export async function runDailyReconciliation(
         },
       });
     }
-    await db.paymentReconciliationRun.update({ where: { id: runId }, data: { status: "done", finishedAt: now(), checked, differences, notChecked } });
+    await db.paymentReconciliationRun.update({ where: { id: runId }, data: { status: "done", finishedAt: now(), checked, differences, notChecked, error: lastError } });
     return { outcome: "done", runId, checked, differences, notChecked };
   } catch (error) {
     await db.paymentReconciliationRun

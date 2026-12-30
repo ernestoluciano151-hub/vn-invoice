@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/server/prisma";
 import { easyPayConfig, paymentChannels } from "@/lib/server/payments";
+import { failureLabel, incidentSentence, type IncidentKind, type ProviderFailure } from "@/modules/payments/domain/incident";
 import { loadAgtConfig } from "@/modules/agt/config/environments";
 import { loadEmailConfig } from "@/modules/communications/email/sender";
 import { loadMarketingConfig } from "@/modules/communications/marketing/config";
@@ -24,7 +25,10 @@ function safe<T>(read: () => T): T | "invalid" {
   }
 }
 
-export function servicesState(env: Record<string, string | undefined> = process.env): ServiceState[] {
+/** Avaria aberta nos pagamentos, lida da base (docs/infra/plano-alerta-pagamentos.md). */
+export type PaymentIncident = { kind: IncidentKind; failure: ProviderFailure; startedAt: Date } | null;
+
+export function servicesState(env: Record<string, string | undefined> = process.env, paymentIncident: PaymentIncident = null): ServiceState[] {
   const email = loadEmailConfig(env);
   const turnstile = safe(() => loadTurnstileConfig(env));
   const chatwoot = safe(() => loadChatwootConfig(env));
@@ -39,7 +43,9 @@ export function servicesState(env: Record<string, string | undefined> = process.
     "apiKey" in email
       ? { name: "Email (Resend)", state: "on", detail: "Configurado. Os envios saem pela fila." }
       : { name: "Email (Resend)", state: "off", detail: `Falta: ${email.missing.join(", ")}. Os emails ficam na fila.` },
-    paymentChannels().reference
+    paymentChannels().reference && paymentIncident
+      ? { name: "EasyPay (referências)", state: "invalid", detail: `${incidentSentence(paymentIncident.kind, paymentIncident.failure, paymentIncident.startedAt)} Erro: ${failureLabel(paymentIncident.failure)}.` }
+      : paymentChannels().reference
       ? { name: "EasyPay (referências)", state: "on", detail: `Ambiente ${easyPay?.environment ?? "?"}. O widget continua em espera.` }
       : { name: "EasyPay (referências)", state: easyPay ? "off" : "invalid", detail: easyPay ? "Faltam credenciais. Ninguém consegue pagar." : "Configuração inválida. Pagamentos desligados." },
     turnstile === "invalid"

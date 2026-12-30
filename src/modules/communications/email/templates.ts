@@ -143,6 +143,11 @@ export function platformPasswordChangedEmail(input: { name: string }): EmailCont
   });
 }
 
+/** Aviso à equipa sobre um serviço externo (docs/infra/plano-alerta-pagamentos.md). Só para contas do backoffice. */
+export function platformAlertEmail(input: { subject: string; paragraphs: readonly string[]; url: string }): EmailContent {
+  return build({ tag: "Backoffice", subject: input.subject, paragraphs: [...input.paragraphs], action: { label: "Ver no backoffice", url: input.url } });
+}
+
 function build(input: {
   tag: EmailTag;
   subject: string;
